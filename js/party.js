@@ -33,7 +33,8 @@
       if (S.role === 'host') { if (gameId) setGame(gameId); showLobby(); } else A.toast('Only the host picks the game');
       return;
     }
-    S = { role: 'host', cid: newId(), members: [], game: gameId || null, tries: 0, view: 'lobby' };
+    S = { role: 'host', cid: newId(), members: [], game: gameId && A.byId[gameId] ? gameId : null, tries: 0, view: 'lobby', opts: {}, pf: { cat: 'all', q: '' } };
+    if (S.game) S.opts = A.getOpts(A.byId[S.game]);
     S.members.push({ cid: S.cid, name: A.profile.name, color: A.PALETTE[0], ready: true, host: true });
     A.setLayer(h('div', { class: 'screen center' }, h('div', { class: 'spinner' }), 'Opening your party'));
     openHostPeer();
@@ -114,17 +115,18 @@
     }
   }
   const lobbyMsg = () => ({ t: 'lobby', code: S.code, game: S.game, playing: !!S.run,
-    members: S.members.map(m => ({ cid: m.cid, name: m.name, color: m.color, ready: !!m.ready, bot: !!m.bot, away: !!m.away, host: !!m.host })) });
+    opts: S.opts || {},
+    members: S.members.map(m => ({ cid: m.cid, name: m.name, color: m.color, ready: !!m.ready, bot: !!m.bot, away: !!m.away, host: !!m.host, diff: m.bot ? m.diff : undefined })) });
   function lobbyChanged(){
     const msg = lobbyMsg();
     S.members.forEach(m => tx(m.conn, msg));
     renderLobby();
   }
-  function setGame(id){ S.game = id; lobbyChanged(); }
+  function setGame(id){ const g = A.byId[id]; if (!g) return; S.game = id; S.opts = A.getOpts(g); lobbyChanged(); }
   function sendStart(m){
     const r = S.run, i = r.players.findIndex(p => p.id === m.cid);
     if (i < 0 || !m.conn) return;
-    tx(m.conn, { t: 'start', rid: r.rid, game: r.g.id, players: r.players, me: i, seq: r.seq, st: r.view(i) });
+    tx(m.conn, { t: 'start', rid: r.rid, game: r.g.id, players: r.players, me: i, seq: r.seq, opts: r.opts, st: r.view(i) });
     if (r.over) tx(m.conn, { t: 'end', rid: r.rid, res: r.res });
   }
   const net = {
@@ -142,11 +144,11 @@
   function startGame(){
     const g = A.byId[S.game]; if (!g) return;
     const active = S.members.filter(m => !m.away);
-    const players = active.map(m => ({ id: m.cid, name: m.name, color: m.color, bot: !!m.bot }));
+    const players = active.map(m => ({ id: m.cid, name: m.name, color: m.color, bot: !!m.bot, diff: m.bot ? m.diff : undefined }));
     if (players.length < g.players.min || players.length > g.players.max) return;
     if (S.session) S.session.destroy();
     S.view = 'game';
-    S.session = A.hostSession(g, players, { mode: 'party', meId: S.cid, net, onLobby: backToLobby });
+    S.session = A.hostSession(g, players, { mode: 'party', meId: S.cid, net, onLobby: backToLobby, opts: S.opts });
     lobbyChanged();
   }
   function backToLobby(){
@@ -159,7 +161,8 @@
   function addBot(){
     const used = S.members.filter(m => m.bot).map(m => m.name);
     const nm = A.BOTNAMES.find(n => !used.includes('Bot ' + n)) || 'Bot ' + (used.length + 1);
-    S.members.push({ cid: 'bot-' + newId(), name: nm.startsWith('Bot') ? nm : 'Bot ' + nm, color: nextColor(S.members), bot: true, ready: true });
+    const g = A.byId[S.game];
+    S.members.push({ cid: 'bot-' + newId(), name: nm.startsWith('Bot') ? nm : 'Bot ' + nm, color: nextColor(S.members), bot: true, ready: true, diff: g ? A.getDiff(g) : 3 });
     lobbyChanged();
   }
 
@@ -286,12 +289,37 @@
     if (val.length === 4) go();
   }
   function showLobby(){ if (!S) return; S.view = 'lobby'; if (joinKeys) { removeEventListener('keydown', joinKeys); joinKeys = null; } renderLobby(true); }
+  function botDiff(m, host){
+    if (!host) return h('div', { class: 'bot-diff ro' }, 'Difficulty: ' + A.DIFFS[(m.diff || 3) - 1]);
+    const mem = S.members.find(x => x.cid === m.cid);
+    return h('div', { class: 'bot-diff' }, A.ui.diffPicker(m.diff || 3, v => { if (mem) mem.diff = v; const g = A.byId[S.game]; if (g) A.setDiff(g, v); lobbyChanged(); }, true));
+  }
+  // Game picker: persistent element (keeps scroll and search while the lobby re-renders).
+  function picker(sel){
+    if (!S.picker) {
+      const games = partyGames(), grid = h('div', { class: 'picks' }), box = h('div', { class: 'picker' });
+      const f = A.ui.gameFilter(games, S.pf, () => paint());
+      const paint = () => {
+        const shown = games.filter(f.match); grid.textContent = '';
+        shown.forEach(x => { const cv = h('div', { class: 'cover' }); A.ui.lazy(cv, () => { cv.innerHTML = A.coverHTML(x); }); cv.style.background = `linear-gradient(150deg,${x.colors[0]},${x.colors[1]})`;
+          grid.append(h('button', { class: 'pick', 'data-id': x.id, style: `--pc:${x.colors[0]}`, onclick: () => { A.sfx('tap'); setGame(x.id); } }, cv, x.title)); });
+        if (!shown.length) grid.append(h('p', { class: 'empty' }, 'No games match.'));
+        mark();
+      };
+      const mark = () => grid.querySelectorAll('.pick').forEach(b => b.classList.toggle('on', b.dataset.id === S.game));
+      box.append(f.el, grid); S.picker = { el: box, grid, mark, paint }; paint();
+    }
+    const p = S.picker, top = p.grid.scrollTop; p.mark();
+    requestAnimationFrame(() => { p.grid.scrollTop = top; });
+    return p.el;
+  }
   function link(){ return location.origin + location.pathname + '#/join/' + S.code; }
   function renderLobby(force){
     if (!S || S.view !== 'lobby') return;
     const host = S.role === 'host', L = host ? lobbyMsg() : S.lobby;
     if (!L) { if (force) A.setLayer(h('div', { class: 'screen center' }, h('div', { class: 'spinner' }), 'Joining')); return; }
     const old = $('.lobby-scroll'), st = old ? old.scrollTop : 0;
+    const ae = document.activeElement, keep = ae && ae.classList && ae.classList.contains('gf-search') && S.picker && S.picker.el.contains(ae) ? { s: ae.selectionStart, e: ae.selectionEnd } : null;
     const g = A.byId[L.game], mine = S.cid;
     const act = L.members.filter(m => !m.away), n = act.length;
     const rows = L.members.map(m => h('div', { class: 'prow' + (m.away ? ' away' : '') },
@@ -299,11 +327,16 @@
       h('div', { class: 'nm' }, m.cid === mine ? h('button', { onclick: A.promptName, title: 'Change name' }, m.name) : m.name),
       h('div', { class: 'chips' }, m.cid === mine ? h('span', { class: 'chip accent' }, 'You') : null, m.host ? h('span', { class: 'chip' }, 'Host') : null,
         m.bot ? h('span', { class: 'chip' }, 'Bot') : null, m.away ? h('span', { class: 'chip warn' }, 'Reconnecting') : (!m.host && !m.bot && m.ready ? h('span', { class: 'chip good' }, 'Ready') : null)),
-      host && m.bot ? h('button', { class: 'icon-btn', 'aria-label': 'Remove bot', style: 'width:36px;height:36px', onclick: () => { S.members = S.members.filter(x => x.cid !== m.cid); lobbyChanged(); } }, A.ico('x')) : null));
-    let mid, foot;
+      host && m.bot ? h('button', { class: 'icon-btn', 'aria-label': 'Remove bot', style: 'width:36px;height:36px', onclick: () => { S.members = S.members.filter(x => x.cid !== m.cid); lobbyChanged(); } }, A.ico('x')) : null,
+      m.bot ? botDiff(m, host) : null));
+    let mid, foot, optsPanel = null;
+    const defs = g ? A.optDefs(g) : [];
+    if (defs.length) {
+      optsPanel = h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Game options', host ? null : h('span', { class: 'chip' }, 'Host sets these')),
+        A.ui.optionsForm(g, host ? S.opts : (L.opts || {}), host ? o => { A.saveOpts(g, o); lobbyChanged(); } : null, !host));
+    }
     if (host) {
-      const picks = partyGames().map(x => h('button', { class: 'pick' + (x.id === L.game ? ' on' : ''), style: `--pc:${x.colors[0]}`, onclick: () => { A.sfx('tap'); setGame(x.id); } }, A.coverEl(x), x.title));
-      mid = h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Pick a game'), partyGames().length ? h('div', { class: 'picks' }, picks) : h('p', { class: 'msg', style: 'color:var(--muted)' }, 'No party games available.'));
+      mid = h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Pick a game', h('span', { class: 'chip' }, String(partyGames().length))), partyGames().length ? picker(L.game) : h('p', { class: 'msg', style: 'color:var(--muted)' }, 'No party games available.'));
       const cap = g ? g.players.max : 8;
       let reason = !g ? 'Pick a game to start.' : n < g.players.min ? `${g.title} needs ${g.players.min} players. Add a bot or wait for friends.` : n > g.players.max ? `${g.title} takes up to ${g.players.max} players.` : '';
       const others = act.filter(m => !m.host && !m.bot);
@@ -332,10 +365,11 @@
           h('p', {}, 'Friends tap Join a party and enter this code.'),
           h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: share }, A.ico('share'), 'Share link'))),
         h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Players', h('span', { class: 'chip' }, String(n))), h('div', { class: 'plist' }, rows)),
-        mid)),
+        mid, optsPanel)),
       h('div', { class: 'lobby-foot' }, foot));
     A.setLayer(screen);
     $('.lobby-scroll').scrollTop = st;
+    if (keep) { const i = S.picker.el.querySelector('.gf-search'); try { i.focus({ preventScroll: true }); i.setSelectionRange(keep.s, keep.e); } catch (e) {} }
     if (!host && S.rtt) A.showLatency(Math.round(S.rtt));
     if (S.banner) banner(S.banner);
   }

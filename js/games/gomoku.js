@@ -1,0 +1,369 @@
+(function () {
+'use strict';
+const N = 15, NN = 225;
+const DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]];
+const WINS = [], BYCELL = Array.from({ length: NN }, () => []);
+DIRS.forEach(([dx, dy]) => {
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const ex = x + 4 * dx, ey = y + 4 * dy; if (ex < 0 || ex >= N || ey < 0 || ey >= N) continue;
+    const w = [0, 1, 2, 3, 4].map(k => (y + k * dy) * N + x + k * dx), id = WINS.length;
+    WINS.push(w); w.forEach(c => BYCELL[c].push(id));
+  }
+});
+
+/* ---------------- rules ---------------- */
+function at(b, x, y) { return x < 0 || y < 0 || x >= N || y >= N ? 2 : b[y * N + x]; }
+function runCells(b, c, p, dx, dy) {
+  const x = c % N, y = (c / N) | 0, out = [c];
+  for (let k = 1; at(b, x + k * dx, y + k * dy) === p; k++) out.push((y + k * dy) * N + x + k * dx);
+  for (let k = 1; at(b, x - k * dx, y - k * dy) === p; k++) out.unshift((y - k * dy) * N + x - k * dx);
+  return out;
+}
+// open three in direction d for black at c (stone at c already placed in b)
+function liveThree(b, c, dx, dy) {
+  const x = c % N, y = (c / N) | 0, line = [];
+  for (let k = -5; k <= 5; k++) line.push(at(b, x + k * dx, y + k * dy));   // index 5 is c
+  for (let j = 0; j < 11; j++) {
+    if (line[j] !== -1) continue;
+    line[j] = 0;
+    for (let k = 0; k + 5 < 11; k++) {
+      if (line[k] !== -1 || line[k + 5] !== -1) continue;
+      if (line[k + 1] === 0 && line[k + 2] === 0 && line[k + 3] === 0 && line[k + 4] === 0 && k + 1 <= 5 && 5 <= k + 4) {
+        if ((k > 0 && line[k - 1] === 0) || (k + 6 < 11 && line[k + 6] === 0)) continue;   // would be an overline, not an open four
+        line[j] = -1; return true;
+      }
+    }
+    line[j] = -1;
+  }
+  return false;
+}
+// Why black may not play c under the standard (Renju-lite) rules, or null.
+function forbidden(b, c) {
+  b[c] = 0; let res = null, threes = 0, over = false, five = false;
+  for (const [dx, dy] of DIRS) {
+    const n = runCells(b, c, 0, dx, dy).length;
+    if (n === 5) five = true; else if (n > 5) over = true;
+    if (n <= 3 && liveThree(b, c, dx, dy)) threes++;
+  }
+  b[c] = -1;
+  if (five) return null;
+  if (over) return 'overline';
+  if (threes >= 2) return 'double three';
+  return null;
+}
+function winRun(b, c, p, rule) {
+  for (const [dx, dy] of DIRS) {
+    const r = runCells(b, c, p, dx, dy);
+    if (r.length === 5 || (r.length > 5 && !(rule === 'std' && p === 0))) return r;
+  }
+  return null;
+}
+
+/* ---------------- AI ---------------- */
+const V = [0, 2, 14, 150, 1000, 1000000], DV = V.map((v, i) => i < 5 ? V[i + 1] - v : 0);
+function aiMove(s, p, diff, budget) {
+  diff = diff || 3;
+  const rule = s.rule, nrm = Math.random;
+  const bd = new Int8Array(NN).fill(-1), cB = new Int8Array(WINS.length), cW = new Int8Array(WINS.length), nb = new Int16Array(NN);
+  let ev = 0, stones = 0;
+  const wv = (cb, cw) => cb > 0 && cw === 0 ? V[cb] : cw > 0 && cb === 0 ? -V[cw] : 0;
+  function place(c, q) {
+    bd[c] = q; stones++;
+    for (const w of BYCELL[c]) { const o = wv(cB[w], cW[w]); if (q === 0) cB[w]++; else cW[w]++; ev += wv(cB[w], cW[w]) - o; }
+    const x = c % N, y = (c / N) | 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < N && Y < N) nb[Y * N + X]++; }
+  }
+  function undo(c, q) {
+    bd[c] = -1; stones--;
+    for (const w of BYCELL[c]) { const o = wv(cB[w], cW[w]); if (q === 0) cB[w]--; else cW[w]--; ev += wv(cB[w], cW[w]) - o; }
+    const x = c % N, y = (c / N) | 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < N && Y < N) nb[Y * N + X]--; }
+  }
+  for (let c = 0; c < NN; c++) if (s.b[c] >= 0) place(c, s.b[c]);
+  const opp = 1 - p;
+  function cellScore(c, q) {
+    let att = 0, def = 0;
+    for (const w of BYCELL[c]) {
+      const own = q === 0 ? cB[w] : cW[w], oth = q === 0 ? cW[w] : cB[w];
+      if (oth === 0) att += DV[own]; if (own === 0) def += DV[oth];
+    }
+    return att + def * 0.9;
+  }
+  function cands(q, K, noise) {
+    const out = [];
+    for (let c = 0; c < NN; c++) if (bd[c] < 0 && nb[c] > 0) out.push([c, cellScore(c, q) * (noise ? 1 + (nrm() - .5) * noise : 1)]);
+    out.sort((a, b) => b[1] - a[1]);
+    return K ? out.slice(0, K) : out;
+  }
+  const bad = c => rule === 'std' && p === 0 && forbidden(bd, c);
+  const empties = () => { const o = []; for (let c = 0; c < NN; c++) if (bd[c] < 0) o.push(c); return o; };
+  const ok = c => !bad(c);
+  const pickOk = list => { for (const c of list) if (ok(c)) return c; return null; };
+  if (stones === 0) return { c: 112 + [0, 1, -1, 15, -15][Math.floor(nrm() * (diff <= 2 ? 5 : 3))] };
+  if (stones === 1 && diff >= 2) { const f = s.b.findIndex(v => v >= 0), o = [f + 1, f - 1, f + 15, f - 15, f + 16, f - 16].filter(c => c >= 0 && c < NN && bd[c] < 0); return { c: o[Math.floor(nrm() * o.length)] }; }
+  const all = cands(p, 0, 0);
+  const winNow = all.length && all[0][1] >= 990000 ? pickOk(all.filter(x => x[1] >= 990000).map(x => x[0])) : null;
+  const sureBlock = [1, .5, .7, .85, .96, 1][diff];
+  const blunder = [0, .5, .38, .22, .15, 0][diff];
+  // immediate five for me
+  if (winNow != null && (diff > 1 || nrm() < .7)) return { c: winNow };
+  // five threat from the opponent
+  const myBlock = cands(opp, 0, 0);
+  const mustBlock = myBlock.length && myBlock[0][1] >= 990000 ? myBlock[0][0] : null;
+  if (mustBlock != null && bd[mustBlock] < 0 && nrm() < sureBlock && ok(mustBlock)) return { c: mustBlock };
+  const fallback = () => { const e = empties().filter(ok); return { c: e[Math.floor(nrm() * e.length)] }; };
+  if (diff <= 3) {
+    const noise = diff === 1 ? 2.4 : diff === 2 ? 1.6 : .45;
+    if (diff === 1 && nrm() < .4) { const near = all.filter(x => ok(x[0])); return near.length ? { c: near[Math.floor(nrm() * near.length)][0] } : fallback(); }
+    const list = cands(p, 0, noise).map(x => x[0]);
+    if (nrm() < blunder) { const top = list.filter(ok).slice(0, 8); if (top.length) return { c: top[Math.floor(nrm() * top.length)] }; }
+    const c = pickOk(list);
+    return c == null ? fallback() : { c };
+  }
+  // levels 4 and 5: alpha-beta over scored candidates
+  const limit = Date.now() + (budget || (diff === 5 ? 280 : 120)); let timeUp = false, nodes = 0;
+  const KS = diff === 5 ? [1, 10, 8, 7, 6] : [1, 6, 5];
+  function nm(depth, alpha, beta, q) {
+    if ((++nodes & 127) === 0 && Date.now() > limit) timeUp = true;
+    if (timeUp) return 0;
+    const cs = cands(q, KS[Math.min(depth, KS.length - 1)], 0);
+    if (!cs.length) return 0;
+    if (cs[0][1] >= 990000) return 900000 + depth;
+    if (depth === 0) return (q === 0 ? ev : -ev) + 5;
+    let best = -Infinity;
+    for (const [c] of cs) {
+      place(c, q); const v = -nm(depth - 1, -beta, -alpha, 1 - q); undo(c, q);
+      if (timeUp) return 0;
+      if (v > best) best = v; if (v > alpha) alpha = v; if (alpha >= beta) break;
+    }
+    return best;
+  }
+  // victory by continuous fours
+  const fours = (c, q) => { const out = new Set(); for (const w of BYCELL[c]) { const own = q === 0 ? cB[w] : cW[w], oth = q === 0 ? cW[w] : cB[w]; if (own === 4 && oth === 0) for (const k of WINS[w]) if (bd[k] < 0) out.add(k); } return out; };
+  function hasFive(q) { for (let c = 0; c < NN; c++) if (bd[c] < 0 && nb[c] > 0) { for (const w of BYCELL[c]) { const own = q === 0 ? cB[w] : cW[w], oth = q === 0 ? cW[w] : cB[w]; if (own === 4 && oth === 0) return c; } } return -1; }
+  function vcf(q, depth) {
+    if (depth === 0 || Date.now() > limit) return -1;
+    if (hasFive(q) >= 0) return hasFive(q);
+    if (hasFive(1 - q) >= 0) return -1;
+    const list = [];
+    for (let c = 0; c < NN; c++) if (bd[c] < 0 && nb[c] > 0) { place(c, q); const f = fours(c, q); undo(c, q); if (f.size) list.push([c, f.size]); }
+    list.sort((a, b) => b[1] - a[1]);
+    for (const [c] of list) {
+      place(c, q); const f = Array.from(fours(c, q)); let win = false;
+      if (f.length >= 2) win = true;
+      else if (f.length === 1) { place(f[0], 1 - q); win = hasFive(1 - q) < 0 && vcf(q, depth - 1) >= 0; undo(f[0], 1 - q); }
+      undo(c, q);
+      if (win) return c;
+    }
+    return -1;
+  }
+  if (diff === 5) {
+    const v = vcf(p, 8); if (v >= 0 && ok(v)) return { c: v };
+  }
+  let list = cands(p, 12, 0).filter(x => ok(x[0]));
+  if (!list.length) return fallback();
+  if (diff === 4 && nrm() < blunder) return { c: list[Math.floor(nrm() * Math.min(4, list.length))][0] };
+  if (diff === 5 && vcf(opp, 6) >= 0) {
+    // the opponent has a forced win unless I break it: pick the best candidate after which they have none
+    const wide = cands(p, 24, 0).filter(x => ok(x[0]));
+    for (const [c] of wide) { place(c, p); const t = vcf(opp, 6) < 0; undo(c, p); if (t) { list = [[c, 0]].concat(list.filter(x => x[0] !== c)).slice(0, 1); break; } }
+    if (list.length === 1) return { c: list[0][0] };
+  }
+  let best = list[0][0];
+  const maxD = diff === 5 ? 8 : 2;
+  for (let d = 2; d <= maxD; d += 2) {
+    let bc = null, bv = -Infinity, alpha = -Infinity;
+    for (const [c] of list) {
+      place(c, p); const v = -nm(d - 1, -Infinity, -alpha, opp); undo(c, p);
+      if (timeUp) break;
+      const vv = v + nrm() * 2;
+      if (vv > bv) { bv = vv; bc = c; } if (vv > alpha) alpha = vv;
+    }
+    if (timeUp || bc == null) break;
+    best = bc; list = [[bc, 0]].concat(list.filter(x => x[0] !== bc));
+    if (bv > 800000) break;
+  }
+  return { c: best };
+}
+
+/* ---------------- UI ---------------- */
+const CSS = `
+.g-gomoku{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#f3ece2}
+.g-gomoku .bar{display:flex;gap:8px;width:100%;max-width:460px}
+.g-gomoku .chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:all .2s ease}
+.g-gomoku .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.g-gomoku .dot{width:20px;height:20px;border-radius:50%;flex:none;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+.g-gomoku .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
+.g-gomoku .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
+.g-gomoku .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
+.g-gomoku .msg.warn{color:#ffb4a8}
+.g-gomoku .rule{font-size:12px;color:#c9b48f;margin-top:-4px}
+.g-gomoku canvas{flex:none;border-radius:14px;box-shadow:0 20px 44px rgba(0,0,0,.55),0 2px 0 rgba(255,255,255,.12) inset;touch-action:manipulation}
+@keyframes gmshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.g-gomoku canvas.shake{animation:gmshake .25s ease}
+`;
+if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
+function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
+
+function mount(host, ctx) {
+  const root = mk('div', 'g-gomoku', null, host), bar = mk('div', 'bar', null, root);
+  const dots = ['radial-gradient(circle at 35% 30%,#7a7f89,#16171a 60%,#000)', 'radial-gradient(circle at 35% 30%,#fff,#dfe2e8 55%,#9a9fa9)'];
+  const chips = [0, 1].map(i => { const c = mk('div', 'chip', null, bar), d = mk('span', 'dot', null, c); d.style.background = dots[i]; mk('span', 'nm', ctx.name(i), c); if (ctx.me === i) mk('span', 'you', 'You', c); return c; });
+  const msg = mk('div', 'msg', '', root), ruleEl = mk('div', 'rule', '', root);
+  const cv = mk('canvas', null, null, root), g = cv.getContext('2d');
+  let S = 24, M = 22, W = 0, dpr = 1, cur = null, first = true, lastN = -1, dead = false, hover = -1, pending = -1, dropAt = {}, raf = 0, wood = null, prevCount = 0, dirty = true, winT = 0, warnT = 0;
+  const sfx = n => { try { ctx.sfx(n); } catch (e) {} };
+  function layout() {
+    const w = ctx.size.w, h = ctx.size.h, avail = Math.max(200, Math.min(w - 16, h - 150, 620));
+    M = Math.round(avail / 17); S = (avail - 2 * M) / 14; W = Math.round(S * 14 + 2 * M);
+    dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    cv.width = W * dpr; cv.height = W * dpr; cv.style.width = W + 'px'; cv.style.height = W + 'px';
+    wood = null; dirty = true;
+  }
+  function makeWood() {
+    const o = document.createElement('canvas'); o.width = W * dpr; o.height = W * dpr; const q = o.getContext('2d'); q.scale(dpr, dpr);
+    let gr = q.createLinearGradient(0, 0, W, W); gr.addColorStop(0, '#e2b56c'); gr.addColorStop(.5, '#d19b4c'); gr.addColorStop(1, '#bd8638'); q.fillStyle = gr; q.fillRect(0, 0, W, W);
+    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 90; i++) {
+      const y0 = rnd() * W, amp = 1 + rnd() * 3, f = .01 + rnd() * .02, ph = rnd() * 6;
+      q.strokeStyle = rnd() < .5 ? 'rgba(110,60,15,' + (.04 + rnd() * .09) + ')' : 'rgba(255,225,160,' + (.05 + rnd() * .08) + ')'; q.lineWidth = .6 + rnd() * 1.6;
+      q.beginPath(); for (let x = 0; x <= W; x += 6) { const y = y0 + Math.sin(x * f + ph) * amp + (x / W) * (rnd() * .4); x ? q.lineTo(x, y) : q.moveTo(x, y); } q.stroke();
+    }
+    for (let i = 0; i < 4; i++) { const kx = rnd() * W, ky = rnd() * W; const kg = q.createRadialGradient(kx, ky, 1, kx, ky, 10 + rnd() * 14); kg.addColorStop(0, 'rgba(100,50,10,.25)'); kg.addColorStop(1, 'rgba(100,50,10,0)'); q.fillStyle = kg; q.beginPath(); q.ellipse(kx, ky, 28, 12, 0, 0, 7); q.fill(); }
+    // grid
+    q.strokeStyle = 'rgba(55,30,8,.85)'; q.lineWidth = Math.max(1, S * .045);
+    q.beginPath(); for (let i = 0; i < N; i++) { q.moveTo(M + i * S, M); q.lineTo(M + i * S, M + 14 * S); q.moveTo(M, M + i * S); q.lineTo(M + 14 * S, M + i * S); } q.stroke();
+    q.lineWidth = Math.max(2, S * .09); q.strokeRect(M, M, 14 * S, 14 * S);
+    q.fillStyle = 'rgba(40,20,5,.9)'; [[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]].forEach(([x, y]) => { q.beginPath(); q.arc(M + x * S, M + y * S, S * .13, 0, 7); q.fill(); });
+    // bevel
+    const bv = q.createLinearGradient(0, 0, W, W); bv.addColorStop(0, 'rgba(255,255,255,.35)'); bv.addColorStop(.1, 'rgba(255,255,255,0)'); bv.addColorStop(.9, 'rgba(0,0,0,0)'); bv.addColorStop(1, 'rgba(0,0,0,.32)');
+    q.strokeStyle = bv; q.lineWidth = 5; q.strokeRect(2.5, 2.5, W - 5, W - 5);
+    const vg = q.createRadialGradient(W / 2, W / 2, W * .3, W / 2, W / 2, W * .75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(60,30,0,.28)'); q.fillStyle = vg; q.fillRect(0, 0, W, W);
+    wood = o;
+  }
+  const px = c => M + (c % N) * S, py = c => M + ((c / N) | 0) * S;
+  function stone(x, y, p, sc, a) {
+    const r = S * .46 * sc; g.save(); g.globalAlpha = a;
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x + r * .14, y + r * .22, r * .98, r * .9, 0, 0, 7); g.fill();
+    const gr = g.createRadialGradient(x - r * .35, y - r * .4, r * .08, x, y, r * 1.05);
+    if (p === 0) { gr.addColorStop(0, '#7b808b'); gr.addColorStop(.3, '#32353c'); gr.addColorStop(1, '#050507'); } else { gr.addColorStop(0, '#ffffff'); gr.addColorStop(.55, '#e6e8ec'); gr.addColorStop(1, '#a3a8b3'); }
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    const hl = g.createRadialGradient(x - r * .38, y - r * .45, 0, x - r * .38, y - r * .45, r * .5); hl.addColorStop(0, p === 0 ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.95)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = hl; g.beginPath(); g.arc(x - r * .38, y - r * .45, r * .5, 0, 7); g.fill(); g.restore();
+  }
+  function draw(now) {
+    if (!wood) makeWood();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.drawImage(wood, 0, 0, W, W);
+    if (!cur) return;
+    let anim = false;
+    for (let c = 0; c < NN; c++) {
+      const p = cur.b[c]; if (p < 0) continue;
+      const t = dropAt[c] ? Math.min(1, (now - dropAt[c]) / 150) : 1; if (t < 1) anim = true;
+      stone(px(c), py(c), p, 1 + .35 * (1 - t) * (1 - t), .3 + .7 * t);
+    }
+    if (cur.last >= 0) { const c = cur.last; g.strokeStyle = '#ff4d4d'; g.lineWidth = Math.max(2, S * .09); g.beginPath(); g.arc(px(c), py(c), S * .2, 0, 7); g.stroke(); g.fillStyle = '#ff4d4d'; g.beginPath(); g.arc(px(c), py(c), S * .06, 0, 7); g.fill(); }
+    if (cur.win) {
+      const a = cur.win[0], b = cur.win[cur.win.length - 1], k = .5 + .5 * Math.sin((now - winT) / 180);
+      g.save(); g.lineCap = 'round'; g.shadowColor = '#ffd36a'; g.shadowBlur = S * (.5 + .6 * k); g.strokeStyle = 'rgba(255,214,100,.95)'; g.lineWidth = S * .16;
+      g.beginPath(); g.moveTo(px(a), py(a)); g.lineTo(px(b), py(b)); g.stroke(); g.restore();
+      cur.win.forEach(c => { g.strokeStyle = 'rgba(255,230,140,' + (.5 + .5 * k) + ')'; g.lineWidth = 2.5; g.beginPath(); g.arc(px(c), py(c), S * (.5 + .08 * k), 0, 7); g.stroke(); });
+      anim = true;
+    }
+    const sel = pending >= 0 ? pending : hover;
+    if (sel >= 0 && !cur.over && cur.b[sel] < 0 && ctx.isMine(cur.turn)) {
+      const bad = cur.rule === 'std' && cur.turn === 0 && forbidden(cur.b.slice(), sel);
+      if (bad) { g.strokeStyle = '#ff5a4d'; g.lineWidth = 3; g.beginPath(); const x = px(sel), y = py(sel), r = S * .22; g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); }
+      else stone(px(sel), py(sel), cur.turn, 1, .5);
+      if (pending >= 0) { g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5; g.beginPath(); g.arc(px(sel), py(sel), S * .55, 0, 7); g.stroke(); }
+    }
+    if (anim) dirty = true;
+  }
+  function loop(now) { raf = requestAnimationFrame(loop); if (dirty) { dirty = false; draw(now); } }
+  raf = requestAnimationFrame(loop);
+  function paint(s) {
+    const R = G.result(s);
+    chips.forEach((c, i) => c.classList.toggle('on', !R && s.turn === i));
+    msg.classList.remove('warn');
+    if (R) msg.textContent = R.text;
+    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? 'Your turn' : ctx.name(s.turn) + "'s turn";
+    else msg.textContent = ctx.name(s.turn) + "'s turn";
+    ruleEl.textContent = s.rule === 'std' ? 'Standard rules: black may not make an overline or a double three' : 'Freestyle: five or more in a row wins';
+  }
+  function onState(s) {
+    const animate = !first && s.n === lastN + 1;
+    cur = s; first = false; lastN = s.n; pending = -1;
+    if (animate && s.last >= 0) { dropAt[s.last] = performance.now(); sfx('place'); if (s.win) { winT = performance.now(); setTimeout(() => !dead && sfx('good'), 200); } }
+    else { dropAt = {}; if (s.win) winT = performance.now(); }
+    paint(s); dirty = true;
+  }
+  function nearest(e) {
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (W / r.width);
+    const cx = Math.round((x - M) / S), cy = Math.round((y - M) / S);
+    if (cx < 0 || cy < 0 || cx >= N || cy >= N || Math.hypot(x - (M + cx * S), y - (M + cy * S)) > S * .75) return -1;
+    return cy * N + cx;
+  }
+  function warn(t) { msg.textContent = t; msg.classList.add('warn'); cv.classList.remove('shake'); void cv.offsetWidth; cv.classList.add('shake'); sfx('bad'); clearTimeout(warnT); warnT = setTimeout(() => cur && !dead && paint(cur), 1600); }
+  cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const c = nearest(e); if (c !== hover) { hover = c; dirty = true; } });
+  cv.addEventListener('pointerleave', () => { hover = -1; dirty = true; });
+  cv.addEventListener('pointerdown', e => {
+    if (!cur || cur.over || !ctx.isMine(cur.turn)) return;
+    const c = nearest(e); if (c < 0) return;
+    if (cur.b[c] >= 0) { sfx('bad'); return; }
+    const why = cur.rule === 'std' && cur.turn === 0 ? forbidden(cur.b.slice(), c) : null;
+    if (e.pointerType !== 'mouse' && pending !== c) { pending = c; hover = -1; dirty = true; sfx('tap'); if (why) warn('Not allowed for black: ' + why); return; }
+    if (why) { warn('Not allowed for black: ' + why); pending = -1; dirty = true; return; }
+    pending = -1; sfx('tap'); ctx.send({ c });
+  });
+  layout(); ctx.onResize(() => { if (!dead) layout(); }); ctx.onState(onState);
+  return { destroy() { dead = true; cancelAnimationFrame(raf); clearTimeout(warnT); root.remove(); } };
+}
+
+function cover() {
+  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>' +
+    '<radialGradient id="gm-bg" cx=".5" cy=".3" r=".95"><stop offset="0" stop-color="#6b4a22"/><stop offset="1" stop-color="#1d1208"/></radialGradient>' +
+    '<linearGradient id="gm-wd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ecc07a"/><stop offset=".5" stop-color="#d49d50"/><stop offset="1" stop-color="#b3802f"/></linearGradient>' +
+    '<radialGradient id="gm-bk" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#8b909b"/><stop offset=".3" stop-color="#34373e"/><stop offset="1" stop-color="#050507"/></radialGradient>' +
+    '<radialGradient id="gm-wh" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#e5e7eb"/><stop offset="1" stop-color="#9ca3b0"/></radialGradient>' +
+    '<filter id="gm-bl"><feGaussianBlur stdDeviation="9"/></filter><filter id="gm-gw" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter></defs>' +
+    '<rect width="512" height="512" fill="url(#gm-bg)"/><ellipse cx="256" cy="470" rx="200" ry="20" fill="#000" opacity=".45" filter="url(#gm-bl)"/>' +
+    '<rect x="44" y="52" width="424" height="404" rx="22" fill="url(#gm-wd)" stroke="rgba(255,235,190,.5)" stroke-width="3"/>';
+  for (let i = 0; i < 14; i++) o += '<path d="M44 ' + (70 + i * 28) + ' q 100 ' + (i % 2 ? 5 : -5) + ' 212 0 t 212 0" fill="none" stroke="rgba(110,60,15,.14)" stroke-width="2"/>';
+  const X = i => 84 + i * 56, Y = j => 92 + j * 52;
+  for (let i = 0; i < 7; i++) { o += '<line x1="' + X(i) + '" y1="' + Y(0) + '" x2="' + X(i) + '" y2="' + Y(6) + '" stroke="#3a2008" stroke-width="2.5"/>'; o += '<line x1="' + X(0) + '" y1="' + Y(i) + '" x2="' + X(6) + '" y2="' + Y(i) + '" stroke="#3a2008" stroke-width="2.5"/>'; }
+  o += '<line x1="' + X(0) + '" y1="' + Y(1) + '" x2="' + X(4) + '" y2="' + Y(5) + '" stroke="#ffd36a" stroke-width="16" stroke-linecap="round" opacity=".9" filter="url(#gm-gw)"/>';
+  const bl = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]], wh = [[1, 1], [2, 1], [3, 2], [2, 4], [4, 3], [5, 4], [0, 3]];
+  const st = (i, j, t, win) => '<ellipse cx="' + (X(i) + 4) + '" cy="' + (Y(j) + 8) + '" rx="23" ry="21" fill="#000" opacity=".4"/><circle cx="' + X(i) + '" cy="' + Y(j) + '" r="23" fill="url(#' + t + ')"/>' + (win ? '<circle cx="' + X(i) + '" cy="' + Y(j) + '" r="27" fill="none" stroke="#ffe08a" stroke-width="3"/>' : '');
+  wh.forEach(a => o += st(a[0], a[1], 'gm-wh', false));
+  bl.forEach(a => o += st(a[0], a[1], 'gm-bk', true));
+  return o + '</svg>';
+}
+
+const G = {
+  id: 'gomoku', title: 'Gomoku', tagline: 'Five in a row on a wooden board.',
+  how: 'Take turns placing a stone on an intersection. Black moves first. The first player to line up five stones in a row, across, down or diagonally, wins. In Standard rules black may not make an overline or a double three.',
+  colors: ['#d6a85a', '#3b2a14'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  options: [{ id: 'rules', label: 'Rules', hint: 'Standard stops black from making an overline or a double three.', type: 'select', choices: [{ v: 'free', label: 'Freestyle' }, { v: 'std', label: 'Standard (Renju-lite)' }], default: 'free' }],
+  cover, mount,
+  init(players, opts) {
+    return { b: Array(NN).fill(-1), turn: 0, n: 0, last: -1, win: null, over: false, rule: opts && opts.rules === 'std' ? 'std' : 'free', nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
+  },
+  action(s, p, a) {
+    if (!a || s.over || p !== s.turn) return null;
+    const c = a.c;
+    if (!Number.isInteger(c) || c < 0 || c >= NN || s.b[c] >= 0) return null;
+    if (s.rule === 'std' && p === 0 && forbidden(s.b, c)) return null;
+    s.b[c] = p; s.n++; s.last = c;
+    const w = winRun(s.b, c, p, s.rule);
+    if (w) { s.win = w; s.over = true; } else if (s.n === NN) s.over = true; else s.turn = 1 - p;
+    return s;
+  },
+  ai(s, p, diff, budget) { return aiMove(s, p, diff == null ? 3 : diff, budget); },
+  result(s) {
+    if (s.win) { const w = s.b[s.win[0]]; return { winner: w, draw: false, text: s.nm[w] + ' wins with five in a row' }; }
+    if (s.over) return { winner: null, draw: true, text: 'The board is full. Draw' };
+    return null;
+  },
+  core: { forbidden, winRun, N }
+};
+Arcade.register(G);
+})();

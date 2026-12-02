@@ -20,7 +20,7 @@
       n: players.length, names: players.map(function (p) { return p.name; }),
       bots: players.map(function (p) { return !!p.bot; }),
       tiles: tiles, st: st, own: own, first: -1, scores: players.map(function () { return 0; }),
-      turn: 0, rv: null, seq: 0, mem: players.map(function () { return {}; }), last: { n: 0, k: 'start' }
+      turn: 0, rv: null, seq: 0, mem: players.map(function () { return {}; }), mt: players.map(function () { return {}; }), last: { n: 0, k: 'start' }
     };
   }
   function over(s) { return s.scores.reduce(function (a, b) { return a + b; }, 0) >= PAIRS; }
@@ -46,7 +46,7 @@
     if (p !== s.turn || s.st[i] !== 0) return null;
     s.st[i] = 1;
     var f = s.tiles[i], b;
-    for (b = 0; b < s.n; b++) if (s.bots[b] && Math.random() < 0.7) s.mem[b][i] = f;
+    for (b = 0; b < s.n; b++) if (s.bots[b]) { s.mem[b][i] = f; s.mt[b][i] = s.last.n + 1; }
     if (s.first < 0) {
       s.first = i; s.last = { n: s.last.n + 1, k: 'flip', i: i, p: p };
       return s;
@@ -54,7 +54,7 @@
     var first = s.first; s.first = -1;
     if (s.tiles[first] === f) {
       s.st[first] = 2; s.st[i] = 2; s.own[first] = p; s.own[i] = p; s.scores[p]++;
-      for (b = 0; b < s.n; b++) { delete s.mem[b][first]; delete s.mem[b][i]; }
+      for (b = 0; b < s.n; b++) { delete s.mem[b][first]; delete s.mem[b][i]; delete s.mt[b][first]; delete s.mt[b][i]; }
       s.last = { n: s.last.n + 1, k: 'match', i: i, a: first, p: p };
     } else {
       s.rv = { a: first, b: i, s: ++s.seq };
@@ -67,20 +67,30 @@
     for (var i = 0; i < N; i++) if (s.st[i] === 0) o.push(i);
     return o;
   }
-  function ai(s, p) {
+  var MEMP = { 1: 0.25, 2: 0.5, 3: 0.72, 4: 0.9, 5: 0.98 }, LAPSE = { 1: 0.3, 2: 0.14, 3: 0.05, 4: 0.015, 5: 0 };
+  // deterministic per (bot, tile, sighting): the bot either kept that sighting in mind or it did not
+  function recalls(p, i, stamp, prob) {
+    var h = Math.imul(i + 1, 73856093) ^ Math.imul(stamp + 7, 19349663) ^ Math.imul(p + 3, 83492791);
+    h = Math.imul(h ^ (h >>> 15), 2246822519); h ^= h >>> 13;
+    return ((h >>> 0) % 10000) / 10000 < prob;
+  }
+  function ai(s, p, diff) {
     if (over(s) || s.turn !== p || s.rv) return null;
-    var m = s.mem[p], hid = hiddenList(s), i, j;
+    diff = MEMP[diff] ? diff : 3;
+    var prob = MEMP[diff], hid = hiddenList(s), i, j;
+    var m = {}, raw = s.mem[p] || {}, mt = s.mt[p] || {};
+    for (i in raw) { if (s.st[+i] === 0 && recalls(p, +i, mt[i] || 0, prob)) m[i] = raw[i]; }
+    if (Math.random() < LAPSE[diff]) m = {};
     if (s.first < 0) {
       var seen = {};
       for (i in m) {
         i = +i;
-        if (s.st[i] !== 0) continue;
         if (seen[m[i]] !== undefined) return { k: 'flip', i: seen[m[i]] };
         seen[m[i]] = i;
       }
     } else {
       var f = s.tiles[s.first];
-      for (j in m) { j = +j; if (j !== s.first && s.st[j] === 0 && m[j] === f) return { k: 'flip', i: j }; }
+      for (j in m) { j = +j; if (j !== s.first && m[j] === f) return { k: 'flip', i: j }; }
     }
     var fresh = hid.filter(function (x) { return x !== s.first && m[x] === undefined; });
     if (!fresh.length) fresh = hid.filter(function (x) { return x !== s.first; });
@@ -90,7 +100,7 @@
   function redact(s) {
     var r = JSON.parse(JSON.stringify(s));
     r.tiles = s.tiles.map(function (f, i) { return s.st[i] === 0 ? -1 : f; });
-    r.mem = null;
+    r.mem = null; r.mt = null;
     return r;
   }
   function result(s) {
@@ -272,7 +282,7 @@
   Arcade.register({
     id: 'memory-match', title: 'Memory Match', tagline: 'Flip two. Find the gem pairs.',
     how: 'On your turn flip two tiles. If the gems match you keep the pair, score a point and go again. If not, they flip back and the next player goes. Whoever finds the most of the 15 pairs wins.',
-    colors: ['#14b8a6', '#0a3d49'], kind: 'turn', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
+    colors: ['#14b8a6', '#0a3d49'], kind: 'turn', cat: 'party', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: mount
   });
 })();

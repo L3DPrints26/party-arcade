@@ -36,6 +36,16 @@
     return true;
   }
 
+  // bot levels: per = ticks between decisions (reaction), jit = steering wobble, edge = how early it retreats from the rim,
+  // lead = how far ahead it aims at a moving rival (s), dash = dash chance per decision, mis = mistake rate, cap = steering strength
+  const SEED = new WeakMap();
+  const BAL = {
+    1: { per: 16, jit: 1.6, edge: 0.35, lead: 0, dash: 0.08, mis: 0.25, cap: 0.6 },
+    2: { per: 10, jit: 1.1, edge: 0.65, lead: 0, dash: 0.18, mis: 0.12, cap: 0.75 },
+    3: { per: 6, jit: 0.7, edge: 1, lead: 0, dash: 0.35, mis: 0.04, cap: 0.9 },
+    4: { per: 4, jit: 0.45, edge: 1.05, lead: 0.08, dash: 0.45, mis: 0.015, cap: 1 },
+    5: { per: 3, jit: 0.3, edge: 1.1, lead: 0.12, dash: 0.55, mis: 0.005, cap: 1 }
+  };
   const game = {
     id: 'bump-arena',
     title: 'Bump Arena',
@@ -43,6 +53,7 @@
     how: 'Steer your disc with the joystick, or WASD and the arrow keys. Tap or press Space to dash into rivals. The platform keeps shrinking. Last disc standing wins the round. Best of 3 rounds.',
     colors: ['#14b8a6', '#06282e'],
     kind: 'realtime',
+    cat: 'arcade',
     players: { min: 2, max: 4 },
     modes: ['ai', 'local', 'party'],
 
@@ -173,10 +184,13 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       }
     },
 
-    ai(S, p) {
+    ai(S, p, diff) {
       if (S.ph !== 1) return null;
       const P = S.p[p]; if (!P || !P.a) return null;
-      const hr = (a) => { const x = Math.sin(a * 91.7 + p * 37.3) * 43758.5453; return x - Math.floor(x); };
+      const lv = BAL[diff] || BAL[3];
+      let z = SEED.get(S); if (z == null) { z = Math.random() * 1000; SEED.set(S, z); }
+      if ((S.k + p * 3) % lv.per !== 0) return null; // reaction delay: the bot only reconsiders every few ticks
+      const hr = (a) => { const x = Math.sin(a * 91.7 + p * 37.3 + z) * 43758.5453; return x - Math.floor(x); };
       const dc = Math.hypot(P.x, P.y) || 1;
       let ox = 0, oy = 0, dash = 0, bestD = 1e9, O = null;
       for (let i = 0; i < S.p.length; i++) {
@@ -186,12 +200,14 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       }
       if (!O) return null;
       const edge = S.R - dc;
-      const jit = (hr(Math.floor(S.k / 12)) - 0.5) * 0.7;
-      if (edge < 55 + Math.hypot(P.u, P.v) * 0.18) {
+      const jit = (hr(Math.floor(S.k / 12)) - 0.5) * lv.jit;
+      const slip = hr(Math.floor(S.k / 15) + 500) < lv.mis; // a mistake: wanders off for about half a second
+      if (!slip && edge < (55 + Math.hypot(P.u, P.v) * 0.18) * lv.edge) {
         ox = -P.x / dc; oy = -P.y / dc;
       } else {
         const od = Math.hypot(O.x, O.y) || 1;
-        let tx = O.x - (O.x / od) * 30, ty = O.y - (O.y / od) * 30;
+        let tx = O.x + O.u * lv.lead - (O.x / od) * 30, ty = O.y + O.v * lv.lead - (O.y / od) * 30;
+        if (slip) { tx = P.x + Math.cos(jit * 9) * 100; ty = P.y + Math.sin(jit * 9) * 100; }
         if (O.d > 0 && bestD < 130) { const px = -(O.y - P.y), py = O.x - P.x, pm = Math.hypot(px, py) || 1; tx = P.x + px / pm * 80; ty = P.y + py / pm * 80; }
         let dx = tx - P.x, dy = ty - P.y; const dm = Math.hypot(dx, dy) || 1;
         dx /= dm; dy /= dm;
@@ -199,9 +215,9 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         ox = dx * c - dy * s; oy = dx * s + dy * c;
         const facing = Math.cos(P.g) * (O.x - P.x) / (bestD || 1) + Math.sin(P.g) * (O.y - P.y) / (bestD || 1);
         const od2 = Math.hypot(O.x, O.y);
-        if (P.c <= 0 && bestD < 120 && facing > 0.8 && edge > 70 && hr(S.k) < 0.35 && od2 > dc * 0.5) dash = 1;
+        if (P.c <= 0 && bestD < 120 && facing > 0.8 && edge > 70 && hr(S.k) < lv.dash && od2 > dc * 0.5) dash = 1;
       }
-      ox = Math.round(ox * 10) / 10; oy = Math.round(oy * 10) / 10;
+      ox = Math.round(ox * lv.cap * 10) / 10; oy = Math.round(oy * lv.cap * 10) / 10;
       if (!dash && Math.abs(ox - P.i) < 0.05 && Math.abs(oy - P.j) < 0.05) return null;
       const a = { k: 'in', p, x: ox, y: oy };
       if (dash) { a.d = 1; P.g = Math.atan2(oy, ox); }

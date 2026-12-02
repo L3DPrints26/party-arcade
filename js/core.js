@@ -1,4 +1,15 @@
-/* Party Arcade core: registry, helpers, hub, sheets, play screen, sessions. */
+/* Party Arcade core: registry, helpers, hub, sheets, play screen, sessions.
+
+   PLATFORM HELPERS (full docs: ARCH.md, "Platform helpers"; code in js/ui.js)
+   ctx.save.get(key, fallback) / ctx.save.set(key, value)
+       All game kinds. JSON in localStorage, one namespace per game. Never throws.
+   Arcade.ui.levelSelect(el, { count, save: ctx.save, cols: 5, title, onPick(level), stars(level)? })
+       Renders a level map into el (el should have a height, e.g. the mount el). Returns
+       { complete(level, stars 0-3), refresh(), unlocked(), current(), starsOf(level), destroy() }.
+       Progress lives in ctx.save keys lv.unlocked, lv.cur, lv.stars. Call complete() when a level ends.
+   Arcade.ui.howTo(el, { title, steps: ['..'], key })
+       Shows a one-time overlay inside el (remembered under key). Returns { show(), close() }.
+   ai(state, p, diff): diff 1..5. init(players, opts): opts from the game's options array. ctx.opts too. */
 (function(){
   'use strict';
   const A = window.Arcade = window.Arcade || {};
@@ -133,6 +144,7 @@
 
   function openPlay(g, o){
     o = o || {};
+    A.noteRecent(g.id);
     const area = h('div', { class: 'play-area' });
     const ui = { area, onBack: null };
     ui.root = h('div', { class: 'play', style: A.accentStyle(g) },
@@ -154,6 +166,11 @@
     return ui;
   }
   A.openPlay = openPlay;
+  A.noteRecent = id => { const r = (store.get('recent', []) || []).filter(x => x !== id); r.unshift(id); store.set('recent', r.slice(0, 10)); };
+  function failScreen(ui, text, back){
+    ui.area.textContent = '';
+    ui.area.append(h('div', { class: 'failbox' }, h('h3', {}, 'This game could not start'), h('p', {}, text || 'Something went wrong. Try another game.'), h('button', { class: 'btn primary', onclick: back }, 'Back')));
+  }
 
   /* ---------- game view (mount + ctx) ---------- */
   function mountGame(g, ui, info){
@@ -162,8 +179,9 @@
     const measure = () => { const r = ui.area.getBoundingClientRect(); size.w = Math.round(r.width); size.h = Math.round(r.height); };
     const ro = new ResizeObserver(() => { measure(); rs.forEach(f => { try { f(size); } catch (e) { console.error(e); } }); });
     ro.observe(ui.area); measure();
-    const ctx = info.solo ? { sfx: A.sfx, best: info.best, onResize: f => rs.push(f), back: info.back, size } : {
-      me: info.me, players: info.players, size, sfx: A.sfx,
+    const save = A.saveFor(g.id), opts = info.opts || {};
+    const ctx = info.solo ? { sfx: A.sfx, best: info.best, save, opts, diff: 3, onResize: f => rs.push(f), back: info.back, size } : {
+      me: info.me, players: info.players, size, sfx: A.sfx, save, opts,
       isMine: p => info.mode === 'local' ? (g.kind === 'turn' ? !!cur && cur.turn === p : true) : p === info.me,
       send: (a, p) => info.send(a, p),
       onState: fn => { cbs.push(fn); if (cur) fn(cur, prev); },
@@ -171,10 +189,10 @@
       name: p => (info.players[p] && info.players[p].name) || 'Player'
     };
     ui.area.textContent = '';
-    try { inst = g.mount(ui.area, ctx); } catch (e) { console.error(e); ui.area.append(h('div', { class: 'screen center' }, 'This game could not start.')); }
+    try { inst = g.mount(ui.area, ctx); } catch (e) { console.error(e); inst = null; failScreen(ui, '', () => ui.onBack && ui.onBack()); }
     return {
       push(s){ prev = cur; cur = s; cbs.slice().forEach(f => { try { f(s, prev); } catch (e) { console.error(e); } }); },
-      destroy(){ ro.disconnect(); try { inst && inst.destroy && inst.destroy(); } catch (e) { console.error(e); } ui.area.textContent = ''; }
+      destroy(){ ro.disconnect(); cbs.length = 0; try { inst && inst.destroy && inst.destroy(); } catch (e) { console.error(e); } ui.area.textContent = ''; }
     };
   }
 
@@ -198,18 +216,18 @@
     const ui = openPlay(g, { lat: false });
     let run = null, gv = null, rt = 0, dead = false;
     const S = { ui, get run(){ return run; } };
-    S.destroy = () => { dead = true; clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); };
-    const exit = () => { S.destroy(); A.closeLayer(); history.replaceState(null, '', '#/'); };
+    S.destroy = () => { dead = true; clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); run = gv = null; if (A.active === S) A.active = null; };
+    const exit = () => { S.destroy(); A.closeLayer(); history.replaceState(null, '', '#/'); A.refreshHub(); };
     S.exit = exit;
     ui.onBack = async () => {
       if (o.mode === 'party') { if (await A.confirm('End the game?', 'Everyone goes back to the party lobby.', 'End game')) o.onLobby(); }
       else if (await A.confirm('Leave the game?', 'Your current game will end.', 'Leave')) exit();
     };
     function begin(){
-      clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); ui.clearResult();
+      clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); run = gv = null; ui.clearResult();
       const me = local ? -1 : players.findIndex(p => p.id === o.meId);
-      run = new A.Run(g, players, {
-        update: (r, fin) => { if (r !== run || dead) return; gv.push(r.view(local ? -1 : me)); if (o.net) o.net.update(r, fin); },
+      try { run = new A.Run(g, players, {
+        update: (r, fin) => { if (r !== run || dead || !gv) return; gv.push(r.view(local ? -1 : me)); if (o.net) o.net.update(r, fin); },
         end: (r, res) => {
           if (o.net) o.net.end(r, res);
           rt = setTimeout(() => {
@@ -220,14 +238,19 @@
             ui.showResult(ri);
           }, g.kind === 'turn' ? 1000 : 600);
         }
-      });
-      gv = mountGame(g, ui, { players, me, mode: o.mode, send: (a, p) => run.act(p != null ? p : (local ? run.state.turn : me), a) });
+      }, o.opts); } catch (e) {
+        console.error(e); run = null; ui.area.textContent = '';
+        failScreen(ui, 'The game failed to set up. Try again or pick another game.', () => o.mode === 'party' ? o.onLobby() : exit());
+        return;
+      }
+      gv = mountGame(g, ui, { players, me, mode: o.mode, opts: run.opts, send: (a, p) => { if (run) run.act(p != null ? p : (local ? run.state.turn : me), a); } });
       if (o.net) o.net.start(run);
       gv.push(run.view(local ? -1 : me));
       run.start();
     }
     function rematch(){ if (o.mode !== 'local') players = players.slice(1).concat(players[0]); begin(); }
     S.rematch = rematch;
+    if (o.mode !== 'party') A.active = S;
     begin();
     return S;
   };
@@ -241,12 +264,12 @@
     function setup(msg){
       if (gv) gv.destroy(); ui.clearResult(); clearTimeout(rt);
       rid = msg.rid; last = msg.seq; players = msg.players; me = msg.me;
-      gv = mountGame(g, ui, { players, me, mode: 'party', send: a => o.send(a) });
+      gv = mountGame(g, ui, { players, me, mode: 'party', opts: msg.opts, send: a => o.send(a) });
       gv.push(msg.st);
     }
     S.onMsg = msg => {
       if (dead) return;
-      if (msg.t === 'start') { if (msg.rid === rid) { me = msg.me; if (msg.seq >= last) { last = msg.seq; gv.push(msg.st); } } else setup(msg); }
+      if (msg.t === 'start') { if (msg.rid === rid && gv) { me = msg.me; if (msg.seq >= last) { last = msg.seq; gv.push(msg.st); } } else setup(msg); }
       else if (msg.rid !== rid) return;
       else if (msg.t === 's') { A.stats.rx++; if (msg.seq > last) { last = msg.seq; gv.push(msg.st); } }
       else if (msg.t === 'end') {
@@ -263,26 +286,28 @@
     return S;
   };
 
-  function playSolo(g){
+  function playSolo(g, opts){
     A.closeModals();
     const ui = openPlay(g);
-    const exit = () => { gv.destroy(); A.closeLayer(); history.replaceState(null, '', '#/'); A.refreshHub(); };
-    ui.onBack = exit;
-    const gv = mountGame(g, ui, { solo: true, back: exit, best: { get: () => store.get('best.' + g.id, null), set: v => store.set('best.' + g.id, v) } });
+    let gv = null;
+    const S = { destroy(){ if (gv) gv.destroy(); gv = null; if (A.active === S) A.active = null; } };
+    const exit = () => { S.destroy(); A.closeLayer(); history.replaceState(null, '', '#/'); A.refreshHub(); };
+    ui.onBack = exit; A.active = S;
+    gv = mountGame(g, ui, { solo: true, back: exit, opts, best: { get: () => store.get('best.' + g.id, null), set: v => store.set('best.' + g.id, v) } });
   }
-  function seats(g, n, humanNames){
-    return Array.from({ length: n }, (_, i) => ({ id: 'l' + i, name: humanNames ? humanNames[i] : 'Player ' + (i + 1), color: A.PALETTE[i], bot: false }));
+  function seats(g, n){
+    return Array.from({ length: n }, (_, i) => ({ id: 'l' + i, name: 'Player ' + (i + 1), color: A.PALETTE[i], bot: false }));
   }
-  function playAI(g){
+  function playAI(g, diff, opts){
     A.closeModals();
     const max = g.players.max, n = max <= 4 ? max : 2, ps = [{ id: 'me', name: A.profile.name, color: A.PALETTE[0], bot: false }];
-    for (let i = 1; i < n; i++) ps.push({ id: 'b' + i, name: 'Bot ' + A.BOTNAMES[i - 1], color: A.PALETTE[i], bot: true });
+    for (let i = 1; i < n; i++) ps.push({ id: 'b' + i, name: 'Bot ' + A.BOTNAMES[i - 1], color: A.PALETTE[i], bot: true, diff });
     history.replaceState(null, '', '#/');
-    A.hostSession(g, ps, { mode: 'ai', meId: 'me' });
+    A.hostSession(g, ps, { mode: 'ai', meId: 'me', opts });
   }
-  function playLocal(g, n){
+  function playLocal(g, n, opts){
     A.closeModals(); history.replaceState(null, '', '#/');
-    A.hostSession(g, seats(g, n), { mode: 'local' });
+    A.hostSession(g, seats(g, n), { mode: 'local', opts });
   }
 
   /* ---------- sheet ---------- */
@@ -290,53 +315,82 @@
     modal((el, m) => {
       const best = g.kind === 'solo' ? store.get('best.' + g.id, null) : null;
       const pl = g.players, pc = pl.min === pl.max ? pl.min + ' players' : pl.min + ' to ' + pl.max + ' players';
-      let n = pl.min;
-      const acts = h('div', { class: 'actions' });
+      const defs = A.optDefs(g), opts = A.getOpts(g);
+      let n = pl.min, diff = A.getDiff(g), mode = null;
+      const acts = h('div', { class: 'actions' }), setup = h('div', { class: 'setup' }), btns = {};
       el.append(h('button', { class: 'icon-btn sheet-x', 'aria-label': 'Close', onclick: () => m.close() }, ico('x')),
         coverEl(g, 'sheet-cover'), h('h2', {}, g.title), h('p', { class: 'tag' }, g.tagline), h('p', { class: 'how' }, g.how),
         h('div', { class: 'chips' }, g.kind === 'solo' ? h('span', { class: 'chip' }, '1 player') : h('span', { class: 'chip' }, pc),
           best != null ? h('span', { class: 'chip accent' }, 'Best ' + best) : null,
-          g.modes.includes('party') ? h('span', { class: 'chip' }, 'Online party') : null), acts);
-      const first = [];
-      const btn = (label, fn) => { const b = h('button', { class: 'btn lg ' + (first.length ? 'ghost' : 'primary'), onclick: fn }, label); first.push(1); acts.append(b); };
-      if (g.kind === 'solo') btn('Play', () => playSolo(g));
-      else {
-        if (g.modes.includes('party')) btn('Play online in a party', () => { m.close(true); history.replaceState(null, '', '#/'); A.party.host(g.id); });
-        if (g.modes.includes('ai')) btn('Play vs computer', () => playAI(g));
-        if (g.modes.includes('local')) {
-          if (pl.min < pl.max) {
-            const seg = h('div', { class: 'seg' });
-            for (let k = pl.min; k <= Math.min(pl.max, 6); k++) seg.append(h('button', { class: k === n ? 'on' : '', onclick: e => { n = k; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, k + ' players'));
-            acts.append(seg);
-          }
-          btn('Pass and play', () => playLocal(g, n));
+          g.modes.includes('party') ? h('span', { class: 'chip' }, 'Online party') : null), acts, setup);
+      const saveO = () => A.saveOpts(g, opts);
+      function renderSetup(){
+        setup.textContent = '';
+        if (!mode) return;
+        const box = h('div', { class: 'setup-in' });
+        if (mode === 'ai') box.append(h('div', { class: 'sec-h' }, 'Computer difficulty'), A.ui.diffPicker(diff, v => { diff = v; A.setDiff(g, v); }));
+        if (mode === 'local' && pl.min < pl.max) {
+          const seg = h('div', { class: 'seg' });
+          for (let k = pl.min; k <= Math.min(pl.max, 6); k++) seg.append(h('button', { class: k === n ? 'on' : '', onclick: e => { n = k; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, k + ' players'));
+          box.append(h('div', { class: 'sec-h' }, 'Players'), seg);
         }
+        if (defs.length) box.append(h('div', { class: 'sec-h' }, 'Options'), A.ui.optionsForm(g, opts, saveO));
+        box.append(h('button', { class: 'btn lg primary', onclick: () => { saveO(); if (mode === 'solo') playSolo(g, opts); else if (mode === 'ai') playAI(g, diff, opts); else playLocal(g, n, opts); } }, mode === 'solo' ? 'Play' : mode === 'ai' ? 'Start game' : 'Start pass and play'));
+        setup.append(box);
+      }
+      const choose = k => { mode = k; Object.keys(btns).forEach(x => btns[x].classList.toggle('sel', x === k)); renderSetup(); if (setup.scrollIntoView) setup.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+      const btn = (key, label, fn) => { const b = h('button', { class: 'btn lg ' + (acts.children.length ? 'ghost' : 'primary'), onclick: fn }, label); btns[key] = b; acts.append(b); };
+      if (g.kind === 'solo') {
+        if (defs.length) { mode = 'solo'; renderSetup(); } else btn('solo', 'Play', () => playSolo(g, opts));
+      } else {
+        if (g.modes.includes('party')) btn('party', 'Play online in a party', () => { m.close(true); history.replaceState(null, '', '#/'); A.party.host(g.id); });
+        if (g.modes.includes('ai')) btn('ai', 'Play vs computer', () => choose('ai'));
+        if (g.modes.includes('local')) btn('local', 'Pass and play', () => (pl.min === pl.max && !defs.length) ? playLocal(g, n, opts) : choose('local'));
       }
     }, { style: A.accentStyle(g), onClose: () => { if (/^#\/play\//.test(location.hash)) history.replaceState(null, '', '#/'); } });
   }
 
   /* ---------- hub ---------- */
-  const CLASSICS = ['four-in-a-row', 'reversi', 'checkers', 'dots-and-boxes'];
-  function tile(g){
-    return h('button', { class: 'tile', style: A.accentStyle(g), onclick: () => { location.hash = '#/play/' + g.id; } },
-      coverEl(g), h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, g.title), h('div', { class: 'tile-tag' }, g.tagline)));
+  function tile(g, rail){
+    const cv = h('div', { class: 'cover', style: `background:linear-gradient(150deg,${g.colors[0]},${g.colors[1]})` });
+    A.ui.lazy(cv, () => { cv.innerHTML = A.coverHTML(g); });
+    return h('button', { class: 'tile' + (rail ? ' rail-tile' : ''), style: A.accentStyle(g), onclick: () => { location.hash = '#/play/' + g.id; } },
+      cv, h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, g.title), h('div', { class: 'tile-tag' }, g.tagline)));
   }
+  A.tileEl = tile;
   function linkTile(l){
-    return h('a', { class: 'tile', href: l.url, target: '_blank', rel: 'noopener' },
-      h('div', { class: 'cover' }, h('img', { src: l.img, alt: '', loading: 'lazy' }), h('span', { class: 'ext' }, ico('ext'))),
+    const cv = h('div', { class: 'cover' }, h('img', { src: l.img, alt: '', loading: 'lazy' }), h('span', { class: 'ext' }, ico('ext')));
+    return h('a', { class: 'tile', href: l.url, target: '_blank', rel: 'noopener' }, cv,
       h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, l.title), h('div', { class: 'tile-tag' }, l.tagline)));
   }
   const MARK = '<svg class="mark" viewBox="0 0 180 180"><defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b2a6e"/><stop offset="1" stop-color="#0a1030"/></linearGradient></defs><rect width="180" height="180" rx="40" fill="url(#mg)"/><rect x="34" y="34" width="52" height="52" rx="14" fill="#6d8dff"/><rect x="94" y="34" width="52" height="52" rx="26" fill="#ff7a6b"/><rect x="34" y="94" width="52" height="52" rx="26" fill="#3ddc97"/><rect x="94" y="94" width="52" height="52" rx="14" fill="#ffc857"/></svg>';
-  function section(title, items){
-    return items.length ? h('section', { class: 'section' }, h('h2', {}, title), h('div', { class: 'grid' }, items)) : null;
+  const SECTIONS = [['party', 'Party games'], ['cards', 'Cards'], ['dice', 'Dice'], ['puzzle', 'Puzzles'], ['classic', 'Classics'], ['arcade', 'Arcade']];
+  const hubSt = { cat: store.get('hub.cat', 'all'), q: '' };
+  let hubList = null, hubFilter = null;
+  const hubItems = () => A.games.concat(A.links.map(l => ({ link: true, id: 'link-' + l.title, cat: 'puzzle', title: l.title, tagline: l.tagline, _l: l })));
+  function renderList(){
+    if (!hubList) return;
+    const ok = hubFilter.match, all = hubSt.cat === 'all' && !hubSt.q.trim();
+    store.set('hub.cat', hubSt.cat);
+    const mk = g => g.link ? linkTile(g._l) : tile(g);
+    const frag = document.createDocumentFragment();
+    if (all) {
+      const rec = (store.get('recent', []) || []).map(id => A.byId[id]).filter(Boolean).slice(0, 8);
+      if (rec.length) frag.append(h('section', { class: 'section' }, h('h2', {}, 'Recently played'), h('div', { class: 'rail' }, rec.map(g => tile(g, true)))));
+    }
+    const shown = hubItems().filter(ok);
+    if (hubSt.cat === 'all') SECTIONS.forEach(([c, t]) => { const l = shown.filter(g => A.catOf(g) === c); if (l.length) frag.append(h('section', { class: 'section' }, h('h2', {}, t), h('div', { class: 'grid' }, l.map(mk)))); });
+    else if (shown.length) frag.append(h('section', { class: 'section' }, h('div', { class: 'grid' }, shown.map(mk))));
+    if (!shown.length) frag.append(h('p', { class: 'empty' }, 'No games match. Try another word or category.'));
+    hubList.textContent = ''; hubList.append(frag);
   }
   function renderHub(){
     const hub = $('#hub'), sc = window.scrollY;
-    const sec = g => CLASSICS.includes(g.id) ? 'c' : g.kind === 'solo' ? 'p' : g.modes.includes('party') ? 'g' : 'p';
-    const by = k => A.games.filter(g => sec(g) === k).map(tile);
     const name = h('button', { class: 'namechip', onclick: promptName, 'aria-label': 'Change your name' }, h('span', { class: 'avatar', style: `background:${A.PALETTE[0]}` }, A.profile.name.slice(0, 1).toUpperCase()), A.profile.name);
     A.refreshName = renderHub;
     const mk = h('span', { style: 'display:contents' }); mk.innerHTML = MARK;
+    hubFilter = A.ui.gameFilter(hubItems(), hubSt, renderList);
+    hubList = h('div', { class: 'hub-list' });
     hub.textContent = '';
     hub.append(
       h('div', { class: 'top' }, mk, h('div', { class: 'right' }, name, muteBtn())),
@@ -344,15 +398,19 @@
       h('div', { class: 'cta-row' },
         h('button', { class: 'btn primary cta', onclick: () => A.party.host() }, h('b', {}, 'Host a party'), h('small', {}, 'Get a 4 digit code')),
         h('button', { class: 'btn cta', onclick: () => A.party.joinUI() }, h('b', {}, 'Join a party'), h('small', {}, 'Enter a code'))),
-      section('Party games', by('g')), section('Puzzles', by('p').concat(A.links.map(linkTile))), section('Classics', by('c')),
+      hubFilter.el, hubList,
       h('p', { class: 'foot' }, 'Online parties connect players directly. No accounts.'));
+    renderList();
     window.scrollTo(0, sc);
   }
-  A.refreshHub = () => { if ($('#hub').firstChild) renderHub(); };
+  A.refreshHub = () => { if ($('#hub').firstChild) renderList(); };
 
+  // Leaves a running offline game (ai, local, solo) because the address changed.
+  A.leaveActive = () => { const s = A.active; if (!s) return false; A.active = null; try { s.destroy(); } catch (e) { console.error(e); } A.closeLayer(); return true; };
   function route(){
     const m = location.hash.match(/^#\/play\/([\w-]+)/), j = location.hash.match(/^#\/join\/(\d{4})/);
     A.closeModals();
+    if (A.leaveActive()) A.refreshHub();
     if (j) { history.replaceState(null, '', '#/'); A.party.joinUI(j[1]); }
     else if (m && A.byId[m[1]] && !$('#layer').firstChild) showSheet(A.byId[m[1]]);
   }

@@ -16,20 +16,66 @@ function lineGeom(l) { // in viewBox units: dots at M + 100*k
   const v = l - NH, r = Math.floor(v / D), c = v % D;
   return { x1: M + c * 100, y1: M + r * 100, x2: M + c * 100, y2: M + r * 100 + 100, h: false };
 }
-function aiMove(s, p) {
+const rpick = a => a[Math.floor(Math.random() * a.length)];
+function missingLine(l, bi) { for (const x of sides(bi)) if (l[x] < 0) return x; return -1; }
+// boxes the next player would grab greedily after line x is drawn
+function gift(l, x) {
+  const c = l.slice(); c[x] = 1; let n = 0, again = true;
+  for (const bi of BOXES_OF[x]) if (sideCount(c, bi) === 4) n++;
+  if (n) return -1;
+  while (again) {
+    again = false;
+    for (let bi = 0; bi < NB; bi++) if (sideCount(c, bi) === 3) { const m = missingLine(c, bi); c[m] = 1; again = true; for (const o of BOXES_OF[m]) if (sideCount(c, o) === 4) n++; break; }
+  }
+  return n;
+}
+// chain end with two boxes left: returns the line that hands both over (double-deal), or -1
+function doubleDeal(s) {
+  const l = s.l, cap = [];
+  for (let bi = 0; bi < NB; bi++) if (s.bx[bi] < 0 && sideCount(l, bi) === 3) cap.push(bi);
+  if (cap.length !== 1) return -1;
+  const A = cap[0], m = missingLine(l, A);
+  for (const B of BOXES_OF[m]) {
+    if (B === A || s.bx[B] >= 0 || sideCount(l, B) !== 2) continue;
+    const y = sides(B).find(x => l[x] < 0 && x !== m);
+    if (y === undefined) continue;
+    if (BOXES_OF[y].some(o => o !== B && s.bx[o] < 0 && sideCount(l, o) >= 2)) continue;
+    return y;
+  }
+  return -1;
+}
+const LV = { 1: { take: 0.5, safe: 0.2 }, 2: { take: 1, safe: 0.65 }, 3: { take: 1, safe: 1, gift: 0 }, 4: { take: 1, safe: 1, gift: 1 }, 5: { take: 1, safe: 1, gift: 1, dd: 1 } };
+function aiMove(s, p, diff) {
+  const lv = LV[diff] || LV[3];
   const free = [];
   for (let l = 0; l < NL; l++) if (s.l[l] < 0) free.push(l);
   if (!free.length) return null;
   const takes = free.filter(l => BOXES_OF[l].some(bi => sideCount(s.l, bi) === 3));
-  if (takes.length) return { l: takes[Math.floor(Math.random() * takes.length)] };
   const safe = free.filter(l => BOXES_OF[l].every(bi => sideCount(s.l, bi) < 2));
-  if (safe.length) return { l: safe[Math.floor(Math.random() * safe.length)] };
-  let best = 99, pool = [];
-  for (const l of free) {
-    const g = BOXES_OF[l].filter(bi => sideCount(s.l, bi) === 2).length;
-    if (g < best) { best = g; pool = [l]; } else if (g === best) pool.push(l);
+  if (takes.length) {
+    if (lv.dd) {
+      const y = doubleDeal(s);
+      let open = 0; for (let bi = 0; bi < NB; bi++) if (s.bx[bi] < 0) open++;
+      if (y >= 0 && open - 2 >= 4 && !safe.length) return { l: y };
+    }
+    if (Math.random() < lv.take) return { l: rpick(takes) };
+    return { l: rpick(free) };
   }
-  return { l: pool[Math.floor(Math.random() * pool.length)] };
+  if (safe.length && Math.random() < lv.safe) return { l: rpick(safe) };
+  if (lv.gift) {
+    let best = 99, pool = [];
+    for (const l of free) { const g = gift(s.l, l); if (g < best) { best = g; pool = [l]; } else if (g === best) pool.push(l); }
+    return { l: rpick(pool) };
+  }
+  if (lv.gift === 0) {
+    let best = 99, pool = [];
+    for (const l of free) {
+      const g = BOXES_OF[l].filter(bi => sideCount(s.l, bi) === 2).length;
+      if (g < best) { best = g; pool = [l]; } else if (g === best) pool.push(l);
+    }
+    return { l: rpick(pool) };
+  }
+  return { l: rpick(free) };
 }
 
 const CSS = `
@@ -213,7 +259,7 @@ function cover() {
 const G = {
   id: 'dots-and-boxes', title: 'Dots and Boxes', tagline: 'Close boxes. Claim the grid.',
   how: 'Take turns drawing one line between two neighboring dots. Draw the fourth side of a box to claim it and go again. When all lines are drawn, the player with the most boxes wins.',
-  colors: ['#14b8a6', '#0b3b46'], kind: 'turn', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
+  colors: ['#14b8a6', '#0b3b46'], kind: 'turn', cat: 'classic', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
   cover, mount,
   init(players) {
     const np = Math.min(4, Math.max(2, players.length));
@@ -230,7 +276,7 @@ const G = {
     if (s.n === NL) s.over = true; else if (!got) s.turn = (p + 1) % s.np;
     return s;
   },
-  ai(s, p) { return aiMove(s, p); },
+  ai(s, p, diff) { return aiMove(s, p, diff == null ? 3 : diff); },
   result(s) {
     if (!s.over) return null;
     const top = Math.max.apply(null, s.sc), ws = [];

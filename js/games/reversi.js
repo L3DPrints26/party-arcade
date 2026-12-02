@@ -30,7 +30,9 @@ function movesOf(b, p) {
   return res;
 }
 function count(b) { let a = 0, c = 0; for (let i = 0; i < 64; i++) { if (b[i] === 0) a++; else if (b[i] === 1) c++; } return [a, c]; }
+let SIMPLE = false;
 function evalPos(b, p) {
+  if (SIMPLE) { let q = 0; for (let i = 0; i < 64; i++) { if (b[i] === p) q++; else if (b[i] >= 0) q--; } return q; }
   let s = 0, m = 0, o = 0;
   for (let i = 0; i < 64; i++) { if (b[i] === p) { s += WT[i]; m++; } else if (b[i] >= 0) { s -= WT[i]; o++; } }
   const mm = movesOf(b, p).length, om = movesOf(b, 1 - p).length;
@@ -38,7 +40,10 @@ function evalPos(b, p) {
   if (m + o > 54) s += 8 * (m - o);
   return s;
 }
+let aborted = false, nodes = 0, deadline = 0;
 function ns(b, p, d, alpha, beta) {
+  if ((++nodes & 15) === 0 && Date.now() > deadline) aborted = true;
+  if (aborted) return 0;
   const mv = movesOf(b, p);
   if (!mv.length) {
     if (!movesOf(b, 1 - p).length) { const c = count(b); const diff = p === 0 ? c[0] - c[1] : c[1] - c[0]; return diff * 1000; }
@@ -56,18 +61,29 @@ function ns(b, p, d, alpha, beta) {
   }
   return best;
 }
-function aiMove(s, p, depth) {
-  const mv = movesOf(s.b, p);
+const LV = { 1: { d: 1, m: 0.55, simple: true, t: 20 }, 2: { d: 2, m: 0.25, simple: true, t: 30 }, 3: { d: 3, m: 0.06, t: 60 }, 4: { d: 6, m: 0, t: 80 }, 5: { d: 12, m: 0, t: 90 } };
+function aiMove(s, p, diff, budget) {
+  const lv = LV[diff] || LV[3];
+  let mv = movesOf(s.b, p);
   if (!mv.length) return null;
-  if (s.n < 1) return { i: mv[Math.floor(Math.random() * mv.length)].i };
+  if (s.n < 1 || (lv.m && Math.random() < lv.m)) return { i: mv[Math.floor(Math.random() * mv.length)].i };
+  SIMPLE = !!lv.simple;
   mv.sort((x, y) => WT[y.i] - WT[x.i]);
-  let best = mv[0].i, bv = -Infinity, alpha = -Infinity;
-  for (const m of mv) {
-    const nb = s.b.slice(); nb[m.i] = p; for (const f of m.f) nb[f] = p;
-    const v = -ns(nb, 1 - p, (depth || 4) - 1, -Infinity, -alpha);
-    if (v > bv) { bv = v; best = m.i; }
-    if (v > alpha) alpha = v;
+  let best = mv[0].i;
+  deadline = Date.now() + (budget || lv.t); aborted = false; nodes = 0;
+  for (let d = 1; d <= lv.d; d++) {
+    let bv = -Infinity, bi = -1, alpha = -Infinity;
+    for (const m of mv) {
+      const nb = s.b.slice(); nb[m.i] = p; for (const f of m.f) nb[f] = p;
+      const v = -ns(nb, 1 - p, d - 1, -Infinity, -alpha);
+      if (aborted) break;
+      if (v > bv) { bv = v; bi = m.i; }
+      if (v > alpha) alpha = v;
+    }
+    if (aborted) break;
+    best = bi; mv = [mv.find(m => m.i === bi)].concat(mv.filter(m => m.i !== bi));
   }
+  SIMPLE = false;
   return { i: best };
 }
 
@@ -223,7 +239,7 @@ function cover() {
 const G = {
   id: 'reversi', title: 'Reversi', tagline: 'Outflank and flip the board.',
   how: 'Place a disc so it traps a line of enemy discs between your new disc and another of yours. The trapped discs flip to your color. If you have no legal move you pass. The player with more discs at the end wins.',
-  colors: ['#16a34a', '#064e2b'], kind: 'turn', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  colors: ['#16a34a', '#064e2b'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   cover, mount,
   init(players) {
     const b = Array(64).fill(-1);
@@ -243,7 +259,7 @@ const G = {
     else s.over = true;
     return s;
   },
-  ai(s, p, depth) { return aiMove(s, p, depth); },
+  ai(s, p, diff, budget) { return aiMove(s, p, diff == null ? 3 : diff, budget); },
   result(s) {
     if (!s.over) return null;
     const c = count(s.b);

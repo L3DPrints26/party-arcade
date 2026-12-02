@@ -9,6 +9,13 @@
   const W = 400, H = 700, MR = 34, PR = 21, GX0 = 125, GX1 = 275, POST = 8;
   const MAXSP = 1800, GAIN = 22, PUCK_MAX = 1700, SUB = 5, WIN = 7, TLIM = 240;
   const C0 = '#22d3ee', C1 = '#f43f9e';
+  // bot levels: per = ticks between decisions, lag = reaction delay in ticks, err = aim noise px, mis = mistake rate, cap = mallet speed cap px/s
+  const AHL = {
+    1: { per: 14, lag: 18, err: 260, mis: 0.35, cap: 330, smart: 0 }, 2: { per: 8, lag: 11, err: 140, mis: 0.15, cap: 600, smart: 0 },
+    3: { per: 5, lag: 7, err: 90, mis: 0.06, cap: 900, smart: 0.1 }, 4: { per: 3, lag: 3, err: 40, mis: 0.015, cap: 1400, smart: 0.6 },
+    5: { per: 3, lag: 2, err: 26, mis: 0.004, cap: 1800, smart: 1 }
+  };
+  const HIST = new WeakMap();
 
   function ev(S, type, x, y, m, p) {
     S.en++;
@@ -41,6 +48,7 @@
     how: 'Drag your mallet with a finger or the mouse inside your half of the table. Hit the puck into the other goal and guard your own. First to 7 goals wins.',
     colors: ['#e11d8f', '#0a1650'],
     kind: 'realtime',
+    cat: 'arcade',
     players: { min: 2, max: 2 },
     modes: ['ai', 'local', 'party'],
 
@@ -165,16 +173,22 @@
       }
     },
 
-    ai(S, p) {
+    ai(S, p, diff) {
       if (S.cd > 0 || S.ov) return null;
-      if (S.k % 4 !== p * 2) return null;
-      const M = S.m[p], K = S.pk, fw = p === 0 ? -1 : 1, own = p === 0 ? H : 0;
-      const hr = (a) => { const x = Math.sin(a * 78.233 + p * 12.9) * 43758.5453; return x - Math.floor(x); };
-      const err = (hr(Math.floor(S.k / 20)) - 0.5) * 70;
+      const lv = AHL[diff] || AHL[3];
+      // puck history for the reaction delay (kept outside the state so it never goes over the network)
+      let hs = HIST.get(S);
+      if (!hs) { hs = { k: -1, buf: [], z: Math.random() * 1000 }; HIST.set(S, hs); }
+      if (hs.k !== S.k) { hs.k = S.k; hs.buf.push({ x: S.pk.x, y: S.pk.y, u: S.pk.u, v: S.pk.v }); if (hs.buf.length > 16) hs.buf.shift(); }
+      const K = hs.buf[Math.max(0, hs.buf.length - 1 - lv.lag)] || S.pk;
+      if (S.k % lv.per !== (p * (lv.per >> 1)) % lv.per) return null;
+      const M = S.m[p], fw = p === 0 ? -1 : 1, own = p === 0 ? H : 0;
+      const hr = (a) => { const x = Math.sin(a * 78.233 + p * 12.9 + hs.z) * 43758.5453; return x - Math.floor(x); };
+      const err = (hr(Math.floor(S.k / 20)) - 0.5) * lv.err;
       const inMine = p === 0 ? K.y > H / 2 : K.y < H / 2;
       let tx, ty;
       if (inMine && S.go <= 0) {
-        const ax = W / 2 + err * 1.4, ay = p === 0 ? 0 : H;
+        const Op = S.m[1 - p], ax = W / 2 + err * 1.4 + (lv.smart ? (W / 2 - Op.x) * 0.6 * lv.smart : 0), ay = p === 0 ? 0 : H;
         let ux = ax - K.x, uy = ay - K.y; const um = Math.hypot(ux, uy) || 1; ux /= um; uy /= um;
         const behind = (M.y - K.y) * fw < -6 && Math.abs(M.x - K.x) < 70;
         if (behind) { tx = K.x + ux * 50; ty = K.y + uy * 50; }
@@ -188,6 +202,12 @@
         if ((K.v * fw) < -100) { const t = (dy - K.y) / K.v; if (t > 0 && t < 1.2) px = K.x + K.u * t; }
         tx = W / 2 + (px - W / 2) * 0.8 + err * 0.5; ty = dy;
       }
+      // a mistake: the bot misjudges the puck for about half a second
+      const mk = Math.floor(S.k / 15);
+      if (hr(mk + 99) < lv.mis) { tx += (hr(mk + 7) - 0.5) * 220; ty += (hr(mk + 13) - 0.5) * 120; }
+      // speed cap: the mallet speed grows with the distance to the target
+      const rch = lv.cap / GAIN, ddx = tx - M.x, ddy = ty - M.y, dd = Math.hypot(ddx, ddy);
+      if (dd > rch) { tx = M.x + ddx / dd * rch; ty = M.y + ddy / dd * rch; }
       const t = clampT(p, tx, ty);
       tx = Math.round(t[0]); ty = Math.round(t[1]);
       if (Math.abs(tx - M.tx) < 3 && Math.abs(ty - M.ty) < 3) return null;

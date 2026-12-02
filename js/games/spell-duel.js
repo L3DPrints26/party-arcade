@@ -157,6 +157,7 @@
       for (var q = 0; q < s.n; q++) if (q !== p && s.alive[q]) strike(s, p, q, id);
     } else strike(s, p, t, id);
     if (s.threat[p] && (id === 'ward' || id === 'mirror')) s.threat[p] = 0;
+    h = s.hands[p]; // Swap replaces the hand array
     if (checkEnd(s)) return s;
     if (!s.alive[p]) { endTurn(s); return s; }
     s.again = !!sp.q && s.plays < 2 && h.length > 0;
@@ -167,9 +168,11 @@
   /* ---------------- AI ---------------- */
   var KEEP = { fireball: 8, siphon: 7, frost: 6, chain: 6, mend: 5, ward: 4, mirror: 4, spark: 4, hex: 3, insight: 3, swap: 2 };
   function others(s, p) { var o = []; for (var q = 0; q < s.n; q++) if (q !== p && s.alive[q]) o.push(q); return o; }
+  var DMG = { fireball: 4, siphon: 3, frost: 2, spark: 1 };
+  function burstOf(s, p) { var b = 0; s.hands[p].forEach(function (c) { b += DMG[c] || 0; }); return b; }
   function scoreCast(s, p, id, t) {
-    var sc = 0, me = s.hp[p], j = Math.random() * 1.5;
-    var foes = others(s, p);
+    var sc = 0, me = s.hp[p], j = Math.random() * LV.noise;
+    var foes = others(s, p), burst = LV.cnt ? burstOf(s, p) : 0;
     if (id === 'fireball' || id === 'frost' || id === 'spark' || id === 'siphon') {
       var dm = id === 'fireball' ? 4 : id === 'frost' ? 2 : id === 'spark' ? 1 : 3;
       sc = { fireball: 10, frost: 7, spark: 5, siphon: 8 }[id];
@@ -179,35 +182,69 @@
       if (s.ward[t]) sc -= 12;
       if (s.mirror[t]) sc -= (id === 'spark' ? 3 : 14);
       if (id === 'siphon' && me < 14) sc += 4;
+      if (LV.cnt && burst >= s.hp[t] - dm && s.hp[t] > dm) sc += 8 + LV.cnt * 3; // lethal next cast is within reach
       if (id === 'frost' && s.skip[t]) sc -= 4;
     } else if (id === 'chain') {
       sc = 3 + foes.length * 3.5;
       foes.forEach(function (q) { if (s.hp[q] <= 2) sc += 15; if (s.ward[q] || s.mirror[q]) sc -= 3; });
     } else if (id === 'mend') {
       var miss = MAXHP - me; sc = miss >= 4 ? 5 + miss * 0.7 : (miss >= 2 ? 1 : -100);
-    } else if (id === 'ward') sc = s.ward[p] ? -100 : 3 + s.threat[p] * 6 + (me < 10 ? 4 : 0);
-    else if (id === 'mirror') sc = s.mirror[p] ? -100 : 2.5 + s.threat[p] * 5 + (me < 10 ? 3 : 0);
+    } else if (id === 'ward') sc = s.ward[p] ? -100 : 3 + s.threat[p] * 6 + (me < 10 ? 4 : 0) + (LV.cnt ? PATK * 7 - 3 : 0);
+    else if (id === 'mirror') sc = s.mirror[p] ? -100 : 2.5 + s.threat[p] * 5 + (me < 10 ? 3 : 0) + (LV.cnt ? PATK * 7 - 3.5 : 0);
     else if (id === 'hex') sc = 3 + s.hands[t].length * 1.2 + (s.hands[t].length >= 5 ? 2 : 0) - (s.ward[t] || s.mirror[t] ? 8 : 0);
     else if (id === 'swap') sc = (s.hands[t].length - s.hands[p].length) * 2.5 + 1 - (s.ward[t] || s.mirror[t] ? 8 : 0);
     else if (id === 'insight') sc = s.hands[p].length <= 4 ? 7 : 3;
     if (SP[id].q && s.plays === 0) sc += 2;
     return sc + j;
   }
-  function ai(s, p) {
+  var LVS = { 1: { noise: 14, thr: -1e9, mis: 1, skip: 0.35, cnt: 0 }, 2: { noise: 8, thr: 1, mis: 0.42, skip: 0.3, cnt: 0 }, 3: { noise: 2.5, thr: 1, mis: 0.06, skip: 0.06, cnt: 0 }, 4: { noise: 1, thr: 1, mis: 0, cnt: 1 }, 5: { noise: 0.3, thr: 1, mis: 0, cnt: 2 } };
+  var LV = LVS[3], PATK = 0;
+  var ATK = ['fireball', 'frost', 'siphon', 'chain', 'spark'];
+  // card counting: chance that a typical rival holds an attack spell, from what is not yet visible to this wizard
+  function attackOdds(s, p) {
+    var seen = {}, unseen = s.deck.length, A = 0, hs = 0, q;
+    s.disc.forEach(function (c) { seen[c] = (seen[c] || 0) + 1; });
+    s.hands[p].forEach(function (c) { seen[c] = (seen[c] || 0) + 1; });
+    ATK.forEach(function (id) { A += Math.max(0, SP[id].c - (seen[id] || 0)); });
+    for (q = 0; q < s.n; q++) if (q !== p && s.alive[q]) { unseen += s.hands[q].length; hs += s.hands[q].length; }
+    if (!unseen) return 0;
+    var foes = others(s, p).length || 1, avg = hs / foes;
+    return 1 - Math.pow(1 - Math.min(1, A / unseen), avg);
+  }
+  function legalCasts(s, p) {
+    var h = s.hands[p], foes = others(s, p), out = [];
+    for (var i = 0; i < h.length; i++) {
+      var id = h[i];
+      if ((id === 'ward' && s.ward[p]) || (id === 'mirror' && s.mirror[p])) continue;
+      if (SP[id].t) foes.forEach(function (f) { out.push({ k: 'cast', i: i, t: f }); }); else out.push({ k: 'cast', i: i });
+    }
+    return out;
+  }
+  function ai(s, p, diff) {
     if (s.over || s.turn !== p) return null;
+    diff = LVS[diff] ? diff : 3;
+    LV = LVS[diff]; PATK = LV.cnt ? attackOdds(s, p) : 0;
     var h = s.hands[p], i;
     if (s.phase === 'discard') {
+      if (Math.random() < LV.mis * 0.6) return { k: 'discard', i: Math.floor(Math.random() * h.length) };
       var wi = 0, wv = 1e9;
       for (i = 0; i < h.length; i++) {
-        var v = KEEP[h[i]] + Math.random();
+        var v = KEEP[h[i]] + Math.random() * (diff <= 2 ? 6 : 1);
         if (h[i] === 'mend' && s.hp[p] >= 18) v = 0;
         if ((h[i] === 'ward' && s.ward[p]) || (h[i] === 'mirror' && s.mirror[p])) v = 0.5;
+        if (diff >= 5 && PATK < 0.25 && (h[i] === 'ward' || h[i] === 'mirror')) v -= 1.5;
         if (v < wv) { wv = v; wi = i; }
       }
       return { k: 'discard', i: wi };
     }
-    var best = null, bs = 2.5, foes = others(s, p);
+    var best = null, bs = LV.thr, foes = others(s, p);
     if (s.plays >= 1 && !s.again) return { k: 'end' };
+    if (s.plays === 0 && Math.random() < (LV.skip || 0)) return { k: 'end' }; // forgets to cast this turn
+    if (Math.random() < LV.mis) {
+      var all = legalCasts(s, p);
+      if (!all.length) return { k: 'end' };
+      return all[Math.floor(Math.random() * all.length)];
+    }
     for (i = 0; i < h.length; i++) {
       var id = h[i], sp = SP[id];
       if (sp.t) {
@@ -507,7 +544,7 @@
   Arcade.register({
     id: 'spell-duel', title: 'Spell Duel', tagline: 'Cast spells. Last wizard standing.',
     how: 'Each wizard has 20 health and a hand of 5 spell cards. On your turn you draw one card and cast one spell. Quick spells let you cast a second card. Discard down to 5 at the end. Ward blocks the next spell at you and Mirror sends it back.',
-    colors: ['#22d3ee', '#2a0f6b'], kind: 'turn', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
+    colors: ['#22d3ee', '#2a0f6b'], kind: 'turn', cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: mount
   });
 })();

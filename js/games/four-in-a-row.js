@@ -61,15 +61,19 @@ function negamax(b, cur, d, alpha, beta) {
   }
   return best;
 }
-function aiMove(s, p, maxDepth, budget) {
+const LV = { 1: { d: 1, m: 0.5, t: 20 }, 2: { d: 2, m: 0.22, t: 30 }, 3: { d: 4, m: 0.05, t: 60 }, 4: { d: 7, m: 0, t: 90 }, 5: { d: 14, m: 0, t: 95 } };
+function aiMove(s, p, diff, budget) {
+  const lv = LV[diff] || LV[3];
+  const maxDepth = lv.d;
   const b = s.b.slice();
   const legal = ORDER.filter(c => dropRow(b, c) >= 0);
   if (!legal.length) return null;
+  if (lv.m && Math.random() < lv.m) return { c: legal[Math.floor(Math.random() * legal.length)] };
   if (s.n < 2) { const o = legal.filter(c => c >= 2 && c <= 4); return { c: o[Math.floor(Math.random() * o.length)] }; }
   let best = legal[0];
-  deadline = Date.now() + (budget || 110); aborted = false; nodes = 0;
+  deadline = Date.now() + (budget || lv.t); aborted = false; nodes = 0;
   let order = legal.slice();
-  for (let d = 1; d <= (maxDepth || 6); d++) {
+  for (let d = 1; d <= maxDepth; d++) {
     let bc = null, bv = -Infinity, alpha = -Infinity;
     for (const c of order) {
       const i = dropRow(b, c) * COLS + c;
@@ -271,7 +275,7 @@ function cover() {
 const G = {
   id: 'four-in-a-row', title: 'Four in a Row', tagline: 'Drop discs. Line up four.',
   how: 'Take turns dropping a disc into a column. It falls to the lowest open spot. The first player to line up four discs in a row, across, down or diagonally, wins.',
-  colors: ['#1d4ed8', '#0b1d4d'], kind: 'turn', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  colors: ['#1d4ed8', '#0b1d4d'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   cover, mount,
   init(players) {
     return { b: Array(N).fill(-1), turn: 0, n: 0, last: -1, win: null, over: false, nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
@@ -288,7 +292,7 @@ const G = {
     if (w) { s.win = w; s.over = true; } else if (s.n === N) s.over = true; else s.turn = 1 - p;
     return s;
   },
-  ai(s, p, maxDepth, budget) { return aiMove(s, p, maxDepth, budget); },
+  ai(s, p, diff, budget) { return aiMove(s, p, diff == null ? 3 : diff, budget); },
   result(s) {
     if (s.win) { const w = s.b[s.win[0]]; return { winner: w, draw: false, text: s.nm[w] + ' wins with four in a row' }; }
     if (s.over) return { winner: null, draw: true, text: 'The board is full. Draw' };

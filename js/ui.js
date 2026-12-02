@@ -1,0 +1,197 @@
+/* Party Arcade UI kit: difficulty picker, game options, filters, lazy covers, level select, how-to overlay, per-game saves. */
+(function(){
+  'use strict';
+  const A = window.Arcade, h = A.h, store = A.store;
+  const U = A.ui = {};
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+  /* ---------- per-game save (ctx.save) ---------- */
+  A.saveFor = id => {
+    const key = 'pa.save.' + id;
+    const read = () => { try { const d = JSON.parse(localStorage.getItem(key) || '{}'); return d && typeof d === 'object' ? d : {}; } catch (e) { return {}; } };
+    return {
+      get(k, fallback){ const d = read(); return has(d, k) ? d[k] : fallback; },
+      set(k, v){ try { const d = read(); d[k] = v; localStorage.setItem(key, JSON.stringify(d)); } catch (e) {} }
+    };
+  };
+
+  /* ---------- difficulty ---------- */
+  const DIFFS = A.DIFFS = ['Beginner', 'Easy', 'Normal', 'Hard', 'Expert'];
+  A.getDiff = g => { const v = +store.get('diff.' + g.id, 3); return v >= 1 && v <= 5 ? Math.round(v) : 3; };
+  A.setDiff = (g, v) => store.set('diff.' + g.id, v);
+  U.diffPicker = (val, onChange, compact) => {
+    const el = h('div', { class: 'diff' + (compact ? ' compact' : ''), role: 'radiogroup', 'aria-label': 'Difficulty' });
+    const paint = () => [...el.children].forEach((b, i) => { b.classList.toggle('on', i + 1 === val); b.classList.toggle('lit', i + 1 <= val); b.setAttribute('aria-checked', String(i + 1 === val)); });
+    DIFFS.forEach((n, i) => el.append(h('button', { class: 'dstep', role: 'radio', onclick: () => { if (val === i + 1) return; val = i + 1; paint(); A.sfx('tap'); onChange(val); } }, h('i'), h('span', {}, n))));
+    paint(); return el;
+  };
+
+  /* ---------- options ---------- */
+  A.optDefs = g => Array.isArray(g.options) ? g.options.filter(o => o && o.id) : [];
+  function clean(o, v){
+    if (o.type === 'toggle') return typeof v === 'boolean' ? v : !!o.default;
+    if (o.type === 'select') { const ch = o.choices || []; return ch.some(c => c.v === v) ? v : (o.default !== undefined ? o.default : ch[0] && ch[0].v); }
+    if (o.type === 'number') {
+      const mn = o.min != null ? o.min : 0, mx = o.max != null ? o.max : 99, st = o.step || 1;
+      let n = Number(v); if (!isFinite(n)) n = o.default != null ? o.default : mn;
+      n = Math.round((n - mn) / st) * st + mn; return Math.min(mx, Math.max(mn, +n.toFixed(6)));
+    }
+    return v;
+  }
+  A.getOpts = g => {
+    const saved = store.get('opts.' + g.id, {}) || {}, r = {};
+    A.optDefs(g).forEach(o => { r[o.id] = clean(o, has(saved, o.id) ? saved[o.id] : o.default); });
+    return r;
+  };
+  A.saveOpts = (g, opts) => store.set('opts.' + g.id, opts);
+  const optText = (o, v) => o.type === 'toggle' ? (v ? 'On' : 'Off') : o.type === 'select' ? ((o.choices || []).find(c => c.v === v) || {}).label || String(v) : String(v);
+  A.optSummary = (g, opts) => A.optDefs(g).map(o => ({ label: o.label || o.id, value: optText(o, opts && has(opts, o.id) ? opts[o.id] : o.default) }));
+  // values is mutated in place; onChange(values) after each edit. readonly shows plain text.
+  U.optionsForm = (g, values, onChange, readonly) => {
+    const form = h('div', { class: 'opts' });
+    A.optDefs(g).forEach(o => {
+      const row = h('div', { class: 'opt' }), text = h('div', { class: 'opt-t' }, h('b', {}, o.label || o.id), o.hint ? h('small', {}, o.hint) : null);
+      const set = v => { values[o.id] = clean(o, v); onChange && onChange(values); };
+      let ctl;
+      if (readonly) ctl = h('span', { class: 'opt-ro' }, optText(o, values[o.id]));
+      else if (o.type === 'toggle') {
+        ctl = h('button', { class: 'switch' + (values[o.id] ? ' on' : ''), role: 'switch', 'aria-checked': String(!!values[o.id]), 'aria-label': o.label, onclick: e => { A.sfx('tap'); set(!values[o.id]); e.currentTarget.classList.toggle('on', values[o.id]); e.currentTarget.setAttribute('aria-checked', String(values[o.id])); } }, h('i'));
+      } else if (o.type === 'select') {
+        ctl = h('div', { class: 'seg opt-seg' }, (o.choices || []).map(c => h('button', { class: c.v === values[o.id] ? 'on' : '', onclick: e => { A.sfx('tap'); set(c.v); ctl.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, c.label)));
+        row.classList.add('stack');
+      } else if (o.type === 'number') {
+        const mn = o.min != null ? o.min : 0, mx = o.max != null ? o.max : 99, st = o.step || 1, val = h('output', {}, String(values[o.id]));
+        const dec = h('button', { class: 'step', 'aria-label': 'Decrease', onclick: () => bump(-st) }, '−'), inc = h('button', { class: 'step', 'aria-label': 'Increase', onclick: () => bump(st) }, '+');
+        const bump = d => { A.sfx('tap'); set(values[o.id] + d); paint(); };
+        const paint = () => { val.textContent = String(values[o.id]); dec.disabled = values[o.id] <= mn; inc.disabled = values[o.id] >= mx; };
+        paint(); ctl = h('div', { class: 'stepper' }, dec, val, inc);
+      }
+      row.append(text, ctl); form.append(row);
+    });
+    return form;
+  };
+
+  /* ---------- categories, filters, lazy covers ---------- */
+  const CATS = A.CATS = [['all', 'All'], ['party', 'Party'], ['cards', 'Cards'], ['dice', 'Dice'], ['puzzle', 'Puzzle'], ['classic', 'Classic'], ['arcade', 'Arcade']];
+  const CLASSICS = ['four-in-a-row', 'reversi', 'checkers', 'dots-and-boxes'];
+  A.catOf = g => {
+    if (g.cat && CATS.some(c => c[0] === g.cat && c[0] !== 'all')) return g.cat;
+    if (g.link) return 'puzzle';
+    if (CLASSICS.includes(g.id)) return 'classic';
+    if (g.kind === 'solo') return 'puzzle';
+    return g.modes && g.modes.includes('party') ? 'party' : 'puzzle';
+  };
+  const catLabel = id => (CATS.find(c => c[0] === id) || [0, id])[1];
+  let io = null;
+  U.lazy = (el, fn) => {
+    if (!('IntersectionObserver' in window)) { fn(); return; }
+    if (!io) io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); const f = e.target._lz; e.target._lz = null; f && f(); } }), { rootMargin: '500px 0px' });
+    el._lz = fn; io.observe(el);
+  };
+  const SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
+  // st = { cat, q } is kept by the caller. Returns { el, match(g) }.
+  U.gameFilter = (games, st, onChange) => {
+    const present = new Set(games.map(A.catOf));
+    if (st.cat !== 'all' && !present.has(st.cat)) st.cat = 'all';
+    const input = h('input', { class: 'gf-search', type: 'search', placeholder: 'Search games', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Search games', value: st.q || '' });
+    input.addEventListener('input', () => { st.q = input.value; onChange(); });
+    const chips = h('div', { class: 'gf-chips' });
+    const paint = () => [...chips.children].forEach(b => b.classList.toggle('on', b.dataset.c === st.cat));
+    CATS.forEach(([id, label]) => {
+      if (id !== 'all' && !present.has(id)) return;
+      chips.append(h('button', { class: 'gchip', 'data-c': id, onclick: () => { st.cat = id; paint(); A.sfx('tap'); onChange(); } }, label));
+    });
+    paint();
+    const ic = h('span', { class: 'gf-ic' }); ic.innerHTML = SEARCH;
+    return {
+      el: h('div', { class: 'gf' }, h('div', { class: 'gf-box' }, ic, input), chips),
+      match: g => {
+        if (st.cat !== 'all' && A.catOf(g) !== st.cat) return false;
+        const words = String(st.q || '').toLowerCase().split(/\s+/).filter(Boolean);
+        if (!words.length) return true;
+        const hay = (g.title + ' ' + g.tagline + ' ' + catLabel(A.catOf(g))).toLowerCase();
+        return words.every(w => hay.includes(w));
+      }
+    };
+  };
+
+  /* ---------- level select ---------- */
+  const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
+  const LOCK = '<svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>';
+  function ensurePositioned(el){ try { if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; } catch (e) {} }
+  U.levelSelect = (el, o) => {
+    const count = Math.max(1, o.count | 0 || 100), cols = Math.max(3, Math.min(8, o.cols | 0 || 5)), save = o.save, ROW = 92;
+    const get = (k, d) => { try { const v = save ? save.get(k, d) : d; return v == null ? d : v; } catch (e) { return d; } };
+    const put = (k, v) => { try { save && save.set(k, v); } catch (e) {} };
+    const unlocked = () => Math.min(count, Math.max(1, get('lv.unlocked', 1) | 0));
+    const starsOf = (l, map) => Math.max(0, Math.min(3, (o.stars ? o.stars(l) : map[l]) | 0));
+    const current = () => Math.min(unlocked(), Math.max(1, get('lv.cur', unlocked()) | 0));
+    ensurePositioned(el);
+    const root = h('div', { class: 'ls' });
+    const title = h('div', { class: 'ls-title' }, o.title || 'Levels'), prog = h('div', { class: 'ls-prog' });
+    const cont = h('button', { class: 'btn primary sm', onclick: () => pick(current()) }, 'Continue');
+    const scroller = h('div', { class: 'ls-scroll' }), map = h('div', { class: 'ls-map' });
+    scroller.append(map);
+    root.append(h('div', { class: 'ls-head' }, h('div', {}, title, prog), cont), scroller);
+    el.append(root);
+    const pos = i => { const row = Math.floor(i / cols), c = i % cols; return { row, col: row % 2 ? cols - 1 - c : c }; };
+    function pick(l){ if (l < 1 || l > unlocked()) { A.sfx('bad'); return; } put('lv.cur', l); A.sfx('tap'); o.onPick && o.onPick(l); }
+    function render(scrollTo){
+      const un = unlocked(), cur = current(), sm = get('lv.stars', {}) || {}, rows = Math.ceil(count / cols);
+      let html = '', done = 0, total = 0, pathAll = '', pathDone = '';
+      for (let l = 1; l <= count; l++) {
+        const p = pos(l - 1), s = l < un || (l === un && starsOf(l, sm) > 0) ? starsOf(l, sm) : starsOf(l, sm);
+        const st = l <= un ? (s > 0 ? 'done' : 'open') : 'locked';
+        if (s > 0) { done++; total += s; }
+        const cx = (p.col + .5) * 100, cy = (p.row + .5) * ROW;
+        pathAll += (l === 1 ? 'M' : 'L') + cx + ' ' + cy;
+        if (l <= un) pathDone += (l === 1 ? 'M' : 'L') + cx + ' ' + cy;
+        html += `<button class="lv ${st}${l === cur ? ' cur' : ''}" data-l="${l}" style="grid-row:${p.row + 1};grid-column:${p.col + 1}"${l > un ? ' aria-disabled="true"' : ''} aria-label="Level ${l}${s ? ', ' + s + ' stars' : ''}">` +
+          `<span class="lv-c">${l > un ? LOCK : l}</span><span class="lv-s">${[1, 2, 3].map(k => `<span class="${k <= s ? 'f' : ''}">${STAR}</span>`).join('')}</span></button>`;
+      }
+      map.style.cssText = `grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},${ROW}px)`;
+      map.innerHTML = `<svg class="ls-path" viewBox="0 0 ${cols * 100} ${rows * ROW}" preserveAspectRatio="none"><path class="a" d="${pathAll}"/><path class="b" d="${pathDone}"/></svg>` + html;
+      prog.textContent = `${done} of ${count} done  ·  ${total} of ${count * 3} stars`;
+      cont.textContent = 'Continue level ' + cur;
+      if (scrollTo !== false) requestAnimationFrame(() => {
+        const n = map.querySelector('.lv.cur'); if (!n) return;
+        const a = n.getBoundingClientRect(), b = scroller.getBoundingClientRect();
+        scroller.scrollTop += a.top - b.top - (b.height / 2 - 46);
+      });
+    }
+    map.addEventListener('click', e => { const b = e.target.closest('.lv'); if (b) pick(+b.dataset.l); });
+    render();
+    return {
+      el: root, refresh: render, unlocked, current, starsOf: l => starsOf(l, get('lv.stars', {}) || {}),
+      // Call when a level is finished. Keeps the best star count, unlocks the next level, moves the current marker.
+      complete(level, stars){
+        const sm = get('lv.stars', {}) || {}; stars = Math.max(0, Math.min(3, stars | 0));
+        if (stars > (sm[level] | 0)) { sm[level] = stars; put('lv.stars', sm); }
+        if (level >= unlocked()) put('lv.unlocked', Math.min(count, level + 1));
+        put('lv.cur', Math.min(count, level + 1));
+        render();
+      },
+      destroy(){ root.remove(); }
+    };
+  };
+
+  /* ---------- how to play (first run) ---------- */
+  U.howTo = (el, o) => {
+    const key = 'how.' + (o.key || o.title || 'x');
+    let box = null;
+    const api = {
+      show(){
+        if (box) return; ensurePositioned(el);
+        const done = () => { store.set(key, true); api.close(); };
+        box = h('div', { class: 'howto', role: 'dialog', 'aria-label': o.title || 'How to play' },
+          h('div', { class: 'howto-card' }, h('h3', {}, o.title || 'How to play'),
+            h('ol', {}, (o.steps || []).map((s, i) => h('li', {}, h('span', { class: 'n' }, String(i + 1)), h('span', {}, s)))),
+            h('button', { class: 'btn primary block', onclick: done }, 'Got it')));
+        el.append(box);
+      },
+      close(){ if (box) { box.remove(); box = null; } }
+    };
+    if (!store.get(key, false)) api.show();
+    return api;
+  };
+})();

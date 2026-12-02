@@ -26,6 +26,7 @@
   function top(s) { return s.disc[s.disc.length - 1]; }
   function playable(s, c) {
     var t = top(s);
+    if (s.pend > 0) return c[1] === s.pk;
     if (c[0] === 4) return true;
     if (c[0] === s.color) return true;
     return t[0] !== 4 && c[1] === t[1];
@@ -52,7 +53,7 @@
     if (extra) for (var x in extra) o[x] = extra[x];
     s.last = o;
   }
-  function init(players) {
+  function init(players, opts) {
     var n = players.length, deck = shuffle(mkDeck()), hands = [], i, r, t;
     for (i = 0; i < n; i++) hands.push([]);
     for (r = 0; r < 7; r++) for (i = 0; i < n; i++) hands[i].push(deck.pop());
@@ -64,7 +65,7 @@
     return {
       n: n, names: players.map(function (p) { return p.name; }),
       deck: deck, disc: [t], hands: hands, turn: 0, dir: 1, color: t[0],
-      drawn: -1, vuln: -1, winner: -1, moves: 0, last: { n: 0, k: 'deal', p: -1 }
+      drawn: -1, vuln: -1, winner: -1, moves: 0, stack: !!(opts && opts.stack), pend: 0, pk: 0, last: { n: 0, k: 'deal', p: -1 }
     };
   }
   function action(s, p, a) {
@@ -84,6 +85,12 @@
     if (a.k === 'draw') {
       if (s.drawn >= 0) return null;
       s.vuln = -1; s.moves++;
+      if (s.pend > 0) {
+        var owed = s.pend, took = drawCards(s, p, owed);
+        s.pend = 0; s.pk = 0; s.turn = nxt(s, p, 1);
+        ev(s, 'take', p, { q: took, owed: owed });
+        return s;
+      }
       var got = drawCards(s, p, 1);
       ev(s, 'draw', p, { q: got });
       if (got && playable(s, h[h.length - 1])) s.drawn = h.length - 1;
@@ -109,7 +116,11 @@
       if (h.length === 1 && !a.uno) s.vuln = p;
       if (c[1] === BLOCK) steps = 2;
       else if (c[1] === TURN) { s.dir = -s.dir; if (s.n === 2) steps = 2; }
-      else if (c[1] === PULL || c[1] === PRISM4) {
+      if (s.n === 2 && (c[1] === BLOCK || c[1] === TURN)) extra.again = 1;
+      else if (s.stack && (c[1] === PULL || c[1] === PRISM4)) {
+        s.pend += c[1] === PULL ? 2 : 4; s.pk = c[1];
+        extra.pend = s.pend;
+      } else if (c[1] === PULL || c[1] === PRISM4) {
         q = nxt(s, p, 1);
         extra.t = q; extra.tq = drawCards(s, q, c[1] === PULL ? 2 : 4);
         steps = 2;
@@ -120,45 +131,79 @@
     }
     return null;
   }
-  function pickColor(h, skip) {
-    var cnt = [0, 0, 0, 0], i, b = -1, bc = -1;
+  var UNOP = { 1: 0.15, 2: 0.45, 3: 0.8, 4: 0.95, 5: 1 }, CATP = { 1: 0.03, 2: 0.2, 3: 0.5, 4: 0.85, 5: 1 }, MIST = { 1: 0.35, 2: 0.35, 3: 0.15, 4: 0.03, 5: 0 };
+  // unseen[c]: cards of color c that are neither in the discard pile nor in this bot's hand (card counting)
+  function unseenCounts(s, h) {
+    var u = [25, 25, 25, 25, 8], i;
+    for (i = 0; i < s.disc.length; i++) u[s.disc[i][0]]--;
+    for (i = 0; i < h.length; i++) u[h[i][0]]--;
+    return u;
+  }
+  function pickColor(s, h, skip, diff) {
+    var cnt = [0, 0, 0, 0], i, b = -1, bc = -1e9, u = null;
     for (i = 0; i < h.length; i++) if (i !== skip && h[i][0] < 4) cnt[h[i][0]]++;
+    if (diff <= 1) return Math.floor(Math.random() * 4);
+    if (diff >= 5) u = unseenCounts(s, h);
     for (i = 0; i < 4; i++) {
-      var sc = cnt[i] + Math.random() * 0.5;
+      var sc = cnt[i] * (diff >= 3 ? 1 : 0.3) + Math.random() * (diff >= 4 ? 0.3 : 1.2);
+      if (u) sc -= u[i] * 0.06;
       if (sc > bc) { bc = sc; b = i; }
     }
     return b;
   }
-  function mkPlay(s, p, i) {
+  function mkPlay(s, p, i, diff) {
     var h = s.hands[p], o = { k: 'play', i: i };
-    if (h[i][0] === 4) o.col = pickColor(h, i);
-    if (h.length === 2 && Math.random() < 0.9) o.uno = true;
+    if (h[i][0] === 4) o.col = pickColor(s, h, i, diff);
+    if (h.length === 2 && Math.random() < UNOP[diff]) o.uno = true;
     return o;
   }
-  function ai(s, p) {
+  function ai(s, p, diff) {
     if (s.winner >= 0 || s.turn !== p) return null;
-    var h = s.hands[p], i;
-    if (s.vuln >= 0 && s.vuln !== p && Math.random() < 0.55) return { k: 'catch' };
-    if (s.drawn >= 0) return playable(s, h[s.drawn]) ? mkPlay(s, p, s.drawn) : { k: 'pass' };
-    var nx = nxt(s, p, 1), nc = s.hands[nx].length, best = -1, bs = -1e9;
-    var cnt = [0, 0, 0, 0];
+    diff = UNOP[diff] ? diff : 3;
+    var h = s.hands[p], i, legal = [];
+    if (s.vuln >= 0 && s.vuln !== p && Math.random() < CATP[diff]) return { k: 'catch' };
+    if (s.drawn >= 0) {
+      if (!playable(s, h[s.drawn])) return { k: 'pass' };
+      if (diff >= 4 && h[s.drawn][0] === 4 && h.length > 3 && Math.random() < 0.7) return { k: 'pass' };
+      return mkPlay(s, p, s.drawn, diff);
+    }
+    for (i = 0; i < h.length; i++) if (playable(s, h[i])) legal.push(i);
+    if (!legal.length) return { k: 'draw' };
+    // stacking: when a penalty is pending, every level adds to it if it can
+    if (s.pend > 0) return mkPlay(s, p, legal[Math.floor(Math.random() * legal.length)], diff);
+    if (diff === 1 && Math.random() < 0.12) return { k: 'draw' };
+    if (Math.random() < MIST[diff] || diff === 1) return mkPlay(s, p, legal[Math.floor(Math.random() * legal.length)], diff);
+    var nx = nxt(s, p, 1), nc = s.hands[nx].length, best = -1, bs = -1e9, cnt = [0, 0, 0, 0];
     for (i = 0; i < h.length; i++) if (h[i][0] < 4) cnt[h[i][0]]++;
-    for (i = 0; i < h.length; i++) {
-      var c = h[i];
-      if (!playable(s, c)) continue;
-      var sc = Math.random() * 2;
-      if (c[0] === 4) sc += (c[1] === PRISM4 && nc <= 2) ? 40 : -40;
+    var wilds = h.filter(function (c) { return c[0] === 4; }).length;
+    for (var k = 0; k < legal.length; k++) {
+      i = legal[k];
+      var c = h[i], sc = Math.random() * (diff >= 4 ? 1 : 2);
+      if (diff === 2) { sc += c[0] === 4 ? -10 : 10; if (best >= 0 && Math.random() < 0.5) continue; }
       else {
-        sc += 10 + (c[1] < 10 ? c[1] * 0.5 : 0) + cnt[c[0]] * 2;
-        if (nc <= 3 && (c[1] === PULL || c[1] === BLOCK || (c[1] === TURN && s.n === 2))) sc += 25;
+        if (c[0] === 4) sc += (c[1] === PRISM4 && nc <= 2) ? 40 : -40;
+        else {
+          sc += 10 + (c[1] < 10 ? c[1] * 0.5 : 0) + cnt[c[0]] * 2;
+          if (nc <= 3 && (c[1] === PULL || c[1] === BLOCK || (c[1] === TURN && s.n === 2))) sc += 25;
+        }
+        if (h.length <= 2) sc += 60;
+        if (diff >= 4) {
+          // prefer plays that leave the hand able to continue (same color or same symbol)
+          var rest = 0, nc2 = c[0] === 4 ? pickColor(s, h, i, diff) : c[0];
+          for (var j = 0; j < h.length; j++) if (j !== i && (h[j][0] === 4 || h[j][0] === nc2 || (c[0] < 4 && h[j][1] === c[1]))) rest++;
+          sc += rest * 3;
+          if (s.n === 2 && (c[1] === BLOCK || c[1] === TURN)) sc += 12;
+          if (c[0] === 4 && wilds >= 2 && h.length > 3) sc -= 8;
+          if (diff >= 5 && c[0] < 4) { var u = unseenCounts(s, h); sc -= u[c[0]] * 0.1; }
+        }
       }
-      if (h.length <= 2) sc += 60;
       if (sc > bs) { bs = sc; best = i; }
     }
-    return best < 0 ? { k: 'draw' } : mkPlay(s, p, best);
+    if (best < 0) best = legal[0];
+    return mkPlay(s, p, best, diff);
   }
   function redact(s, p) {
-    var r = JSON.parse(JSON.stringify(s));
+    var r = JSON.parse(JSON.stringify(s)); // pend / pk / stack are public information and stay in the copy
     r.deck = new Array(s.deck.length).fill(0);
     if (s.winner < 0 && s.moves < 600) {
       r.hands = s.hands.map(function (h, q) { return q === p ? h.slice() : new Array(h.length).fill(null); });
@@ -418,6 +463,7 @@
       actsEl.textContent = '';
       var mine = s.hands[me].length, add = function (t, cls, f) { var b = document.createElement('button'); b.textContent = t; b.className = cls || ''; b.onclick = f; actsEl.appendChild(b); };
       if (s.winner >= 0) return;
+      if (s.turn === me && s.pend > 0) add('Draw ' + s.pend, 'bad', function () { ctx.sfx('tap'); ctx.send({ k: 'draw' }); });
       if (s.turn === me && s.drawn >= 0) add('Keep and pass', '', function () { ctx.sfx('tap'); ctx.send({ k: 'pass' }); });
       if (s.vuln === me) add('Last card', 'hot', function () { ctx.sfx('good'); ctx.send({ k: 'uno' }); });
       else if (s.turn === me && mine === 2) add(armed ? 'Last card: set' : 'Last card', armed ? 'hot' : '', function () { armed = !armed; ctx.sfx('tap'); renderActs(S); });
@@ -426,6 +472,8 @@
     function renderMsg(s) {
       var m;
       if (s.winner >= 0) m = ctx.name(s.winner) + ' wins';
+      else if (s.pend > 0) m = s.turn === me ? 'Draw ' + s.pend + ' or stack a ' + (s.pk === PULL ? '+2' : '+4')
+        : ctx.name(s.turn) + ' must draw ' + s.pend + ' or stack';
       else if (s.turn === me) m = s.drawn >= 0 ? 'Play the card you drew, or pass' : 'Your turn';
       else m = ctx.name(s.turn) + ' is thinking';
       msgEl.textContent = m;
@@ -453,11 +501,16 @@
         fly(face(L.c), src(L.p), pt(pileEl), 76, 114, 320, 0, function () { if (pc) pc.style.visibility = ''; }, rot);
         if (L.tq && L.t !== me && chips[L.t]) for (var j = 0; j < L.tq; j++) fly(back(), pt(deckEl), pt(chips[L.t]), 22, 33, 380, 380 + j * 90);
         if (L.tq) later(function () { ctx.sfx('deal'); }, 400);
-        if (L.c[1] === TURN) toast('Turnabout');
+        if (L.pend) toast('Draw ' + L.pend + ' pending');
+        else if (L.again) toast(L.c[1] === BLOCK ? (L.p === me ? 'Skip: you play again' : 'Skip: ' + ctx.name(L.p) + ' plays again') : (L.p === me ? 'Reverse: you play again' : 'Reverse: ' + ctx.name(L.p) + ' plays again'));
+        else if (L.c[1] === TURN) toast('Turnabout');
         else if (L.c[1] === BLOCK) toast('Block');
       } else if (L.k === 'draw') {
         ctx.sfx('deal');
         if (L.p !== me && chips[L.p]) fly(back(), pt(deckEl), pt(chips[L.p]), 22, 33, 380, 0);
+      } else if (L.k === 'take') {
+        ctx.sfx('bad'); toast(ctx.name(L.p) + ' draws ' + L.q);
+        if (L.p !== me && chips[L.p]) for (var m = 0; m < Math.min(L.q, 6); m++) fly(back(), pt(deckEl), pt(chips[L.p]), 22, 33, 380, m * 90);
       } else if (L.k === 'catch') { ctx.sfx(L.by === me ? 'good' : 'bad'); toast(ctx.name(L.p) + ' caught, draws 2'); }
       else if (L.k === 'uno') { ctx.sfx('pop'); toast(ctx.name(L.p) + ': Last card'); }
     }
@@ -469,6 +522,7 @@
       var delay = 0;
       if (first) delay = 150;
       else if (s.last.k === 'play' && s.last.tq && s.last.t === me) delay = 420;
+      else if (s.last.k === 'take' && s.last.p === me) delay = 120;
       renderHand(s, prev, delay);
       renderActs(s); renderMsg(s);
       animate(s, prev);
@@ -486,8 +540,9 @@
 
   Arcade.register({
     id: 'color-clash', title: 'Color Clash', tagline: 'Match the color. Empty your hand.',
-    how: 'Play a card that matches the color or the symbol of the top card. Prism cards go on anything and set the color. Tap Last card when you hold one card, or an opponent can catch you and make you draw two. First to empty their hand wins.',
-    colors: ['#7c3aed', '#2a1060'], kind: 'turn', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
+    how: 'Play a card that matches the color or the symbol of the top card. Prism cards go on anything and set the color. Optional rule: stack draw cards, +2 on +2 and +4 on +4. With two players, Skip and Reverse both give you another turn. Tap Last card when you hold one card, or an opponent can catch you and make you draw two. First to empty their hand wins.',
+    colors: ['#7c3aed', '#2a1060'], kind: 'turn', cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
+    options: [{ id: 'stack', label: 'Stack draw cards', hint: '+2 on +2 and +4 on +4 only, any color. No crossing types.', type: 'toggle', default: false }],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: mount
   });
 })();

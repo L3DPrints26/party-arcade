@@ -40,8 +40,10 @@ function doMove(b, turn, m) {
   if (m.cap >= 0 && !promoted && stepsFor(b, m.t).caps.length) return { turn, chain: m.t, promoted };
   return { turn: 1 - turn, chain: -1, promoted };
 }
+let SIMPLE = false;
 function evalB(b, p) {
   let s = 0;
+  if (SIMPLE) { for (let i = 0; i < 64; i++) { const v = b[i]; if (v < 0) continue; s += (v & 1) === p ? (v >= 2 ? 150 : 100) : (v >= 2 ? -150 : -100); } return s; }
   for (let i = 0; i < 64; i++) {
     const v = b[i]; if (v < 0) continue;
     const o = v & 1, r = i >> 3, c = i & 7;
@@ -54,7 +56,7 @@ function evalB(b, p) {
 }
 let aborted = false, nodes = 0, deadline = 0;
 function nm(b, turn, chain, d, alpha, beta) {
-  if ((++nodes & 511) === 0 && Date.now() > deadline) aborted = true;
+  if ((++nodes & 31) === 0 && Date.now() > deadline) aborted = true;
   if (aborted) return 0;
   const mv = legal(b, turn, chain);
   if (!mv.length) return -10000 - d;
@@ -70,19 +72,23 @@ function nm(b, turn, chain, d, alpha, beta) {
   }
   return best;
 }
-function aiMove(s, p, maxDepth, budget) {
+const LV = { 1: { d: 1, m: 0.5, n: 60, simple: true, t: 20 }, 2: { d: 2, m: 0.22, n: 30, simple: true, t: 40 }, 3: { d: 4, m: 0.05, n: 8, t: 60 }, 4: { d: 7, m: 0, n: 2, t: 70 }, 5: { d: 14, m: 0, n: 1.5, t: 90 } };
+function aiMove(s, p, diff, budget) {
+  const lv = LV[diff] || LV[3], maxDepth = lv.d;
   const mv = legal(s.b, s.turn, s.chain);
   if (!mv.length) return null;
   if (mv.length === 1) return { f: mv[0].f, t: mv[0].t };
   let best = mv[Math.floor(Math.random() * mv.length)];
-  deadline = Date.now() + (budget || 350); aborted = false; nodes = 0;
+  if (lv.m && Math.random() < lv.m) return { f: best.f, t: best.t };
+  SIMPLE = !!lv.simple;
+  deadline = Date.now() + (budget || lv.t); aborted = false; nodes = 0;
   let order = mv.slice();
-  for (let d = 1; d <= (maxDepth || 5); d++) {
+  for (let d = 1; d <= maxDepth; d++) {
     let bm = null, bv = -Infinity, alpha = -Infinity;
     const vals = [];
     for (const m of order) {
       const nb = s.b.slice(), r = doMove(nb, s.turn, m);
-      const v = (r.turn === s.turn ? nm(nb, s.turn, r.chain, d - 1, alpha, Infinity) : -nm(nb, r.turn, r.chain, d - 1, -Infinity, -alpha)) + Math.random() * 1.5;
+      const v = (r.turn === s.turn ? nm(nb, s.turn, r.chain, d - 1, alpha, Infinity) : -nm(nb, r.turn, r.chain, d - 1, -Infinity, -alpha)) + Math.random() * lv.n;
       if (aborted) break;
       vals.push([m, v]);
       if (v > bv) { bv = v; bm = m; }
@@ -91,6 +97,7 @@ function aiMove(s, p, maxDepth, budget) {
     if (aborted) break;
     best = bm; order = [bm].concat(order.filter(m => m !== bm));
   }
+  SIMPLE = false;
   return { f: best.f, t: best.t };
 }
 
@@ -278,7 +285,7 @@ function cover() {
 const G = {
   id: 'checkers', title: 'Checkers', tagline: 'Jump, capture and crown kings.',
   how: 'Move a piece one step diagonally forward. If you can jump an enemy piece you must, and you keep jumping if you can. Reach the far row to become a king, which moves both ways. Capture everything or block the other side to win.',
-  colors: ['#c2410c', '#431407'], kind: 'turn', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  colors: ['#c2410c', '#431407'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   cover, mount,
   init(players) {
     const b = Array(64).fill(-1);
@@ -298,7 +305,7 @@ const G = {
     else if (s.quiet >= 80) { s.over = true; s.win = -1; }
     return s;
   },
-  ai(s, p, depth, budget) { return aiMove(s, p, depth, budget); },
+  ai(s, p, diff, budget) { return aiMove(s, p, diff == null ? 3 : diff, budget); },
   result(s) {
     if (!s.over) return null;
     if (s.win < 0) return { winner: null, draw: true, text: 'Draw. No progress for 40 moves' };

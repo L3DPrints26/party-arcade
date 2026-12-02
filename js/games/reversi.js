@@ -1,0 +1,256 @@
+(function () {
+'use strict';
+const DIRS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+const WT = [
+  120, -20, 20, 5, 5, 20, -20, 120,
+  -20, -40, -5, -5, -5, -5, -40, -20,
+  20, -5, 15, 3, 3, 15, -5, 20,
+  5, -5, 3, 3, 3, 3, -5, 5,
+  5, -5, 3, 3, 3, 3, -5, 5,
+  20, -5, 15, 3, 3, 15, -5, 20,
+  -20, -40, -5, -5, -5, -5, -40, -20,
+  120, -20, 20, 5, 5, 20, -20, 120];
+function flipsFor(b, i, p) {
+  if (b[i] >= 0) return null;
+  const r = i >> 3, c = i & 7; let out = null;
+  for (let d = 0; d < 8; d++) {
+    const dr = DIRS[d][0], dc = DIRS[d][1];
+    let rr = r + dr, cc = c + dc, n = 0;
+    while (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[rr * 8 + cc] === 1 - p) { rr += dr; cc += dc; n++; }
+    if (n && rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[rr * 8 + cc] === p) {
+      out = out || [];
+      for (let k = 1; k <= n; k++) out.push((r + dr * k) * 8 + c + dc * k);
+    }
+  }
+  return out;
+}
+function movesOf(b, p) {
+  const res = [];
+  for (let i = 0; i < 64; i++) { const f = flipsFor(b, i, p); if (f) res.push({ i, f }); }
+  return res;
+}
+function count(b) { let a = 0, c = 0; for (let i = 0; i < 64; i++) { if (b[i] === 0) a++; else if (b[i] === 1) c++; } return [a, c]; }
+function evalPos(b, p) {
+  let s = 0, m = 0, o = 0;
+  for (let i = 0; i < 64; i++) { if (b[i] === p) { s += WT[i]; m++; } else if (b[i] >= 0) { s -= WT[i]; o++; } }
+  const mm = movesOf(b, p).length, om = movesOf(b, 1 - p).length;
+  s += 6 * (mm - om);
+  if (m + o > 54) s += 8 * (m - o);
+  return s;
+}
+function ns(b, p, d, alpha, beta) {
+  const mv = movesOf(b, p);
+  if (!mv.length) {
+    if (!movesOf(b, 1 - p).length) { const c = count(b); const diff = p === 0 ? c[0] - c[1] : c[1] - c[0]; return diff * 1000; }
+    return -ns(b, 1 - p, d, -beta, -alpha);
+  }
+  if (d === 0) return evalPos(b, p);
+  mv.sort((x, y) => WT[y.i] - WT[x.i]);
+  let best = -Infinity;
+  for (const m of mv) {
+    const nb = b.slice(); nb[m.i] = p; for (const f of m.f) nb[f] = p;
+    const v = -ns(nb, 1 - p, d - 1, -beta, -alpha);
+    if (v > best) best = v;
+    if (v > alpha) alpha = v;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+function aiMove(s, p, depth) {
+  const mv = movesOf(s.b, p);
+  if (!mv.length) return null;
+  if (s.n < 1) return { i: mv[Math.floor(Math.random() * mv.length)].i };
+  mv.sort((x, y) => WT[y.i] - WT[x.i]);
+  let best = mv[0].i, bv = -Infinity, alpha = -Infinity;
+  for (const m of mv) {
+    const nb = s.b.slice(); nb[m.i] = p; for (const f of m.f) nb[f] = p;
+    const v = -ns(nb, 1 - p, (depth || 4) - 1, -Infinity, -alpha);
+    if (v > bv) { bv = v; best = m.i; }
+    if (v > alpha) alpha = v;
+  }
+  return { i: best };
+}
+
+const CSS = `
+.g-reversi{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
+.g-reversi .bar{display:flex;gap:8px;width:100%;max-width:440px}
+.g-reversi .chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:all .2s ease}
+.g-reversi .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.g-reversi .dot{width:20px;height:20px;border-radius:50%;flex:none;box-shadow:0 1px 3px rgba(0,0,0,.5),inset 0 2px 2px rgba(255,255,255,.35)}
+.g-reversi .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
+.g-reversi .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
+.g-reversi .sc{margin-left:auto;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.g-reversi .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
+.g-reversi .board{box-sizing:border-box;position:relative;flex:none;padding:3.2%;border-radius:18px;background:linear-gradient(145deg,#3b2a1a,#1e140b);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.18)}
+.g-reversi .felt{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%;border-radius:8px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#2a9a5f,#136b3b 70%,#0d4f2c);box-shadow:inset 0 3px 12px rgba(0,0,0,.55)}
+.g-reversi .cell{position:relative;border:1px solid rgba(0,0,0,.28);perspective:420px;cursor:default}
+.g-reversi .cell.can{cursor:pointer}
+.g-reversi .cell.can::before{content:"";position:absolute;left:35%;top:35%;width:30%;height:30%;border-radius:50%;background:var(--hint,#fff);opacity:.4;box-shadow:0 0 10px var(--hint,#fff);animation:rvpulse 1.4s ease-in-out infinite}
+.g-reversi .cell.last::after{content:"";position:absolute;inset:6%;border-radius:50%;border:2px solid rgba(255,214,102,.9);box-shadow:0 0 8px rgba(255,214,102,.6);pointer-events:none;z-index:3}
+.g-reversi .sh{position:absolute;left:12%;top:16%;width:76%;height:76%;border-radius:50%;background:rgba(0,0,0,.45);filter:blur(2px)}
+.g-reversi .disc{position:absolute;left:10%;top:10%;width:80%;height:80%;transform-style:preserve-3d;will-change:transform}
+.g-reversi .face{position:absolute;inset:0;border-radius:50%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.g-reversi .f0{background:radial-gradient(circle at 35% 28%,#5a5f6e,#1b1d24 55%,#050608);box-shadow:inset 0 -2px 4px rgba(0,0,0,.6),inset 0 2px 3px rgba(255,255,255,.18)}
+.g-reversi .f1{transform:rotateY(180deg);background:radial-gradient(circle at 35% 28%,#fff,#e8e4da 55%,#a9a498);box-shadow:inset 0 -2px 4px rgba(0,0,0,.28),inset 0 2px 3px rgba(255,255,255,.9)}
+.g-reversi .face::after{content:"";position:absolute;inset:16%;border-radius:50%;border:1.5px solid rgba(128,128,128,.25)}
+@keyframes rvpulse{0%,100%{transform:scale(.85);opacity:.3}50%{transform:scale(1.1);opacity:.55}}
+@keyframes rvshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.g-reversi .shake{animation:rvshake .25s ease}
+`;
+if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
+
+function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
+
+function mount(host, ctx) {
+  const root = mk('div', 'g-reversi', null, host);
+  const bar = mk('div', 'bar', null, root);
+  const sw = ['radial-gradient(circle at 35% 28%,#5a5f6e,#1b1d24 55%,#050608)', 'radial-gradient(circle at 35% 28%,#fff,#e8e4da 55%,#a9a498)'];
+  const chips = [0, 1].map(i => {
+    const c = mk('div', 'chip', null, bar), d = mk('span', 'dot', null, c);
+    d.style.background = sw[i];
+    mk('span', 'nm', ctx.name(i), c);
+    if (ctx.me === i) mk('span', 'you', 'You', c);
+    return { c, sc: mk('span', 'sc', '2', c) };
+  });
+  const msg = mk('div', 'msg', '', root);
+  const board = mk('div', 'board', null, root);
+  const felt = mk('div', 'felt', null, board);
+  const cells = [], discs = new Map(), timers = [];
+  let cur = null, R = null, lastN = -1, first = true, dead = false, legal = new Set();
+  for (let i = 0; i < 64; i++) {
+    const c = mk('div', 'cell', null, felt); cells.push(c);
+    c.addEventListener('click', () => {
+      if (!cur || R || !ctx.isMine(cur.turn)) return;
+      if (!legal.has(i)) { ctx.sfx('bad'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); return; }
+      ctx.sfx('tap'); ctx.send({ i });
+    });
+  }
+  const later = (fn, ms) => { timers.push(setTimeout(() => { if (!dead) fn(); }, ms)); };
+  function layout() {
+    const sz = Math.max(200, Math.floor(Math.min(ctx.size.w - 16, ctx.size.h - 110, 640)));
+    board.style.width = board.style.height = sz + 'px';
+  }
+  const rot = o => 'rotateY(' + (o ? 180 : 0) + 'deg)';
+  function mkDisc(i, o) {
+    const sh = mk('div', 'sh', null, cells[i]);
+    const d = mk('div', 'disc', null, cells[i]);
+    mk('div', 'face f0', null, d); mk('div', 'face f1', null, d);
+    d.style.transform = rot(o); d.dataset.o = o; d._sh = sh; discs.set(i, d);
+    return d;
+  }
+  function onState(s) {
+    cur = s;
+    const animate = !first && s.n === lastN + 1;
+    first = false; lastN = s.n;
+    const R2 = G.result(s); R = R2;
+    for (const [i, d] of Array.from(discs)) if (s.b[i] < 0) { d._sh.remove(); d.remove(); discs.delete(i); }
+    const fl = new Set(animate ? s.fl : []);
+    const li = animate ? s.last : -1;
+    const lr = li >= 0 ? li >> 3 : 0, lc = li >= 0 ? li & 7 : 0;
+    let flipSfx = 0;
+    for (let i = 0; i < 64; i++) {
+      const o = s.b[i]; if (o < 0) continue;
+      let d = discs.get(i);
+      if (!d) {
+        d = mkDisc(i, o);
+        if (animate && i === li && d.animate) {
+          d.animate([{ transform: rot(o) + ' translateY(-30%) scale(1.5)', opacity: 0 }, { transform: rot(o) + ' translateY(0) scale(1)', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.3,.7,.4,1)' });
+          d._sh.animate([{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 240 });
+          ctx.sfx('place');
+        }
+      } else if (+d.dataset.o !== o) {
+        const from = +d.dataset.o; d.dataset.o = o;
+        if (fl.has(i) && d.animate) {
+          const delay = 160 + Math.max(Math.abs((i >> 3) - lr), Math.abs((i & 7) - lc)) * 90;
+          d.style.transform = rot(from);
+          later(() => {
+            d.style.transform = rot(o);
+            d.animate([{ transform: rot(from) + ' translateZ(0) scale(1)' }, { transform: 'rotateY(' + (from ? 90 : 90) + 'deg) translateZ(30px) scale(1.25)', offset: .5 }, { transform: rot(o) + ' translateZ(0) scale(1)' }], { duration: 380, easing: 'ease-in-out' });
+            ctx.sfx('flip');
+          }, delay);
+          flipSfx++;
+        } else d.style.transform = rot(o);
+      }
+    }
+    const [a, c] = count(s.b);
+    chips[0].sc.textContent = a; chips[1].sc.textContent = c;
+    cells.forEach((cl, i) => cl.classList.toggle('last', animate ? i === s.last : i === s.last && s.n > 0));
+    // legal move hints
+    legal = new Set();
+    const mine = !R && ctx.isMine(s.turn);
+    if (mine) for (const m of movesOf(s.b, s.turn)) legal.add(m.i);
+    const hint = s.turn === 0 ? '#ffffff' : '#ffffff';
+    cells.forEach((cl, i) => { const on = legal.has(i); cl.classList.toggle('can', on); if (on) cl.style.setProperty('--hint', s.turn === 0 ? '#0b0c10' : hint); });
+    chips.forEach((ch, i) => ch.c.classList.toggle('on', !R && s.turn === i));
+    if (R) msg.textContent = R.text;
+    else if (s.pass >= 0) msg.textContent = (ctx.me === s.pass ? 'You have' : ctx.name(s.pass) + ' has') + ' no move and pass' + (ctx.me === s.pass ? '' : 'es');
+    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? 'Your turn' : ctx.name(s.turn) + "'s turn";
+    else msg.textContent = ctx.name(s.turn) + "'s turn";
+    if (R && animate) later(() => ctx.sfx('good'), 900);
+  }
+  layout();
+  ctx.onResize(() => { if (!dead) layout(); });
+  ctx.onState(onState);
+  return { destroy() { dead = true; timers.forEach(clearTimeout); root.remove(); } };
+}
+
+function cover() {
+  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>' +
+    '<radialGradient id="bg" cx=".5" cy=".3" r=".9"><stop offset="0" stop-color="#1f8f57"/><stop offset="1" stop-color="#07301d"/></radialGradient>' +
+    '<linearGradient id="wd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b4a2b"/><stop offset="1" stop-color="#2a1a0c"/></linearGradient>' +
+    '<radialGradient id="fl" cx=".5" cy=".3" r=".9"><stop offset="0" stop-color="#34b274"/><stop offset=".7" stop-color="#157243"/><stop offset="1" stop-color="#0d5330"/></radialGradient>' +
+    '<radialGradient id="k" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#6a7080"/><stop offset=".55" stop-color="#1b1d24"/><stop offset="1" stop-color="#030406"/></radialGradient>' +
+    '<radialGradient id="w" cx=".35" cy=".28" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#ebe7dc"/><stop offset="1" stop-color="#a5a094"/></radialGradient>' +
+    '<filter id="bl"><feGaussianBlur stdDeviation="6"/></filter></defs>' +
+    '<rect width="512" height="512" fill="url(#bg)"/>' +
+    '<rect x="56" y="62" width="400" height="400" rx="26" fill="#000" opacity=".4" filter="url(#bl)"/>' +
+    '<rect x="48" y="48" width="416" height="416" rx="26" fill="url(#wd)"/><rect x="48" y="48" width="416" height="416" rx="26" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2"/>' +
+    '<rect x="68" y="68" width="376" height="376" rx="10" fill="url(#fl)"/>' +
+    '<rect x="68" y="68" width="376" height="376" rx="10" fill="none" stroke="rgba(0,0,0,.5)" stroke-width="3"/>';
+  const u = 47;
+  for (let i = 1; i < 8; i++) o += '<path d="M' + (68 + i * u) + ' 68V444M68 ' + (68 + i * u) + 'H444" stroke="rgba(0,0,0,.35)" stroke-width="1.6"/>';
+  const pcs = [[3, 3, 'w'], [3, 4, 'k'], [4, 3, 'k'], [4, 4, 'w'], [2, 3, 'k'], [2, 4, 'k'], [3, 5, 'k'], [5, 4, 'w'], [3, 2, 'w'], [2, 2, 'w'], [4, 5, 'k'], [5, 3, 'k'], [4, 2, 'w'], [1, 4, 'w']];
+  for (const [r, c, t] of pcs) {
+    const x = 68 + c * u + u / 2, y = 68 + r * u + u / 2;
+    o += '<circle cx="' + x + '" cy="' + (y + 3.5) + '" r="19" fill="#000" opacity=".45"/><circle cx="' + x + '" cy="' + y + '" r="19.5" fill="url(#' + t + ')"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="12" fill="none" stroke="' + (t === 'k' ? 'rgba(255,255,255,.14)' : 'rgba(0,0,0,.14)') + '" stroke-width="1.5"/>';
+  }
+  for (const [r, c] of [[1, 3], [2, 5], [5, 5], [4, 6]]) o += '<circle cx="' + (68 + c * u + u / 2) + '" cy="' + (68 + r * u + u / 2) + '" r="7" fill="#fff" opacity=".4"/>';
+  o += '<ellipse cx="256" cy="150" rx="150" ry="70" fill="#fff" opacity=".05"/></svg>';
+  return o;
+}
+
+const G = {
+  id: 'reversi', title: 'Reversi', tagline: 'Outflank and flip the board.',
+  how: 'Place a disc so it traps a line of enemy discs between your new disc and another of yours. The trapped discs flip to your color. If you have no legal move you pass. The player with more discs at the end wins.',
+  colors: ['#16a34a', '#064e2b'], kind: 'turn', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  cover, mount,
+  init(players) {
+    const b = Array(64).fill(-1);
+    b[27] = 1; b[28] = 0; b[35] = 0; b[36] = 1;
+    return { b, turn: 0, n: 0, last: -1, fl: [], pass: -1, over: false, nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
+  },
+  action(s, p, a) {
+    if (!a || s.over || p !== s.turn) return null;
+    const i = a.i;
+    if (!Number.isInteger(i) || i < 0 || i > 63) return null;
+    const f = flipsFor(s.b, i, p);
+    if (!f) return null;
+    s.b[i] = p; for (const x of f) s.b[x] = p;
+    s.n++; s.last = i; s.fl = f; s.pass = -1;
+    if (movesOf(s.b, 1 - p).length) s.turn = 1 - p;
+    else if (movesOf(s.b, p).length) { s.pass = 1 - p; s.turn = p; }
+    else s.over = true;
+    return s;
+  },
+  ai(s, p, depth) { return aiMove(s, p, depth); },
+  result(s) {
+    if (!s.over) return null;
+    const c = count(s.b);
+    if (c[0] === c[1]) return { winner: null, draw: true, text: 'Draw, ' + c[0] + ' to ' + c[1], scores: c };
+    const w = c[0] > c[1] ? 0 : 1;
+    return { winner: w, draw: false, text: s.nm[w] + ' wins ' + c[w] + ' to ' + c[1 - w], scores: c };
+  }
+};
+Arcade.register(G);
+})();

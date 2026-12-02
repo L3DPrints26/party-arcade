@@ -1,0 +1,360 @@
+/* Party Arcade core: registry, helpers, hub, sheets, play screen, sessions. */
+(function(){
+  'use strict';
+  const A = window.Arcade = window.Arcade || {};
+  Object.assign(A, { games: [], byId: {}, links: [], stats: { rx: 0 } });
+
+  /* ---------- helpers ---------- */
+  function h(tag, props){
+    const e = document.createElement(tag);
+    for (const k in props || {}) {
+      const v = props[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'style') e.style.cssText = v;
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    for (let i = 2; i < arguments.length; i++) {
+      const c = arguments[i];
+      (Array.isArray(c) ? c : [c]).forEach(x => { if (x != null && x !== false) e.append(x.nodeType ? x : document.createTextNode(x)); });
+    }
+    return e;
+  }
+  A.h = h;
+  const $ = s => document.querySelector(s);
+  const store = {
+    get(k, d){ try { const v = localStorage.getItem('pa.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v){ try { localStorage.setItem('pa.' + k, JSON.stringify(v)); } catch (e) {} }
+  };
+  A.store = store;
+  A.css = s => document.head.appendChild(h('style', {}, s));
+  A.register = g => {
+    if (!g || !g.id || A.byId[g.id]) return;
+    g.modes = g.modes || []; g.players = g.players || { min: 1, max: 1 };
+    g.colors = g.colors || ['#5a6cff', '#1c2a6b'];
+    A.byId[g.id] = g; A.games.push(g);
+  };
+  const coverCache = {};
+  A.coverHTML = g => coverCache[g.id] || (coverCache[g.id] = (() => { try { return g.cover(); } catch (e) { console.error(e); return ''; } })());
+  function lum(hex){
+    let c = String(hex).replace('#', ''); if (c.length === 3) c = c.replace(/./g, '$&$&');
+    const v = [0, 2, 4].map(i => { const x = parseInt(c.substr(i, 2), 16) / 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); });
+    return .2126 * v[0] + .7152 * v[1] + .0722 * v[2];
+  }
+  const ink = hex => lum(hex) > .3 ? '#0a1030' : '#fff';
+  A.accentStyle = g => `--accent:${g.colors[0]};--accent-2:${g.colors[1]};--on-accent:${ink(g.colors[0])}`;
+  function coverEl(g, cls){
+    const e = h('div', { class: 'cover ' + (cls || ''), style: `background:linear-gradient(150deg,${g.colors[0]},${g.colors[1]})` });
+    e.innerHTML = A.coverHTML(g); return e;
+  }
+  A.coverEl = coverEl;
+
+  /* ---------- profile ---------- */
+  A.PALETTE = ['#6d8dff', '#ff7a6b', '#3ddc97', '#ffc857', '#b196ff', '#35d4ee', '#ff8ac4', '#b6ec52'];
+  A.BOTNAMES = ['Ada', 'Ben', 'Cleo', 'Dax', 'Eli', 'Faye', 'Gus', 'Hana'];
+  A.cleanName = n => String(n || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
+  let myName = A.cleanName(store.get('name', ''));
+  if (!myName) { myName = 'Player ' + (1000 + Math.floor(Math.random() * 9000)); store.set('name', myName); }
+  A.profile = { get name(){ return myName; }, set(n){ n = A.cleanName(n); if (n) { myName = n; store.set('name', n); if (A.party && A.party.rename) A.party.rename(); } } };
+
+  /* ---------- icons ---------- */
+  const ICONS = {
+    back: '<path d="M15 5l-7 7 7 7" />', x: '<path d="M6 6l12 12M18 6L6 18" />',
+    on: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9a4 4 0 010 6M18 6.5a8 8 0 010 11" />',
+    off: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M16 9.5l5 5M21 9.5l-5 5" />',
+    ext: '<path d="M9 5H5v14h14v-4M13 5h6v6M19 5l-8 8" />', copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 011-1h9"/>',
+    share: '<path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6" />', plus: '<path d="M12 5v14M5 12h14" />', del: '<path d="M6 6l12 12M18 6L6 18"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5" />', bs: '<path d="M20 6H9l-5 6 5 6h11z"/><path d="M12 10l4 4M16 10l-4 4"/>'
+  };
+  const ico = n => { const s = h('span', { style: 'display:contents' }); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`; return s; };
+  A.ico = ico;
+  function muteBtn(){
+    const b = h('button', { class: 'icon-btn', 'aria-label': 'Toggle sound', onclick: () => { A.setMute(!A.isMuted()); A.sfx('tap'); } });
+    const paint = () => { b.textContent = ''; b.append(ico(A.isMuted() ? 'off' : 'on')); };
+    paint(); A.onMute(paint); return b;
+  }
+  A.muteBtnEl = muteBtn;
+
+  /* ---------- toasts, modals ---------- */
+  A.toast = (msg, kind) => {
+    const t = h('div', { class: 'toast ' + (kind || '') }, msg); $('#toasts').append(t);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, 2600);
+  };
+  const modals = [];
+  function modal(build, opts){
+    opts = opts || {};
+    const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', style: opts.style || '' });
+    const scrim = h('div', { class: 'scrim', onclick: e => { if (e.target === scrim) api.close(); } }, sheet);
+    let closed = false;
+    const api = { el: sheet, close(silent){
+      if (closed) return; closed = true;
+      modals.splice(modals.indexOf(api), 1);
+      scrim.classList.add('out'); setTimeout(() => scrim.remove(), 220);
+      if (!silent && opts.onClose) opts.onClose();
+    } };
+    build(sheet, api); modals.push(api); $('#modals').append(scrim);
+    requestAnimationFrame(() => requestAnimationFrame(() => scrim.classList.add('in')));
+    return api;
+  }
+  A.modal = modal;
+  addEventListener('keydown', e => { if (e.key === 'Escape' && modals.length) modals[modals.length - 1].close(); });
+  A.closeModals = () => modals.slice().forEach(m => m.close(true));
+  A.confirm = (title, text, ok) => new Promise(res => {
+    let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+    modal((el, m) => el.append(h('h3', {}, title), h('p', { class: 'msg' }, text),
+      h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => { fin(false); m.close(); } }, 'Cancel'),
+        h('button', { class: 'btn primary', onclick: () => { fin(true); m.close(); } }, ok || 'OK'))), { onClose: () => fin(false) });
+  });
+  A.alert = (title, text, then) => modal((el, m) => el.append(h('h3', {}, title), h('p', { class: 'msg' }, text || ''),
+    h('button', { class: 'btn primary block', onclick: () => m.close() }, 'OK')), { onClose: then });
+  function promptName(){
+    modal((el, m) => {
+      const inp = h('input', { class: 'field', maxlength: 14, value: A.profile.name, autocomplete: 'off', spellcheck: 'false' });
+      const save = () => { A.profile.set(inp.value); m.close(); A.refreshName(); };
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+      el.append(h('h3', {}, 'Your name'), h('p', { class: 'msg' }, 'Shown to other players. Up to 14 characters.'), inp,
+        h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Cancel'), h('button', { class: 'btn primary', onclick: save }, 'Save')));
+      setTimeout(() => { inp.focus(); inp.select(); }, 280);
+    });
+  }
+  A.promptName = promptName;
+
+  /* ---------- full screen layer ---------- */
+  A.setLayer = el => { const l = $('#layer'); l.textContent = ''; l.removeAttribute('style'); l.append(el); };
+  A.closeLayer = () => { $('#layer').textContent = ''; };
+  const lats = new Set();
+  A.latBadge = () => { const e = h('span', { class: 'lat hidden' }); lats.add(e); return e; };
+  A.showLatency = ms => lats.forEach(e => {
+    if (!e.isConnected) { lats.delete(e); return; }
+    e.classList.toggle('hidden', ms == null);
+    if (ms != null) { e.textContent = ms + ' ms'; e.className = 'lat' + (ms > 160 ? ' bad' : ms > 70 ? ' mid' : ''); }
+  });
+
+  function openPlay(g, o){
+    o = o || {};
+    const area = h('div', { class: 'play-area' });
+    const ui = { area, onBack: null };
+    ui.root = h('div', { class: 'play', style: A.accentStyle(g) },
+      h('div', { class: 'bar' }, h('button', { class: 'icon-btn', 'aria-label': 'Leave', onclick: () => ui.onBack && ui.onBack() }, ico('back')),
+        h('div', { class: 'title' }, g.title), o.lat ? A.latBadge() : null, muteBtn()), area);
+    A.setLayer(ui.root);
+    ui.clearResult = () => { if (ui.res) { ui.res.remove(); ui.res = null; } };
+    ui.showResult = r => {
+      ui.clearResult();
+      const view = h('button', { class: 'btn ghost sm' }, 'View board');
+      const card = h('div', { class: 'result-card' }, h('div', { class: 'result-head ' + r.tone }, r.head),
+        r.text ? h('p', { class: 'result-text' }, r.text) : null,
+        r.scores ? h('div', { class: 'scores' }, r.scores.map(s => h('div', {}, h('span', { class: 'avatar', style: `background:${s.color}` }, s.name.slice(0, 1).toUpperCase()), s.name, h('b', {}, String(s.score))))) : null,
+        h('div', { class: 'result-actions' }, r.buttons.map(b => b.wait ? h('div', { class: 'wait' }, h('span', { class: 'spinner', style: 'width:16px;height:16px;border-width:2px' }), b.wait) : h('button', { class: 'btn sm ' + (b.cls || ''), onclick: b.fn }, b.label)), view));
+      ui.res = h('div', { class: 'result' }, card);
+      view.onclick = () => { const m = ui.res.classList.toggle('mini'); view.textContent = m ? 'Results' : 'View board'; };
+      ui.root.append(ui.res);
+    };
+    return ui;
+  }
+  A.openPlay = openPlay;
+
+  /* ---------- game view (mount + ctx) ---------- */
+  function mountGame(g, ui, info){
+    const cbs = [], rs = [], size = { w: 0, h: 0 };
+    let cur = null, prev = null, inst = null;
+    const measure = () => { const r = ui.area.getBoundingClientRect(); size.w = Math.round(r.width); size.h = Math.round(r.height); };
+    const ro = new ResizeObserver(() => { measure(); rs.forEach(f => { try { f(size); } catch (e) { console.error(e); } }); });
+    ro.observe(ui.area); measure();
+    const ctx = info.solo ? { sfx: A.sfx, best: info.best, onResize: f => rs.push(f), back: info.back, size } : {
+      me: info.me, players: info.players, size, sfx: A.sfx,
+      isMine: p => info.mode === 'local' ? (g.kind === 'turn' ? !!cur && cur.turn === p : true) : p === info.me,
+      send: (a, p) => info.send(a, p),
+      onState: fn => { cbs.push(fn); if (cur) fn(cur, prev); },
+      onResize: f => rs.push(f),
+      name: p => (info.players[p] && info.players[p].name) || 'Player'
+    };
+    ui.area.textContent = '';
+    try { inst = g.mount(ui.area, ctx); } catch (e) { console.error(e); ui.area.append(h('div', { class: 'screen center' }, 'This game could not start.')); }
+    return {
+      push(s){ prev = cur; cur = s; cbs.slice().forEach(f => { try { f(s, prev); } catch (e) { console.error(e); } }); },
+      destroy(){ ro.disconnect(); try { inst && inst.destroy && inst.destroy(); } catch (e) { console.error(e); } ui.area.textContent = ''; }
+    };
+  }
+
+  function resultInfo(res, players, me){
+    let head, tone = 'win';
+    if (res.draw) { head = 'Draw'; tone = ''; }
+    else if (res.winner == null || res.winner < 0) { head = 'Game over'; tone = ''; }
+    else if (res.winner === me) head = 'You win';
+    else if (me >= 0 && players.length === 2) { head = 'You lose'; tone = 'lose'; }
+    else head = (players[res.winner] ? players[res.winner].name : 'Player') + ' wins';
+    A.sfx(res.draw || res.winner == null ? 'good' : res.winner === me || me < 0 ? 'win' : 'lose');
+    const scores = res.scores && res.scores.length === players.length
+      ? players.map((p, i) => ({ name: p.name, color: p.color, score: res.scores[i] })).sort((a, b) => b.score - a.score) : null;
+    return { head, tone, text: res.text, scores };
+  }
+
+  /* ---------- sessions ---------- */
+  // Host session: runs the rules locally. mode 'ai' | 'local' | 'party'.
+  A.hostSession = function(g, players, o){
+    const local = o.mode === 'local';
+    const ui = openPlay(g, { lat: false });
+    let run = null, gv = null, rt = 0, dead = false;
+    const S = { ui, get run(){ return run; } };
+    S.destroy = () => { dead = true; clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); };
+    const exit = () => { S.destroy(); A.closeLayer(); history.replaceState(null, '', '#/'); };
+    S.exit = exit;
+    ui.onBack = async () => {
+      if (o.mode === 'party') { if (await A.confirm('End the game?', 'Everyone goes back to the party lobby.', 'End game')) o.onLobby(); }
+      else if (await A.confirm('Leave the game?', 'Your current game will end.', 'Leave')) exit();
+    };
+    function begin(){
+      clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); ui.clearResult();
+      const me = local ? -1 : players.findIndex(p => p.id === o.meId);
+      run = new A.Run(g, players, {
+        update: (r, fin) => { if (r !== run || dead) return; gv.push(r.view(local ? -1 : me)); if (o.net) o.net.update(r, fin); },
+        end: (r, res) => {
+          if (o.net) o.net.end(r, res);
+          rt = setTimeout(() => {
+            if (dead || r !== run) return;
+            const ri = resultInfo(res, players, me);
+            ri.buttons = [{ label: 'Rematch', cls: 'primary', fn: rematch },
+              { label: o.mode === 'party' ? 'Back to lobby' : 'Back to games', fn: o.mode === 'party' ? o.onLobby : exit }];
+            ui.showResult(ri);
+          }, g.kind === 'turn' ? 1000 : 600);
+        }
+      });
+      gv = mountGame(g, ui, { players, me, mode: o.mode, send: (a, p) => run.act(p != null ? p : (local ? run.state.turn : me), a) });
+      if (o.net) o.net.start(run);
+      gv.push(run.view(local ? -1 : me));
+      run.start();
+    }
+    function rematch(){ if (o.mode !== 'local') players = players.slice(1).concat(players[0]); begin(); }
+    S.rematch = rematch;
+    begin();
+    return S;
+  };
+
+  // Client session (party guest): renders only.
+  A.clientSession = function(g, m, o){
+    const ui = openPlay(g, { lat: true });
+    let gv = null, rid = null, last = -1, players = null, me = -1, dead = false, rt = 0;
+    const S = { ui, destroy(){ dead = true; clearTimeout(rt); if (gv) gv.destroy(); } };
+    ui.onBack = async () => { if (await A.confirm('Leave the party?', 'You will disconnect from this party.', 'Leave')) o.onLeave(); };
+    function setup(msg){
+      if (gv) gv.destroy(); ui.clearResult(); clearTimeout(rt);
+      rid = msg.rid; last = msg.seq; players = msg.players; me = msg.me;
+      gv = mountGame(g, ui, { players, me, mode: 'party', send: a => o.send(a) });
+      gv.push(msg.st);
+    }
+    S.onMsg = msg => {
+      if (dead) return;
+      if (msg.t === 'start') { if (msg.rid === rid) { me = msg.me; if (msg.seq >= last) { last = msg.seq; gv.push(msg.st); } } else setup(msg); }
+      else if (msg.rid !== rid) return;
+      else if (msg.t === 's') { A.stats.rx++; if (msg.seq > last) { last = msg.seq; gv.push(msg.st); } }
+      else if (msg.t === 'end') {
+        clearTimeout(rt);
+        rt = setTimeout(() => {
+          if (dead) return;
+          const ri = resultInfo(msg.res, players, me);
+          ri.buttons = [{ wait: 'Waiting for the host' }, { label: 'Party lobby', fn: o.onLobby }];
+          ui.showResult(ri);
+        }, g.kind === 'turn' ? 1000 : 600);
+      }
+    };
+    setup(m);
+    return S;
+  };
+
+  function playSolo(g){
+    A.closeModals();
+    const ui = openPlay(g);
+    const exit = () => { gv.destroy(); A.closeLayer(); history.replaceState(null, '', '#/'); A.refreshHub(); };
+    ui.onBack = exit;
+    const gv = mountGame(g, ui, { solo: true, back: exit, best: { get: () => store.get('best.' + g.id, null), set: v => store.set('best.' + g.id, v) } });
+  }
+  function seats(g, n, humanNames){
+    return Array.from({ length: n }, (_, i) => ({ id: 'l' + i, name: humanNames ? humanNames[i] : 'Player ' + (i + 1), color: A.PALETTE[i], bot: false }));
+  }
+  function playAI(g){
+    A.closeModals();
+    const max = g.players.max, n = max <= 4 ? max : 2, ps = [{ id: 'me', name: A.profile.name, color: A.PALETTE[0], bot: false }];
+    for (let i = 1; i < n; i++) ps.push({ id: 'b' + i, name: 'Bot ' + A.BOTNAMES[i - 1], color: A.PALETTE[i], bot: true });
+    history.replaceState(null, '', '#/');
+    A.hostSession(g, ps, { mode: 'ai', meId: 'me' });
+  }
+  function playLocal(g, n){
+    A.closeModals(); history.replaceState(null, '', '#/');
+    A.hostSession(g, seats(g, n), { mode: 'local' });
+  }
+
+  /* ---------- sheet ---------- */
+  function showSheet(g){
+    modal((el, m) => {
+      const best = g.kind === 'solo' ? store.get('best.' + g.id, null) : null;
+      const pl = g.players, pc = pl.min === pl.max ? pl.min + ' players' : pl.min + ' to ' + pl.max + ' players';
+      let n = pl.min;
+      const acts = h('div', { class: 'actions' });
+      el.append(h('button', { class: 'icon-btn sheet-x', 'aria-label': 'Close', onclick: () => m.close() }, ico('x')),
+        coverEl(g, 'sheet-cover'), h('h2', {}, g.title), h('p', { class: 'tag' }, g.tagline), h('p', { class: 'how' }, g.how),
+        h('div', { class: 'chips' }, g.kind === 'solo' ? h('span', { class: 'chip' }, '1 player') : h('span', { class: 'chip' }, pc),
+          best != null ? h('span', { class: 'chip accent' }, 'Best ' + best) : null,
+          g.modes.includes('party') ? h('span', { class: 'chip' }, 'Online party') : null), acts);
+      const first = [];
+      const btn = (label, fn) => { const b = h('button', { class: 'btn lg ' + (first.length ? 'ghost' : 'primary'), onclick: fn }, label); first.push(1); acts.append(b); };
+      if (g.kind === 'solo') btn('Play', () => playSolo(g));
+      else {
+        if (g.modes.includes('party')) btn('Play online in a party', () => { m.close(true); history.replaceState(null, '', '#/'); A.party.host(g.id); });
+        if (g.modes.includes('ai')) btn('Play vs computer', () => playAI(g));
+        if (g.modes.includes('local')) {
+          if (pl.min < pl.max) {
+            const seg = h('div', { class: 'seg' });
+            for (let k = pl.min; k <= Math.min(pl.max, 6); k++) seg.append(h('button', { class: k === n ? 'on' : '', onclick: e => { n = k; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, k + ' players'));
+            acts.append(seg);
+          }
+          btn('Pass and play', () => playLocal(g, n));
+        }
+      }
+    }, { style: A.accentStyle(g), onClose: () => { if (/^#\/play\//.test(location.hash)) history.replaceState(null, '', '#/'); } });
+  }
+
+  /* ---------- hub ---------- */
+  const CLASSICS = ['four-in-a-row', 'reversi', 'checkers', 'dots-and-boxes'];
+  function tile(g){
+    return h('button', { class: 'tile', style: A.accentStyle(g), onclick: () => { location.hash = '#/play/' + g.id; } },
+      coverEl(g), h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, g.title), h('div', { class: 'tile-tag' }, g.tagline)));
+  }
+  function linkTile(l){
+    return h('a', { class: 'tile', href: l.url, target: '_blank', rel: 'noopener' },
+      h('div', { class: 'cover' }, h('img', { src: l.img, alt: '', loading: 'lazy' }), h('span', { class: 'ext' }, ico('ext'))),
+      h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, l.title), h('div', { class: 'tile-tag' }, l.tagline)));
+  }
+  const MARK = '<svg class="mark" viewBox="0 0 180 180"><defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b2a6e"/><stop offset="1" stop-color="#0a1030"/></linearGradient></defs><rect width="180" height="180" rx="40" fill="url(#mg)"/><rect x="34" y="34" width="52" height="52" rx="14" fill="#6d8dff"/><rect x="94" y="34" width="52" height="52" rx="26" fill="#ff7a6b"/><rect x="34" y="94" width="52" height="52" rx="26" fill="#3ddc97"/><rect x="94" y="94" width="52" height="52" rx="14" fill="#ffc857"/></svg>';
+  function section(title, items){
+    return items.length ? h('section', { class: 'section' }, h('h2', {}, title), h('div', { class: 'grid' }, items)) : null;
+  }
+  function renderHub(){
+    const hub = $('#hub'), sc = window.scrollY;
+    const sec = g => CLASSICS.includes(g.id) ? 'c' : g.kind === 'solo' ? 'p' : g.modes.includes('party') ? 'g' : 'p';
+    const by = k => A.games.filter(g => sec(g) === k).map(tile);
+    const name = h('button', { class: 'namechip', onclick: promptName, 'aria-label': 'Change your name' }, h('span', { class: 'avatar', style: `background:${A.PALETTE[0]}` }, A.profile.name.slice(0, 1).toUpperCase()), A.profile.name);
+    A.refreshName = renderHub;
+    const mk = h('span', { style: 'display:contents' }); mk.innerHTML = MARK;
+    hub.textContent = '';
+    hub.append(
+      h('div', { class: 'top' }, mk, h('div', { class: 'right' }, name, muteBtn())),
+      h('header', { class: 'hero' }, h('h1', {}, 'Party', h('br'), h('span', {}, 'Arcade')), h('p', {}, 'Quick games for your whole group. Open it on any phone, no installs.')),
+      h('div', { class: 'cta-row' },
+        h('button', { class: 'btn primary cta', onclick: () => A.party.host() }, h('b', {}, 'Host a party'), h('small', {}, 'Get a 4 digit code')),
+        h('button', { class: 'btn cta', onclick: () => A.party.joinUI() }, h('b', {}, 'Join a party'), h('small', {}, 'Enter a code'))),
+      section('Party games', by('g')), section('Puzzles', by('p').concat(A.links.map(linkTile))), section('Classics', by('c')),
+      h('p', { class: 'foot' }, 'Online parties connect players directly. No accounts.'));
+    window.scrollTo(0, sc);
+  }
+  A.refreshHub = () => { if ($('#hub').firstChild) renderHub(); };
+
+  function route(){
+    const m = location.hash.match(/^#\/play\/([\w-]+)/), j = location.hash.match(/^#\/join\/(\d{4})/);
+    A.closeModals();
+    if (j) { history.replaceState(null, '', '#/'); A.party.joinUI(j[1]); }
+    else if (m && A.byId[m[1]] && !$('#layer').firstChild) showSheet(A.byId[m[1]]);
+  }
+  A.boot = () => { renderHub(); addEventListener('hashchange', route); route(); };
+})();

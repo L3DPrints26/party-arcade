@@ -1,0 +1,310 @@
+(function () {
+'use strict';
+// cell value: -1 empty, else owner + 2*king (0 red man, 1 black man, 2 red king, 3 black king). Red (player 0) starts at the bottom and moves first.
+function stepsFor(b, i) {
+  const v = b[i], caps = [], moves = [];
+  if (v < 0) return { caps, moves };
+  const o = v & 1, r = i >> 3, c = i & 7;
+  const drs = v >= 2 ? [-1, 1] : [o ? 1 : -1];
+  for (const dr of drs) for (const dc of [-1, 1]) {
+    const r1 = r + dr, c1 = c + dc;
+    if (r1 < 0 || r1 > 7 || c1 < 0 || c1 > 7) continue;
+    const t1 = r1 * 8 + c1;
+    if (b[t1] < 0) moves.push(t1);
+    else if ((b[t1] & 1) !== o) {
+      const r2 = r1 + dr, c2 = c1 + dc;
+      if (r2 >= 0 && r2 <= 7 && c2 >= 0 && c2 <= 7 && b[r2 * 8 + c2] < 0) caps.push({ t: r2 * 8 + c2, cap: t1 });
+    }
+  }
+  return { caps, moves };
+}
+function legal(b, turn, chain) {
+  const caps = [], moves = [];
+  for (let i = 0; i < 64; i++) {
+    if (chain >= 0 && i !== chain) continue;
+    if (b[i] < 0 || (b[i] & 1) !== turn) continue;
+    const st = stepsFor(b, i);
+    for (const x of st.caps) caps.push({ f: i, t: x.t, cap: x.cap });
+    if (chain < 0) for (const t of st.moves) moves.push({ f: i, t, cap: -1 });
+  }
+  return caps.length ? caps : moves;
+}
+// mutates b; returns the next {turn, chain, promoted}
+function doMove(b, turn, m) {
+  const v = b[m.f]; b[m.f] = -1;
+  const row = m.t >> 3;
+  let nv = v, promoted = false;
+  if (v < 2 && ((v === 0 && row === 0) || (v === 1 && row === 7))) { nv = v + 2; promoted = true; }
+  b[m.t] = nv;
+  if (m.cap >= 0) b[m.cap] = -1;
+  if (m.cap >= 0 && !promoted && stepsFor(b, m.t).caps.length) return { turn, chain: m.t, promoted };
+  return { turn: 1 - turn, chain: -1, promoted };
+}
+function evalB(b, p) {
+  let s = 0;
+  for (let i = 0; i < 64; i++) {
+    const v = b[i]; if (v < 0) continue;
+    const o = v & 1, r = i >> 3, c = i & 7;
+    let x;
+    if (v >= 2) x = 175 + (c > 1 && c < 6 && r > 1 && r < 6 ? 6 : 0);
+    else { const adv = o ? r : 7 - r; x = 100 + adv * 5 + (adv === 0 ? 8 : 0) + (c > 1 && c < 6 ? 3 : 0); }
+    s += o === p ? x : -x;
+  }
+  return s;
+}
+let aborted = false, nodes = 0, deadline = 0;
+function nm(b, turn, chain, d, alpha, beta) {
+  if ((++nodes & 511) === 0 && Date.now() > deadline) aborted = true;
+  if (aborted) return 0;
+  const mv = legal(b, turn, chain);
+  if (!mv.length) return -10000 - d;
+  if (d <= 0 && chain < 0) return evalB(b, turn);
+  let best = -Infinity;
+  for (const m of mv) {
+    const nb = b.slice(), r = doMove(nb, turn, m);
+    const v = r.turn === turn ? nm(nb, turn, r.chain, d, alpha, beta) : -nm(nb, r.turn, r.chain, d - 1, -beta, -alpha);
+    if (aborted) return 0;
+    if (v > best) best = v;
+    if (v > alpha) alpha = v;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+function aiMove(s, p, maxDepth, budget) {
+  const mv = legal(s.b, s.turn, s.chain);
+  if (!mv.length) return null;
+  if (mv.length === 1) return { f: mv[0].f, t: mv[0].t };
+  let best = mv[Math.floor(Math.random() * mv.length)];
+  deadline = Date.now() + (budget || 350); aborted = false; nodes = 0;
+  let order = mv.slice();
+  for (let d = 1; d <= (maxDepth || 5); d++) {
+    let bm = null, bv = -Infinity, alpha = -Infinity;
+    const vals = [];
+    for (const m of order) {
+      const nb = s.b.slice(), r = doMove(nb, s.turn, m);
+      const v = (r.turn === s.turn ? nm(nb, s.turn, r.chain, d - 1, alpha, Infinity) : -nm(nb, r.turn, r.chain, d - 1, -Infinity, -alpha)) + Math.random() * 1.5;
+      if (aborted) break;
+      vals.push([m, v]);
+      if (v > bv) { bv = v; bm = m; }
+      if (v > alpha) alpha = v;
+    }
+    if (aborted) break;
+    best = bm; order = [bm].concat(order.filter(m => m !== bm));
+  }
+  return { f: best.f, t: best.t };
+}
+
+const CSS = `
+.g-checkers{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
+.g-checkers .bar{display:flex;gap:8px;width:100%;max-width:440px}
+.g-checkers .chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:all .2s ease}
+.g-checkers .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.g-checkers .dot{width:20px;height:20px;border-radius:50%;flex:none;box-shadow:0 1px 3px rgba(0,0,0,.5),inset 0 2px 2px rgba(255,255,255,.3)}
+.g-checkers .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
+.g-checkers .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
+.g-checkers .sc{margin-left:auto;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}
+.g-checkers .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
+.g-checkers .board{box-sizing:border-box;position:relative;flex:none;padding:3%;border-radius:16px;background:linear-gradient(145deg,#8a5a2e,#4a2c12);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.25)}
+.g-checkers .grid{position:relative;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%;border-radius:4px;overflow:hidden;box-shadow:0 0 0 2px rgba(0,0,0,.45),inset 0 0 12px rgba(0,0,0,.4)}
+.g-checkers .sq{position:relative}
+.g-checkers .sq.l{background:linear-gradient(135deg,#f0d9ae,#e3c48f)}
+.g-checkers .sq.d{background:repeating-linear-gradient(100deg,rgba(0,0,0,.05) 0 3px,rgba(0,0,0,0) 3px 9px),linear-gradient(135deg,#8c5a32,#6a3f1f);cursor:default}
+.g-checkers .sq.sel{box-shadow:inset 0 0 0 3px rgba(255,214,102,.9)}
+.g-checkers .sq.dest{cursor:pointer}
+.g-checkers .sq.dest::after{content:"";position:absolute;left:34%;top:34%;width:32%;height:32%;border-radius:50%;background:rgba(255,226,140,.85);box-shadow:0 0 10px rgba(255,214,102,.8);animation:ckpulse 1.2s ease-in-out infinite}
+.g-checkers .sq.dest.cap::after{left:18%;top:18%;width:64%;height:64%;background:transparent;border:3px solid rgba(255,120,90,.95);box-shadow:0 0 10px rgba(255,100,80,.7)}
+.g-checkers .sq.mv{box-shadow:inset 0 0 0 2px rgba(255,214,102,.45)}
+.g-checkers .pcs{position:absolute;inset:0;pointer-events:none}
+.g-checkers .pc{position:absolute;left:0;top:0;will-change:transform}
+.g-checkers .pc i{position:absolute;inset:11%;border-radius:50%;display:block;box-shadow:0 4px 6px rgba(0,0,0,.55),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4);transition:transform .15s ease,box-shadow .15s ease}
+.g-checkers .pc.p0 i{background:radial-gradient(circle at 36% 30%,#ff8f80,#d23a2e 50%,#8c1710)}
+.g-checkers .pc.p1 i{background:radial-gradient(circle at 36% 30%,#6b6e78,#2a2b31 52%,#0b0b0e)}
+.g-checkers .pc i::before{content:"";position:absolute;inset:14%;border-radius:50%;border:2px solid rgba(255,255,255,.22);box-shadow:inset 0 2px 3px rgba(0,0,0,.35)}
+.g-checkers .pc i::after{content:"";position:absolute;inset:30%;border-radius:50%;border:1.5px solid rgba(255,255,255,.14)}
+.g-checkers .pc svg{position:absolute;left:28%;top:28%;width:44%;height:44%;z-index:2;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.g-checkers .pc.able i{box-shadow:0 0 0 2px rgba(255,214,102,.75),0 0 12px 2px rgba(255,214,102,.5),0 4px 6px rgba(0,0,0,.55),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4);animation:ckglow 1.3s ease-in-out infinite alternate}
+.g-checkers .pc.sel i{transform:scale(1.1) translateY(-4%);box-shadow:0 0 0 3px #ffd666,0 10px 12px rgba(0,0,0,.5),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4);animation:none}
+@keyframes ckpulse{0%,100%{transform:scale(.85);opacity:.7}50%{transform:scale(1.1);opacity:1}}
+@keyframes ckglow{from{filter:brightness(1)}to{filter:brightness(1.15)}}
+@keyframes ckshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.g-checkers .shake{animation:ckshake .25s ease}
+`;
+if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
+
+function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
+const CROWN = '<svg viewBox="0 0 24 24"><path d="M3 18 2 7l5.5 4.5L12 4l4.5 7.5L22 7l-1 11z" fill="#ffd666" stroke="#7a5200" stroke-width="1.2" stroke-linejoin="round"/><rect x="3" y="18.5" width="18" height="2.5" rx="1" fill="#e6b13a" stroke="#7a5200" stroke-width="1"/></svg>';
+
+function mount(host, ctx) {
+  const root = mk('div', 'g-checkers', null, host);
+  const bar = mk('div', 'bar', null, root);
+  const sw = ['radial-gradient(circle at 36% 30%,#ff8f80,#d23a2e 50%,#8c1710)', 'radial-gradient(circle at 36% 30%,#6b6e78,#2a2b31 52%,#0b0b0e)'];
+  const chips = [0, 1].map(i => {
+    const c = mk('div', 'chip', null, bar), d = mk('span', 'dot', null, c);
+    d.style.background = sw[i];
+    mk('span', 'nm', ctx.name(i), c);
+    if (ctx.me === i) mk('span', 'you', 'You', c);
+    return { c, sc: mk('span', 'sc', '12', c) };
+  });
+  const msg = mk('div', 'msg', '', root);
+  const board = mk('div', 'board', null, root);
+  const grid = mk('div', 'grid', null, board);
+  const flip = ctx.me === 1;
+  const sqs = [];
+  const pl = mk('div', 'pcs', null, grid);
+  for (let dr = 0; dr < 8; dr++) for (let dc = 0; dc < 8; dc++) {
+    const r = flip ? 7 - dr : dr, c = flip ? 7 - dc : dc, i = r * 8 + c;
+    const sq = mk('div', 'sq ' + ((r + c) % 2 ? 'd' : 'l'), null, grid); sqs[i] = sq;
+    sq.addEventListener('click', () => onTap(i));
+  }
+  grid.appendChild(pl);
+  let u = 40, cur = null, R = null, lastN = -1, first = true, dead = false, sel = -1, L = [];
+  const pcs = new Map(), timers = [];
+  const later = (fn, ms) => { timers.push(setTimeout(() => { if (!dead) fn(); }, ms)); };
+  const pos = i => { const r = i >> 3, c = i & 7; return [(flip ? 7 - c : c) * u, (flip ? 7 - r : r) * u]; };
+  const tr = i => { const p = pos(i); return 'translate(' + p[0] + 'px,' + p[1] + 'px)'; };
+  function layout() {
+    const sz = Math.max(200, Math.floor(Math.min(ctx.size.w - 16, ctx.size.h - 110, 640)));
+    board.style.width = board.style.height = sz + 'px';
+    u = sz * 0.94 / 8;
+    for (const [i, e] of pcs) { e.style.width = e.style.height = u + 'px'; e.style.transform = tr(i); }
+  }
+  function mkPiece(i, v) {
+    const e = mk('div', 'pc p' + (v & 1), null, pl);
+    mk('i', null, null, e);
+    e.style.width = e.style.height = u + 'px'; e.style.transform = tr(i);
+    e.dataset.v = v; if (v >= 2) e.insertAdjacentHTML('beforeend', CROWN);
+    pcs.set(i, e); return e;
+  }
+  function crown(e, v) { e.dataset.v = v; if (v >= 2 && !e.querySelector('svg')) { e.insertAdjacentHTML('beforeend', CROWN); const s = e.querySelector('svg'); if (s.animate) s.animate([{ transform: 'scale(0) rotate(-40deg)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 400 }); } }
+  function hop(e, from, to, big) {
+    const d = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    e.style.transform = 'translate(' + to[0] + 'px,' + to[1] + 'px)';
+    if (!e.animate) return;
+    const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+    e.animate([{ transform: 'translate(' + from[0] + 'px,' + from[1] + 'px) scale(1)' },
+      { transform: 'translate(' + mid[0] + 'px,' + (mid[1] - (big ? u * .35 : u * .12)) + 'px) scale(' + (big ? 1.25 : 1.08) + ')', offset: .5 },
+      { transform: 'translate(' + to[0] + 'px,' + to[1] + 'px) scale(1)' }], { duration: big ? 330 : 240, easing: 'ease-in-out' });
+    e.style.zIndex = 5; later(() => { e.style.zIndex = ''; }, 360);
+  }
+  function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+  function onTap(i) {
+    if (!cur || R || !ctx.isMine(cur.turn)) return;
+    if (sel >= 0 && L.some(m => m.f === sel && m.t === i)) { const f = sel; sel = -1; ctx.sfx('tap'); ctx.send({ f, t: i }); return; }
+    if (L.some(m => m.f === i)) { sel = i; ctx.sfx('tap'); paintSel(); return; }
+    ctx.sfx('bad'); shake(sqs[i]);
+    if (cur.chain < 0) { sel = -1; paintSel(); }
+  }
+  function paintSel() {
+    const mine = !R && cur && ctx.isMine(cur.turn);
+    const froms = new Set(mine ? L.map(m => m.f) : []);
+    for (const [i, e] of pcs) { e.classList.toggle('able', froms.has(i) && sel !== i); e.classList.toggle('sel', sel === i); }
+    sqs.forEach((q, i) => {
+      const m = mine && sel >= 0 ? L.find(x => x.f === sel && x.t === i) : null;
+      q.classList.toggle('dest', !!m); q.classList.toggle('cap', !!m && m.cap >= 0); q.classList.toggle('sel', sel === i);
+    });
+  }
+  function onState(s) {
+    cur = s;
+    const animate = !first && s.n === lastN + 1 && s.last;
+    first = false; lastN = s.n;
+    R = G.result(s);
+    let dly = 0;
+    if (animate) {
+      const m = s.last, e = pcs.get(m.f);
+      if (e) {
+        pcs.delete(m.f); pcs.set(m.t, e);
+        hop(e, pos(m.f), pos(m.t), m.cap >= 0);
+        dly = m.cap >= 0 ? 330 : 240;
+        ctx.sfx(m.cap >= 0 ? 'pop' : 'place');
+        if (m.k) later(() => { crown(e, s.b[m.t]); ctx.sfx('good'); }, dly);
+      }
+      if (m.cap >= 0) { const ce = pcs.get(m.cap); if (ce) { pcs.delete(m.cap); later(() => { if (ce.animate) ce.animate([{ opacity: 1, transform: ce.style.transform + ' scale(1)' }, { opacity: 0, transform: ce.style.transform + ' scale(.4)' }], { duration: 220 }).onfinish = () => ce.remove(); else ce.remove(); }, 150); } }
+    }
+    for (const [i, e] of Array.from(pcs)) {
+      const v = s.b[i];
+      if (v < 0 || (v & 1) !== +e.className.match(/p(\d)/)[1]) { e.remove(); pcs.delete(i); }
+      else if (!(animate && s.last.k && i === s.last.t) && (v >= 2) !== (+e.dataset.v >= 2)) crown(e, v);
+    }
+    for (let i = 0; i < 64; i++) if (s.b[i] >= 0 && !pcs.has(i)) mkPiece(i, s.b[i]);
+    L = !R && ctx.isMine(s.turn) ? legal(s.b, s.turn, s.chain) : [];
+    if (s.chain >= 0 && L.length) sel = s.chain; else if (!L.some(m => m.f === sel)) sel = -1;
+    const c0 = s.b.filter(v => v >= 0 && (v & 1) === 0).length, c1 = s.b.filter(v => v >= 0 && (v & 1) === 1).length;
+    chips[0].sc.textContent = c0; chips[1].sc.textContent = c1;
+    sqs.forEach((q, i) => q.classList.toggle('mv', !!s.last && (i === s.last.f || i === s.last.t)));
+    chips.forEach((ch, i) => ch.c.classList.toggle('on', !R && s.turn === i));
+    const mineNow = ctx.me >= 0 ? s.turn === ctx.me : true;
+    if (R) msg.textContent = R.text;
+    else if (s.chain >= 0) msg.textContent = (ctx.me === s.turn ? 'Keep jumping' : ctx.name(s.turn) + ' must keep jumping');
+    else if (ctx.me >= 0) msg.textContent = mineNow ? (L.length && L[0].cap >= 0 ? 'Your turn, you must capture' : 'Your turn') : ctx.name(s.turn) + "'s turn";
+    else msg.textContent = ctx.name(s.turn) + "'s turn" + (L.length && L[0].cap >= 0 ? ', must capture' : '');
+    later(paintSel, 0);
+    if (R && animate) later(() => ctx.sfx('good'), 500);
+  }
+  layout();
+  ctx.onResize(() => { if (!dead) layout(); });
+  ctx.onState(onState);
+  return { destroy() { dead = true; timers.forEach(clearTimeout); root.remove(); } };
+}
+
+function cover() {
+  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>' +
+    '<radialGradient id="bg" cx=".5" cy=".25" r=".95"><stop offset="0" stop-color="#d7a35f"/><stop offset="1" stop-color="#4a2a10"/></radialGradient>' +
+    '<linearGradient id="fr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a6638"/><stop offset="1" stop-color="#3f230d"/></linearGradient>' +
+    '<linearGradient id="lt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e2b8"/><stop offset="1" stop-color="#e0bf8a"/></linearGradient>' +
+    '<linearGradient id="dk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#94603a"/><stop offset="1" stop-color="#5e3519"/></linearGradient>' +
+    '<radialGradient id="rd" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#ffa090"/><stop offset=".5" stop-color="#d23a2e"/><stop offset="1" stop-color="#7d130d"/></radialGradient>' +
+    '<radialGradient id="bk" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#767a86"/><stop offset=".5" stop-color="#2a2b31"/><stop offset="1" stop-color="#050507"/></radialGradient>' +
+    '<filter id="bl"><feGaussianBlur stdDeviation="7"/></filter></defs>' +
+    '<rect width="512" height="512" fill="url(#bg)"/>' +
+    '<rect x="58" y="70" width="400" height="400" rx="24" fill="#000" opacity=".4" filter="url(#bl)"/>' +
+    '<rect x="48" y="48" width="416" height="416" rx="24" fill="url(#fr)"/><rect x="48" y="48" width="416" height="416" rx="24" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="2"/>';
+  const u = 45, x0 = 76, y0 = 76;
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) o += '<rect x="' + (x0 + c * u) + '" y="' + (y0 + r * u) + '" width="' + u + '" height="' + u + '" fill="url(#' + ((r + c) % 2 ? 'dk' : 'lt') + ')"/>';
+  o += '<rect x="' + x0 + '" y="' + y0 + '" width="360" height="360" fill="none" stroke="rgba(0,0,0,.5)" stroke-width="3"/>';
+  const piece = (r, c, t, king) => {
+    const x = x0 + c * u + u / 2, y = y0 + r * u + u / 2;
+    let s = '<circle cx="' + x + '" cy="' + (y + 4) + '" r="18" fill="#000" opacity=".5"/><circle cx="' + x + '" cy="' + y + '" r="18.5" fill="url(#' + t + ')"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="12.5" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="2"/><circle cx="' + x + '" cy="' + y + '" r="6.5" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1.5"/>' +
+      '<path d="M' + (x - 14) + ' ' + (y - 8) + 'A18 18 0 0 1 ' + (x + 4) + ' ' + (y - 16) + '" stroke="rgba(255,255,255,.4)" stroke-width="2.5" fill="none" stroke-linecap="round"/>';
+    if (king) s += '<path transform="translate(' + (x - 10) + ' ' + (y - 9) + ') scale(.83)" d="M3 18 2 7l5.5 4.5L12 4l4.5 7.5L22 7l-1 11z" fill="#ffd666" stroke="#7a5200" stroke-width="1.2" stroke-linejoin="round"/>';
+    return s;
+  };
+  for (const [r, c] of [[0, 1], [0, 3], [1, 0], [1, 2], [1, 6], [2, 3], [2, 5]]) o += piece(r, c, 'bk', r === 2 && c === 3);
+  for (const [r, c] of [[5, 0], [5, 4], [6, 1], [6, 5], [7, 0], [7, 2], [4, 3]]) o += piece(r, c, 'rd', r === 4 && c === 3);
+  o += '<circle cx="' + (x0 + 4 * u + u / 2) + '" cy="' + (y0 + 3 * u + u / 2) + '" r="9" fill="rgba(255,226,140,.9)"/><circle cx="' + (x0 + 4 * u + u / 2) + '" cy="' + (y0 + 3 * u + u / 2) + '" r="14" fill="none" stroke="rgba(255,214,102,.5)" stroke-width="3"/></svg>';
+  return o;
+}
+
+const G = {
+  id: 'checkers', title: 'Checkers', tagline: 'Jump, capture and crown kings.',
+  how: 'Move a piece one step diagonally forward. If you can jump an enemy piece you must, and you keep jumping if you can. Reach the far row to become a king, which moves both ways. Capture everything or block the other side to win.',
+  colors: ['#c2410c', '#431407'], kind: 'turn', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  cover, mount,
+  init(players) {
+    const b = Array(64).fill(-1);
+    for (let i = 0; i < 64; i++) { const r = i >> 3, c = i & 7; if ((r + c) % 2 === 1) { if (r < 3) b[i] = 1; else if (r > 4) b[i] = 0; } }
+    return { b, turn: 0, chain: -1, n: 0, quiet: 0, last: null, over: false, win: -1, nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
+  },
+  action(s, p, a) {
+    if (!a || s.over || p !== s.turn) return null;
+    const m = legal(s.b, s.turn, s.chain).find(x => x.f === a.f && x.t === a.t);
+    if (!m) return null;
+    const wasMan = s.b[m.f] < 2;
+    const r = doMove(s.b, p, m);
+    s.n++; s.last = { f: m.f, t: m.t, cap: m.cap, k: r.promoted };
+    s.quiet = (m.cap >= 0 || wasMan) ? 0 : s.quiet + 1;
+    s.turn = r.turn; s.chain = r.chain;
+    if (!legal(s.b, s.turn, s.chain).length) { s.over = true; s.win = p; }
+    else if (s.quiet >= 80) { s.over = true; s.win = -1; }
+    return s;
+  },
+  ai(s, p, depth, budget) { return aiMove(s, p, depth, budget); },
+  result(s) {
+    if (!s.over) return null;
+    if (s.win < 0) return { winner: null, draw: true, text: 'Draw. No progress for 40 moves' };
+    const left = s.b.filter(v => v >= 0 && (v & 1) === s.win).length;
+    return { winner: s.win, draw: false, text: s.nm[s.win] + ' wins with ' + left + ' piece' + (left === 1 ? '' : 's') + ' left', scores: [s.b.filter(v => v >= 0 && (v & 1) === 0).length, s.b.filter(v => v >= 0 && (v & 1) === 1).length] };
+  }
+};
+Arcade.register(G);
+})();

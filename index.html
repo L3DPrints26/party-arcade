@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Party Arcade</title>
+<meta name="description" content="Quick games for your whole group. Host a party with a 4 digit code and play together on any phone or laptop.">
+<meta name="theme-color" content="#070c1c">
+<link rel="icon" type="image/svg+xml" href="img/icon.svg">
+<link rel="apple-touch-icon" href="img/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Party Arcade">
+<meta property="og:title" content="Party Arcade">
+<meta property="og:description" content="Quick games for your whole group. Host a party with a 4 digit code and play together on any phone or laptop.">
+<meta property="og:image" content="https://l3dprints26.github.io/party-arcade/previews/site-share.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:url" content="https://l3dprints26.github.io/party-arcade/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Party Arcade">
+<meta name="twitter:description" content="Quick games for your whole group. Host a party with a 4 digit code.">
+<meta name="twitter:image" content="https://l3dprints26.github.io/party-arcade/previews/site-share.png">
+<link rel="stylesheet" href="css/ui.css">
+</head>
+<body>
+<div id="app"><div id="hub"></div></div>
+<div id="layer"></div>
+<div id="modals"></div>
+<div id="toasts"></div>
+<noscript><p style="padding:24px">Party Arcade needs JavaScript.</p></noscript>
+<script src="lib/peerjs.min.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/core.js"></script>
+<script src="js/run.js"></script>
+<script src="js/party.js"></script>
+<script>Arcade.links = [{ title: 'Sweetfall', tagline: 'Match-3 with 150 levels', url: 'https://l3dprints26.github.io/sweetfall/', img: 'img/sweetfall.png' }];</script>
+<script src="js/games/manifest.js"></script>
+<script>
+(function(){
+  var ids = window.ARCADE_GAMES || [], n = ids.length;
+  if (!n) return Arcade.boot();
+  ids.forEach(function(id){
+    var s = document.createElement('script'); s.async = false; s.src = 'js/games/' + id + '.js';
+    s.onload = s.onerror = function(){ if (--n === 0) Arcade.boot(); };
+    document.head.appendChild(s);
+  });
+})();
+</script>
+</body>
+</html>

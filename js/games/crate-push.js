@@ -187,7 +187,7 @@ const CSS = `
 .g-crate-push .pad button:active{transform:translateY(3px);box-shadow:0 1px 0 #14100c}
 .g-crate-push .pad svg{width:24px;height:24px}
 .g-crate-push .side{display:grid;gap:8px}
-.g-crate-push .win{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(10,6,3,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:cpfade .25s ease}
+.g-crate-push .win{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(10,6,3,.82);animation:cpfade .25s ease}
 .g-crate-push .wcard{width:100%;max-width:340px;padding:22px 20px 18px;border-radius:24px;text-align:center;background:linear-gradient(180deg,#3a2a1c,#1d1510);border:1px solid rgba(255,200,140,.26);box-shadow:0 24px 70px rgba(0,0,0,.6)}
 .g-crate-push .wcard h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.03em}
 .g-crate-push .wcard p{margin:0 0 12px;color:#c9b8a2;font-size:14px}
@@ -212,7 +212,11 @@ function mount(host, ctx) {
   const mvBox = mk('div', 'mv', null, top), mvN = mk('b', null, '0', mvBox), mvP = mk('span', null, '', mvBox);
   const canvas = mk('canvas', null, null, playw), g = canvas.getContext('2d');
   const ctl = mk('div', 'ctl', null, playw), pad = mk('div', 'pad', null, ctl), side = mk('div', 'side', null, ctl);
-  const bUndo = mk('button', 'btn sm', 'Undo', side), bRe = mk('button', 'btn sm', 'Restart', side), bHelp = mk('button', 'btn sm ghost', 'How to play', side);
+  const bPad = mk('button', 'btn sm ghost', ''), bUndo = mk('button', 'btn sm', 'Undo', side), bRe = mk('button', 'btn sm', 'Restart', side), bHelp = mk('button', 'btn sm ghost', 'How to play', side);
+  side.appendChild(bPad);
+  const padText = () => { const on = ctx.save.get('opt.pad', true); pad.style.display = on ? '' : 'none'; bPad.textContent = on ? 'Arrows: on' : 'Arrows: off'; };
+  bPad.addEventListener('click', () => { ctx.save.set('opt.pad', !ctx.save.get('opt.pad', true)); padText(); layout(); });
+  padText();
   // d-pad layout: up in the middle of the top row, left/down/right below
   const pb = {};
   [[3, 2, 1], [1, 1, 2], [2, 2, 2], [0, 3, 2]].forEach(([d, col, row]) => {
@@ -289,7 +293,7 @@ function mount(host, ctx) {
     const availW = Math.min(w - 20, 560), availH = Math.max(150, h - 64 - 58 - 130 - 24);
     S = Math.max(14, Math.floor(Math.min(availW / lv.w, availH / (lv.h + 0.45))));
     W = S * lv.w; H = Math.round(S * (lv.h + 0.45)); OX = 0; OY = Math.round(S * 0.45);
-    dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; dirty = true;
   }
 
@@ -312,7 +316,7 @@ function mount(host, ctx) {
   function drawCrate(x, y, on, now) {
     const hh = S * .46, ins = S * .09;
     g.save();
-    if (on) { g.shadowColor = 'rgba(255,190,70,.9)'; g.shadowBlur = S * (.5 + .12 * Math.sin(now / 260)); }
+    if (on) { g.fillStyle = 'rgba(255,190,70,.28)'; g.beginPath(); g.arc(x + S / 2, y + S / 2, S * .62, 0, 7); g.fill(); }
     const b = box(x, y, hh, ins, on ? '#ffd98a' : '#d3995a', on ? '#e8a23c' : '#a8702f', on ? '#d88a22' : '#8a5724', on ? '#9a5a10' : '#5b3818', S * .07);
     g.restore();
     g.strokeStyle = on ? 'rgba(120,60,0,.55)' : 'rgba(50,25,5,.5)'; g.lineWidth = Math.max(1, S * .035);
@@ -330,7 +334,7 @@ function mount(host, ctx) {
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.stroke();
     const fx = [1, -1, 0, 0][f] * S * .07, fyy = [0, 0, 1, -1][f] * S * .05;
     rr(cx - S * .17 + fx, y0 + hgt * .18 + fyy, S * .34, S * .15, S * .07); g.fillStyle = '#0b2447'; g.fill();
-    g.save(); g.shadowColor = '#7ef9ff'; g.shadowBlur = S * .18; g.fillStyle = '#9ff8ff'; rr(cx - S * .12 + fx, y0 + hgt * .18 + S * .035 + fyy, S * .24, S * .07, S * .035); g.fill(); g.restore();
+    g.save(); g.fillStyle = '#9ff8ff'; rr(cx - S * .12 + fx, y0 + hgt * .18 + S * .035 + fyy, S * .24, S * .07, S * .035); g.fill(); g.restore();
     g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(x0 + w * .15, y0 + hgt * .5, w * .18, hgt * .3);
     g.fillStyle = '#ffb347'; g.fillRect(x0 + w * .1, y0 + hgt * .78, w * .8, hgt * .06);
   }
@@ -363,7 +367,7 @@ function mount(host, ctx) {
     // targets
     for (const tcell of lv.targets) {
       const [x, y] = cell(tcell), cx = x * S + OX + S / 2, cy = y * S + OY + S / 2, on = st.c.indexOf(tcell) >= 0, p = .55 + .25 * Math.sin(now / 420 + x);
-      g.save(); g.shadowColor = '#ff9a3c'; g.shadowBlur = S * .3; g.strokeStyle = 'rgba(255,170,70,' + (on ? .9 : p) + ')'; g.lineWidth = Math.max(2, S * .07);
+      g.save(); g.strokeStyle = 'rgba(255,170,70,' + (on ? .9 : p) + ')'; g.lineWidth = Math.max(2, S * .07);
       g.beginPath(); g.arc(cx, cy, S * .3, 0, 7); g.stroke(); g.restore();
       g.fillStyle = 'rgba(255,170,70,' + (on ? .4 : .25) + ')'; g.beginPath(); g.moveTo(cx, cy - S * .13); g.lineTo(cx + S * .13, cy); g.lineTo(cx, cy + S * .13); g.lineTo(cx - S * .13, cy); g.closePath(); g.fill();
     }
@@ -381,8 +385,9 @@ function mount(host, ctx) {
     raf = requestAnimationFrame(loop);
     if (!lv || !root.classList.contains('playing')) return;
     if (anim && now - anim.t0 >= anim.dur) { draw(now); onAnimEnd(); dirty = true; }
-    // targets pulse, so keep drawing at a light rate
-    draw(now); dirty = false;
+    // draw only while something is moving or after a change
+    const moving = anim || bump || (solved && now - winT < 800);
+    if (moving || dirty) { dirty = false; draw(now); if (bump && now - bump.t0 > 160) bump = null; }
   }
   raf = requestAnimationFrame(loop);
 

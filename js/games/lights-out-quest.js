@@ -97,11 +97,11 @@ const CSS = `
 .g-lights-out-quest .lt:active{transform:scale(.93)}
 .g-lights-out-quest .lt.pv{box-shadow:0 0 0 2px rgba(255,255,255,.7) inset,0 0 12px rgba(255,255,255,.25)}
 .g-lights-out-quest .lt.pop{animation:lopop .26s var(--ease)}@keyframes lopop{0%{transform:scale(.86)}60%{transform:scale(1.07)}100%{transform:scale(1)}}
-.g-lights-out-quest .lt.hint::after{content:'';position:absolute;inset:-5px;border-radius:30%;border:3px solid var(--warn);animation:lohint 1s ease-in-out infinite;box-shadow:0 0 14px var(--warn)}@keyframes lohint{50%{transform:scale(1.14);opacity:.5}}
+.g-lights-out-quest .lt.hint::after{content:'';position:absolute;inset:-5px;border-radius:30%;border:3px solid var(--warn);animation:lohint 1s ease-in-out 5;box-shadow:0 0 14px var(--warn)}@keyframes lohint{50%{transform:scale(1.14);opacity:.5}}
 .g-lights-out-quest .lo-tools{display:flex;gap:8px;width:100%;max-width:420px}
 .g-lights-out-quest .tl{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);color:var(--text);font-size:14px;font-weight:700}.g-lights-out-quest .tl[disabled]{opacity:.4}
 .g-lights-out-quest .tl svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.g-lights-out-quest .lo-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(4,3,14,.74);backdrop-filter:blur(6px);animation:fade .25s var(--ease)}
+.g-lights-out-quest .lo-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(4,3,14,.82);animation:fade .25s var(--ease)}
 .g-lights-out-quest .lo-card{width:100%;max-width:360px;padding:26px 20px 20px;border-radius:26px;text-align:center;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 20%,var(--surface-2)),var(--surface));border:1px solid var(--line-2);box-shadow:0 30px 70px rgba(0,0,0,.5)}
 .g-lights-out-quest .lo-card h3{font-size:26px;font-weight:800;letter-spacing:-.03em;margin:0 0 4px}.g-lights-out-quest .lo-card p{margin:0 0 12px;color:var(--muted);font-size:14px}
 .g-lights-out-quest .stars{display:flex;justify-content:center;gap:8px;margin:10px 0 14px}.g-lights-out-quest .stars svg{width:46px;height:46px;fill:rgba(160,180,255,.2)}
@@ -127,6 +127,9 @@ function mount(el, ctx) {
   const tools = mk('div', 'lo-tools');
   const tb = (k, l, f) => { const b = mk('button', 'tl'); b.innerHTML = svg(k) + '<span>' + l + '</span>'; b.onclick = () => { ctx.sfx('tap'); f(); }; tools.append(b); return b; };
   const bUndo = tb('undo', 'Undo', undo); tb('redo', 'Restart', () => start(lv.spec.level, true)); tb('hint', 'Hint', hint);
+  const bPv = tb('help', '', () => { save.set('opt.preview', !save.get('opt.preview', true)); pvText(); });
+  const pvText = () => { bPv.lastChild.textContent = save.get('opt.preview', true) ? 'Preview on' : 'Preview off'; };
+  bPv.innerHTML = '<span></span>'; pvText();
   game.append(top, stats, wrap, tools);
   const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'lights', title: 'How to play', steps: ['Tap a tile to toggle it and the tiles in its pattern. The small diagram shows the pattern.', 'Turn every tile dark to clear the level.', 'Some levels have three states (each tap steps dark, bright, hot, dark) and stone tiles that never change.', 'The target is the fewest taps possible. Hint shows a tap that gets you closer.'] }); };
   bBack.onclick = leave; bHelp.onclick = () => { mkHow(); how.show(); };
@@ -142,7 +145,7 @@ function mount(el, ctx) {
     sMoves.innerHTML = '<b>' + moves + '</b><small>MOVES</small>'; sTarget.innerHTML = '<b>' + lv.min + '</b><small>TARGET</small>';
     bUndo.disabled = !undoStack.length;
   }
-  function patPreview(i, on) { if (!lv) return; const a = new Set(on ? lv.map[i] : []); cellsEl.forEach((e, j) => e.classList.toggle('pv', a.has(j) && !lv.spec.blocked[j])); }
+  function patPreview(i, on) { if (!lv) return; const a = new Set(on && save.get('opt.preview', true) ? lv.map[i] : []); cellsEl.forEach((e, j) => e.classList.toggle('pv', a.has(j) && !lv.spec.blocked[j])); }
   function press(i) {
     if (!lv || locked || lv.spec.blocked[i]) return;
     const n = lv.spec.n, r0 = (i / n) | 0, c0 = i % n;

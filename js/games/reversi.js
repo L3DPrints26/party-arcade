@@ -89,29 +89,34 @@ function aiMove(s, p, diff, budget) {
 
 const CSS = `
 .g-reversi{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
-.g-reversi .bar{display:flex;gap:8px;width:100%;max-width:440px}
-.g-reversi .chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:all .2s ease}
-.g-reversi .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.g-reversi .rv-bar{display:flex;gap:8px;width:100%;max-width:440px}
+.g-reversi .rv-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
+.g-reversi .rv-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
 .g-reversi .dot{width:20px;height:20px;border-radius:50%;flex:none;box-shadow:0 1px 3px rgba(0,0,0,.5),inset 0 2px 2px rgba(255,255,255,.35)}
 .g-reversi .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
 .g-reversi .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
 .g-reversi .sc{margin-left:auto;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 .g-reversi .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
-.g-reversi .board{box-sizing:border-box;position:relative;flex:none;padding:3.2%;border-radius:18px;background:linear-gradient(145deg,#3b2a1a,#1e140b);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.18)}
-.g-reversi .felt{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%;border-radius:8px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#2a9a5f,#136b3b 70%,#0d4f2c);box-shadow:inset 0 3px 12px rgba(0,0,0,.55)}
-.g-reversi .cell{position:relative;border:1px solid rgba(0,0,0,.28);perspective:420px;cursor:default}
-.g-reversi .cell.can{cursor:pointer}
-.g-reversi .cell.can::before{content:"";position:absolute;left:35%;top:35%;width:30%;height:30%;border-radius:50%;background:var(--hint,#fff);opacity:.4;box-shadow:0 0 10px var(--hint,#fff);animation:rvpulse 1.4s ease-in-out infinite}
-.g-reversi .cell.last::after{content:"";position:absolute;inset:6%;border-radius:50%;border:2px solid rgba(255,214,102,.9);box-shadow:0 0 8px rgba(255,214,102,.6);pointer-events:none;z-index:3}
-.g-reversi .sh{position:absolute;left:12%;top:16%;width:76%;height:76%;border-radius:50%;background:rgba(0,0,0,.45);filter:blur(2px)}
+.g-reversi .board{box-sizing:border-box;position:relative;flex:none;border-radius:18px;background:linear-gradient(145deg,#3b2a1a,#1e140b);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.18)}
+.g-reversi .felt{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;height:100%;border-radius:8px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#2a9a5f,#136b3b 70%,#0d4f2c);box-shadow:inset 0 3px 12px rgba(0,0,0,.55)}
+.g-reversi .rv-cell{position:relative;min-width:0;min-height:0;border:1px solid rgba(0,0,0,.28);perspective:420px;cursor:default}
+.g-reversi .rv-cell.can{cursor:pointer}
+.g-reversi .rv-cell.can::before{content:"";position:absolute;left:35%;top:35%;width:30%;height:30%;border-radius:50%;background:var(--hint,#fff);opacity:.4;box-shadow:0 0 6px var(--hint,#fff)}
+.g-reversi .rv-cell.last::after{content:"";position:absolute;inset:6%;border-radius:50%;border:2px solid rgba(255,214,102,.9);box-shadow:0 0 8px rgba(255,214,102,.6);pointer-events:none;z-index:3}
+.g-reversi .sh{position:absolute;left:12%;top:16%;width:76%;height:76%;border-radius:50%;background:radial-gradient(circle,rgba(0,0,0,.55) 55%,rgba(0,0,0,0) 72%)}
 .g-reversi .disc{position:absolute;left:10%;top:10%;width:80%;height:80%;transform-style:preserve-3d;will-change:transform}
 .g-reversi .face{position:absolute;inset:0;border-radius:50%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .g-reversi .f0{background:radial-gradient(circle at 35% 28%,#5a5f6e,#1b1d24 55%,#050608);box-shadow:inset 0 -2px 4px rgba(0,0,0,.6),inset 0 2px 3px rgba(255,255,255,.18)}
 .g-reversi .f1{transform:rotateY(180deg);background:radial-gradient(circle at 35% 28%,#fff,#e8e4da 55%,#a9a498);box-shadow:inset 0 -2px 4px rgba(0,0,0,.28),inset 0 2px 3px rgba(255,255,255,.9)}
 .g-reversi .face::after{content:"";position:absolute;inset:16%;border-radius:50%;border:1.5px solid rgba(128,128,128,.25)}
-@keyframes rvpulse{0%,100%{transform:scale(.85);opacity:.3}50%{transform:scale(1.1);opacity:.55}}
 @keyframes rvshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .g-reversi .shake{animation:rvshake .25s ease}
+/* short, wide screens (phone sideways): players and status on the left, board on the right */
+.g-reversi.side{display:grid;grid-template-columns:190px auto;grid-template-rows:1fr auto auto auto 1fr;justify-content:center;column-gap:12px;row-gap:6px;padding:4px}
+.g-reversi.side>.rv-bar{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap}
+.g-reversi.side>.msg{grid-column:1;grid-row:3}
+.g-reversi.side>.rule{grid-column:1;grid-row:4;text-align:center}
+.g-reversi.side>.board{grid-column:2;grid-row:1/-1;align-self:center}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
@@ -119,10 +124,10 @@ function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (
 
 function mount(host, ctx) {
   const root = mk('div', 'g-reversi', null, host);
-  const bar = mk('div', 'bar', null, root);
+  const bar = mk('div', 'rv-bar', null, root);
   const sw = ['radial-gradient(circle at 35% 28%,#5a5f6e,#1b1d24 55%,#050608)', 'radial-gradient(circle at 35% 28%,#fff,#e8e4da 55%,#a9a498)'];
   const chips = [0, 1].map(i => {
-    const c = mk('div', 'chip', null, bar), d = mk('span', 'dot', null, c);
+    const c = mk('div', 'rv-chip', null, bar), d = mk('span', 'dot', null, c);
     d.style.background = sw[i];
     mk('span', 'nm', ctx.name(i), c);
     if (ctx.me === i) mk('span', 'you', 'You', c);
@@ -131,10 +136,11 @@ function mount(host, ctx) {
   const msg = mk('div', 'msg', '', root);
   const board = mk('div', 'board', null, root);
   const felt = mk('div', 'felt', null, board);
+  const hints = !ctx.opts || ctx.opts.hints !== false;
   const cells = [], discs = new Map(), timers = [];
   let cur = null, R = null, lastN = -1, first = true, dead = false, legal = new Set();
   for (let i = 0; i < 64; i++) {
-    const c = mk('div', 'cell', null, felt); cells.push(c);
+    const c = mk('div', 'rv-cell', null, felt); cells.push(c);
     c.addEventListener('click', () => {
       if (!cur || R || !ctx.isMine(cur.turn)) return;
       if (!legal.has(i)) { ctx.sfx('bad'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); return; }
@@ -143,8 +149,12 @@ function mount(host, ctx) {
   }
   const later = (fn, ms) => { timers.push(setTimeout(() => { if (!dead) fn(); }, ms)); };
   function layout() {
-    const sz = Math.max(200, Math.floor(Math.min(ctx.size.w - 16, ctx.size.h - 110, 640)));
-    board.style.width = board.style.height = sz + 'px';
+    const side = ctx.size.h < 480 && ctx.size.w > ctx.size.h * 1.4;
+    root.classList.toggle('side', side);
+    const room = Math.max(200, side ? Math.min(ctx.size.w - 220, ctx.size.h - 12) : Math.min(ctx.size.w - 16, ctx.size.h - 100, 640));
+    const frame = Math.max(7, Math.round(room * .03)), cell = Math.floor((room - 2 * frame) / 8);
+    board.style.padding = frame + 'px';
+    board.style.width = board.style.height = cell * 8 + 2 * frame + 'px';
   }
   const rot = o => 'rotateY(' + (o ? 180 : 0) + 'deg)';
   function mkDisc(i, o) {
@@ -196,7 +206,7 @@ function mount(host, ctx) {
     const mine = !R && ctx.isMine(s.turn);
     if (mine) for (const m of movesOf(s.b, s.turn)) legal.add(m.i);
     const hint = s.turn === 0 ? '#ffffff' : '#ffffff';
-    cells.forEach((cl, i) => { const on = legal.has(i); cl.classList.toggle('can', on); if (on) cl.style.setProperty('--hint', s.turn === 0 ? '#0b0c10' : hint); });
+    cells.forEach((cl, i) => { const on = legal.has(i) && hints; cl.classList.toggle('can', on); if (on) cl.style.setProperty('--hint', s.turn === 0 ? '#0b0c10' : hint); });
     chips.forEach((ch, i) => ch.c.classList.toggle('on', !R && s.turn === i));
     if (R) msg.textContent = R.text;
     else if (s.pass >= 0) msg.textContent = (ctx.me === s.pass ? 'You have' : ctx.name(s.pass) + ' has') + ' no move and pass' + (ctx.me === s.pass ? '' : 'es');
@@ -240,6 +250,7 @@ const G = {
   id: 'reversi', title: 'Reversi', tagline: 'Outflank and flip the board.',
   how: 'Place a disc so it traps a line of enemy discs between your new disc and another of yours. The trapped discs flip to your color. If you have no legal move you pass. The player with more discs at the end wins.',
   colors: ['#16a34a', '#064e2b'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  options: [{ id: 'hints', label: 'Show moves', hint: 'Dots on every square you can play.', type: 'toggle', default: true }],
   cover, mount,
   init(players) {
     const b = Array(64).fill(-1);

@@ -10,6 +10,7 @@
 .g-blockfall .bf-top{flex:none;display:flex;gap:6px;align-items:center;padding:10px 12px 0}
 .g-blockfall .bf-top .seg{flex:1;min-width:0}.g-blockfall .bf-top .seg .btn{flex:1 1 0;min-width:0;min-height:44px;padding:0 2px;font-size:12.5px;white-space:nowrap}
 .g-blockfall .bf-help{width:44px;padding:0;flex:none}
+.g-blockfall .bf-chal{flex:none;margin-left:auto}.g-blockfall .bf-opts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .g-blockfall .bf-body{position:relative;flex:1;min-height:0}
 .g-blockfall .bf-panel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;overflow:auto}
 .g-blockfall .bf-panel h2{font-size:30px;font-weight:800;letter-spacing:-.03em;margin:0}
@@ -18,7 +19,7 @@
 .g-blockfall .bf-lbl{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#69759f}
 .g-blockfall .bf-step{display:flex;align-items:center;gap:12px}.g-blockfall .bf-step b{min-width:56px;font-size:22px;font-variant-numeric:tabular-nums}
 .g-blockfall .bf-step .btn{width:48px;padding:0}
-.g-blockfall .bf-ov{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,7,18,.66);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.g-blockfall .bf-ov{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,7,18,.78)}
 .g-blockfall .bf-card{width:100%;max-width:360px;padding:22px 18px 18px;border-radius:26px;background:linear-gradient(180deg,#1b2766,#0f1736);border:1px solid rgba(160,180,255,.26);box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center;animation:bfPop .35s cubic-bezier(.22,.8,.24,1)}
 .g-blockfall .bf-card h3{margin:0 0 4px;font-size:26px;font-weight:800;letter-spacing:-.03em}
 .g-blockfall .bf-card .sub{color:#9aa6cf;font-size:14px;margin-bottom:12px}
@@ -192,7 +193,7 @@
     }
     function checkGoal() {
       if (mode === 'sprint' && G.lines >= 40) win();
-      else if (mode === 'marathon' && !ch && G.lines >= (31 - G.startLevel) * 10) win();
+      else if (mode === 'marathon' && !o.endless && !ch && G.lines >= (31 - G.startLevel) * 10) win();
       else if (ch) {
         const hasG = G.b.some(r => r.some(v => v === 8));
         const okDig = !ch.dig || !hasG, okLines = !ch.goalLines || G.lines >= ch.goalLines;
@@ -283,8 +284,8 @@
   const game = {
     id: 'blockfall',
     title: 'Blockfall',
-    tagline: 'Stack, spin, clear. 4 modes.',
-    how: 'Drag to move a falling piece, tap to rotate, flick down to drop it. Fill rows to clear them. Play Marathon through 30 levels, race 40 lines in Sprint, score big in Ultra, or beat 30 puzzle challenges.',
+    tagline: 'Stack, spin, clear. Endless.',
+    how: 'Drag to move a falling piece, tap to rotate, flick down to drop it. Fill rows to clear them. Classic is endless with a start speed you choose; Sprint, Ultra and 30 Challenges are extra.',
     colors: ['#38bdf8', '#0b1c52'],
     kind: 'solo',
     cat: 'arcade',
@@ -328,10 +329,10 @@ ${stack}
       const root = D.createElement('div'); root.className = 'g-blockfall'; el.appendChild(root);
       const cv = D.createElement('canvas'), c = cv.getContext('2d'); cv.style.display = 'none'; root.appendChild(cv);
       const mk = (tag, cls, txt) => { const e = D.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-      const MODES = [['marathon', 'Marathon'], ['sprint', 'Sprint'], ['ultra', 'Ultra'], ['challenge', 'Challenge']];
+      const MODES = [['marathon', 'Classic'], ['sprint', 'Sprint'], ['ultra', 'Ultra']];
       let VW = 360, VH = 640, dpr = 1, land = false, cell = 24, bx = 0, by = 0, sh = 0, pc = 14, btnY = 0, btnH = 0;
-      let G = null, screen = 'menu', mode = save.get('bf.mode', 'marathon'), paused = false, raf = 0, last = 0, destroyed = false, ls = null, how = null, ov = null, shown = 0, curCh = 0;
-      let parts = [], pops = [], shake = 0, flashA = 0, lockFx = [], trails = [], rowOff = new Array(HT).fill(0), clearFx = [], lvFlash = 0, showBtns = save.get('bf.btns', true) !== false, startLv = save.get('bf.startLv', 1) | 0 || 1;
+      let G = null, screen = 'menu', mode = 'marathon', paused = false, raf = 0, last = 0, destroyed = false, ls = null, how = null, ov = null, shown = 0, curCh = 0;
+      let ghostOn = save.get('bf.ghost', true) !== false, parts = [], pops = [], shake = 0, flashA = 0, lockFx = [], trails = [], rowOff = new Array(HT).fill(0), clearFx = [], lvFlash = 0, showBtns = save.get('bf.btns', true) !== false, startLv = save.get('bf.startLv', 1) | 0 || 1;
       const sfxAt = {}, sfx = (n, gap) => { const t = performance.now(); if (t - (sfxAt[n] || 0) < (gap || 30)) return; sfxAt[n] = t; try { ctx.sfx && ctx.sfx(n); } catch (e) { } };
       const blk = {};
       const sprite = (color, s) => { const k = color + s; if (blk[k]) return blk[k]; const cs = D.createElement('canvas'); cs.width = cs.height = Math.ceil(s * dpr); const g = cs.getContext('2d'); g.scale(dpr, dpr); paintBlock(g, 0, 0, s, color); return (blk[k] = cs); };
@@ -341,34 +342,38 @@ ${stack}
       const menu = mk('div', 'bf-menu'), top = mk('div', 'bf-top'), seg = mk('div', 'seg'), bHelp = mk('button', 'btn sm bf-help', '?'), body = mk('div', 'bf-body');
       bHelp.setAttribute('aria-label', 'How to play');
       const mBtn = {}; MODES.forEach(([id, nm]) => { const b = mk('button', 'btn sm', nm); b.onclick = () => { sfx('tap'); setMode(id); }; mBtn[id] = b; seg.appendChild(b); });
-      top.append(seg, bHelp); menu.append(top, body); root.appendChild(menu);
+      const bChal = mk('button', 'btn sm bf-chal', 'Challenges'); bChal.onclick = () => { sfx('tap'); setMode(mode === 'challenge' ? 'marathon' : 'challenge'); };
+      top.append(seg, bChal, bHelp); menu.append(top, body); root.appendChild(menu);
       const panel = mk('div', 'bf-panel'), lsHost = mk('div'); lsHost.style.cssText = 'position:absolute;inset:0';
       body.append(panel, lsHost);
-      const DESC = { marathon: ['Marathon', 'Clear lines to level up. Speed climbs through 30 levels. Reach level 30 to finish.'], sprint: ['Sprint', 'Clear 40 lines as fast as you can. Your best time is saved.'], ultra: ['Ultra', 'Two minutes on the clock. Score as many points as you can.'] };
+      const DESC = { marathon: ['Classic', 'Endless play. Pick a starting speed; it gets faster every 10 lines until the stack reaches the top.'], sprint: ['Sprint', 'Clear 40 lines as fast as you can. Your best time is saved.'], ultra: ['Ultra', 'Two minutes on the clock. Score as many points as you can.'] };
       function bestText(m) {
         if (m === 'sprint') { const t = save.get('bf.sprint', 0); return t ? fmt(t) : '--'; }
         const v = save.get('bf.' + m, 0); return v ? (v | 0).toLocaleString() : '--';
       }
       function setMode(m) {
-        mode = m; save.set('bf.mode', m);
+        mode = m; bChal.textContent = m === 'challenge' ? 'Back' : 'Challenges'; seg.style.display = m === 'challenge' ? 'none' : '';
         MODES.forEach(([id]) => mBtn[id].classList.toggle('sel', id === m));
         lsHost.style.display = m === 'challenge' ? '' : 'none'; panel.style.display = m === 'challenge' ? 'none' : '';
         if (m === 'challenge') return;
         panel.textContent = '';
         panel.append(mk('h2', '', DESC[m][0]), mk('p', '', DESC[m][1]), mk('div', 'bf-lbl', m === 'sprint' ? 'Best time' : 'Best score'), mk('div', 'bf-big', bestText(m)));
         if (m === 'marathon') {
-          const st = mk('div', 'bf-step'), lab = mk('b', '', 'Lv ' + startLv), mi = mk('button', 'btn', '-'), pl = mk('button', 'btn', '+');
-          mi.onclick = () => { startLv = Math.max(1, startLv - 1); save.set('bf.startLv', startLv); lab.textContent = 'Lv ' + startLv; sfx('tap'); }; pl.onclick = () => { startLv = Math.min(15, startLv + 1); save.set('bf.startLv', startLv); lab.textContent = 'Lv ' + startLv; sfx('tap'); };
+          const st = mk('div', 'bf-step'), lab = mk('b', '', '' + startLv), mi = mk('button', 'btn', '-'), pl = mk('button', 'btn', '+');
+          mi.onclick = () => { startLv = Math.max(1, startLv - 1); save.set('bf.startLv', startLv); lab.textContent = '' + startLv; sfx('tap'); }; pl.onclick = () => { startLv = Math.min(20, startLv + 1); save.set('bf.startLv', startLv); lab.textContent = '' + startLv; sfx('tap'); };
           mi.setAttribute('aria-label', 'Lower start level'); pl.setAttribute('aria-label', 'Raise start level');
-          st.append(mk('span', 'bf-lbl', 'Start'), mi, lab, pl); panel.append(st);
+          st.append(mk('span', 'bf-lbl', 'Start speed'), mi, lab, pl); panel.append(st);
         }
         const go = mk('button', 'btn primary lg', 'Play ' + DESC[m][0]); go.onclick = () => { sfx('tap'); startRun(m); }; panel.append(go);
+        const opts = mk('div', 'bf-opts'), tg = (label, get, set) => { const b = mk('button', 'btn sm ghost', label + (get() ? ': on' : ': off')); b.onclick = () => { set(!get()); b.textContent = label + (get() ? ': on' : ': off'); sfx('tap'); }; opts.append(b); };
+        tg('Ghost piece', () => ghostOn, v => { ghostOn = v; save.set('bf.ghost', v); }); tg('Touch buttons', () => showBtns, v => { showBtns = v; save.set('bf.btns', v); }); panel.append(opts);
       }
       if (A && A.ui && A.ui.levelSelect) ls = A.ui.levelSelect(lsHost, { count: 30, save, cols: 5, title: 'Challenges', onPick: l => startRun('challenge', l) });
       const howSteps = ['Drag sideways to move the piece. It follows your finger.', 'Tap to rotate. Use the buttons for rotate left, hold and drop.', 'Flick down to drop instantly. Drag down slowly for a soft drop. Flick up to hold a piece.', 'Fill whole rows to clear them. Four at once is a Tetris. Spin a T into a tight gap for a T-Spin.', 'Keyboard: arrows move, Up or X rotate, Z rotate left, Space drop, C hold, P pause.'];
       const mkHow = () => { try { how = A && A.ui && A.ui.howTo ? A.ui.howTo(root, { title: 'How to play', steps: howSteps, key: 'blockfall' }) : null; } catch (e) { how = null; } };
       bHelp.onclick = () => { if (how) how.show(); };
       setMode(mode); mkHow();
+      const bgCv = D.createElement('canvas');
 
       const fmt = s => { const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(2); };
       function fit() {
@@ -391,7 +396,7 @@ ${stack}
       function startRun(m, n) {
         closeOv(); parts = []; pops = []; shake = 0; flashA = 0; lockFx = []; trails = []; clearFx = []; rowOff.fill(0); paused = false; shown = 0;
         mode = m; curCh = n || 0;
-        G = createGame({ mode: m, level: m === 'marathon' ? startLv : 1, challenge: m === 'challenge' ? n : 0, rng: Math.random }).start();
+        G = createGame({ mode: m, level: m === 'marathon' ? startLv : 1, challenge: m === 'challenge' ? n : 0, rng: Math.random, endless: true }).start();
         screen = 'play'; menu.style.display = 'none'; cv.style.display = 'block'; fit();
         introT = 1.6; last = performance.now(); if (!raf) raf = requestAnimationFrame(frame);
         if (G.ch) pops.push({ s: G.ch.text, t: 2.6, big: 0, y: 0.3 });
@@ -480,8 +485,17 @@ ${stack}
       }
       function render(dt, t) {
         const g = c; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (bgCv.width !== cv.width || bgCv.height !== cv.height) { bgCv.width = cv.width; bgCv.height = cv.height; paintBg(bgCv.getContext('2d')); }
+        g.drawImage(bgCv, 0, 0, VW, VH);
+        render2(t);
+      }
+      function paintBg(g) {
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
         const bgg = g.createLinearGradient(0, 0, 0, VH); bgg.addColorStop(0, '#101a5e'); bgg.addColorStop(1, '#04061c'); g.fillStyle = bgg; g.fillRect(0, 0, VW, VH);
         const rg = g.createRadialGradient(VW / 2, VH * 0.35, 20, VW / 2, VH * 0.35, Math.max(VW, VH) * 0.7); rg.addColorStop(0, 'rgba(56,189,248,.16)'); rg.addColorStop(1, 'rgba(56,189,248,0)'); g.fillStyle = rg; g.fillRect(0, 0, VW, VH);
+      }
+      function render2(t) {
+        const g = c;
         const sx = shake > 0.2 ? (Math.random() - 0.5) * shake : 0, sy = shake > 0.2 ? (Math.random() - 0.5) * shake : 0;
         g.save(); g.translate(sx, sy);
         const bw = cell * 10, bh = cell * 20;
@@ -506,7 +520,7 @@ ${stack}
         // ghost and piece
         if (G.cur && !G.over) {
           const gy = G.ghostY(), cur = G.cur;
-          for (const [x, y] of G.cells({ t: cur.t, r: cur.r, x: cur.x, y: gy })) { if (y < VIS - 1) continue; const px = bx + x * cell, py = by + (y - VIS) * cell; g.fillStyle = COL[cur.t]; g.globalAlpha = 0.16; rr(g, px + 1, py + 1, cell - 2, cell - 2, 5); g.fill(); g.globalAlpha = 0.75; g.strokeStyle = COL[cur.t]; g.lineWidth = 1.6; rr(g, px + 1.5, py + 1.5, cell - 3, cell - 3, 5); g.stroke(); g.globalAlpha = 1; }
+          if (ghostOn) for (const [x, y] of G.cells({ t: cur.t, r: cur.r, x: cur.x, y: gy })) { if (y < VIS - 1) continue; const px = bx + x * cell, py = by + (y - VIS) * cell; g.fillStyle = COL[cur.t]; g.globalAlpha = 0.16; rr(g, px + 1, py + 1, cell - 2, cell - 2, 5); g.fill(); g.globalAlpha = 0.75; g.strokeStyle = COL[cur.t]; g.lineWidth = 1.6; rr(g, px + 1.5, py + 1.5, cell - 3, cell - 3, 5); g.stroke(); g.globalAlpha = 1; }
           const lk = G.lockT > 0 ? Math.min(1, G.lockT / LOCK) : 0;
           for (const [x, y] of G.cells(cur)) { if (y < VIS - 1) continue; drawBlock(g, bx + x * cell, by + (y - VIS) * cell, cell, COL[cur.t]); if (lk > 0) { g.fillStyle = 'rgba(255,255,255,' + (lk * 0.35) + ')'; rr(g, bx + x * cell + 1, by + (y - VIS) * cell + 1, cell - 2, cell - 2, 5); g.fill(); } }
         }
@@ -517,7 +531,7 @@ ${stack}
         // popups
         for (const p of pops) {
           const a = Math.min(1, p.t * 2.2, (1.6 - Math.max(0, 1.6 - p.t)) * 3), k = 1 + (p.big ? 0.2 : 0) * Math.min(1, (1.3 - p.t) * 8 + 1);
-          g.save(); g.globalAlpha = Math.max(0, Math.min(1, p.t * 2.5)); g.textAlign = 'center'; g.fillStyle = p.big ? '#fff' : '#bfe3ff'; g.shadowColor = p.big ? '#38bdf8' : 'transparent'; g.shadowBlur = p.big ? 16 : 0;
+          g.save(); g.globalAlpha = Math.max(0, Math.min(1, p.t * 2.5)); g.textAlign = 'center'; g.fillStyle = p.big ? '#fff' : '#bfe3ff'; 
           const fs = Math.min(cell * (p.big ? 1.15 : 0.8), p.big ? 34 : 22); g.font = '800 ' + fs + 'px Inter,system-ui,sans-serif';
           const maxW = bw - 10; let txt = p.s; while (g.measureText(txt).width > maxW && fs > 8) { g.font = '800 ' + (parseFloat(g.font.slice(4)) - 1) + 'px Inter,system-ui,sans-serif'; if (parseFloat(g.font.slice(4)) < 9) break; }
           g.fillText(txt, bx + bw / 2, by + bh * 0.36 + (p.y || 0) * cell * 1.25 - (1.3 - Math.min(1.3, p.t)) * 12); g.restore();
@@ -574,8 +588,9 @@ ${stack}
       // frame
       const keys = {}, dasS = { dir: 0, t: 0, rep: 0 };
       function frame(ts) {
+        raf = 0;
+        if (destroyed || screen !== 'play') return;
         raf = requestAnimationFrame(frame);
-        if (destroyed) return;
         const dt = Math.min(0.05, (ts - last) / 1000); last = ts;
         if (screen !== 'play' || !G) return;
         if (!paused) {
@@ -595,6 +610,7 @@ ${stack}
           const clr = clearFx.length ? 0 : 1; for (let y = 0; y < HT; y++) if (rowOff[y] > 0) rowOff[y] = clr ? Math.max(0, rowOff[y] - dt * 22) : rowOff[y];
         }
         handleEvents();
+        if (ov && (paused || shown === 2)) return;
         render(paused ? 0 : dt, performance.now() / 1000);
         if (G.over && !ov && !shown) { shown = 1; setTimeout(() => { if (!destroyed && screen === 'play' && G && shown === 1) { shown = 2; finish(); } }, G.over === 1 ? 600 : 800); }
       }

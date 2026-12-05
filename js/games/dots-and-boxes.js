@@ -1,14 +1,22 @@
 (function () {
 'use strict';
-const B = 5, D = B + 1, NH = D * B, NL = NH * 2, NB = B * B; // lines 0..29 horizontal (row*5+col), 30..59 vertical (row*6+col)
+const SIZES = [3, 5, 7];
+// B x B boxes. Lines 0..NH-1 are horizontal (row*B+col), the rest vertical (row*D+col).
+let B, D, NH, NL, NB, BOXES_OF;
 const FIXED = ['#2dd4bf', '#fb7185', '#fbbf24', '#a78bfa'];
 function sides(bi) {
   const r = Math.floor(bi / B), c = bi % B;
   return [r * B + c, (r + 1) * B + c, NH + r * D + c, NH + r * D + c + 1];
 }
-const BOXES_OF = [];
-for (let l = 0; l < NL; l++) BOXES_OF.push([]);
-for (let bi = 0; bi < NB; bi++) for (const l of sides(bi)) BOXES_OF[l].push(bi);
+function setSize(n) {
+  if (n === B) return;
+  B = n; D = B + 1; NH = D * B; NL = NH * 2; NB = B * B;
+  BOXES_OF = [];
+  for (let l = 0; l < NL; l++) BOXES_OF.push([]);
+  for (let bi = 0; bi < NB; bi++) for (const l of sides(bi)) BOXES_OF[l].push(bi);
+}
+setSize(5);
+const sizeOf = s => SIZES.indexOf(+s.size) >= 0 ? +s.size : 5;
 function sideCount(l, bi) { let n = 0; for (const x of sides(bi)) if (l[x] >= 0) n++; return n; }
 function lineGeom(l) { // in viewBox units: dots at M + 100*k
   const M = 50;
@@ -46,6 +54,7 @@ function doubleDeal(s) {
 }
 const LV = { 1: { take: 0.5, safe: 0.2 }, 2: { take: 1, safe: 0.65 }, 3: { take: 1, safe: 1, gift: 0 }, 4: { take: 1, safe: 1, gift: 1 }, 5: { take: 1, safe: 1, gift: 1, dd: 1 } };
 function aiMove(s, p, diff) {
+  setSize(sizeOf(s));
   const lv = LV[diff] || LV[3];
   const free = [];
   for (let l = 0; l < NL; l++) if (s.l[l] < 0) free.push(l);
@@ -80,9 +89,9 @@ function aiMove(s, p, diff) {
 
 const CSS = `
 .g-dots-and-boxes{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
-.g-dots-and-boxes .bar{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:460px}
-.g-dots-and-boxes .chip{flex:1 1 40%;display:flex;align-items:center;gap:8px;min-width:0;padding:7px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:all .2s ease}
-.g-dots-and-boxes .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.g-dots-and-boxes .db-bar{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:460px}
+.g-dots-and-boxes .db-chip{flex:1 1 40%;display:flex;align-items:center;gap:8px;min-width:0;padding:7px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
+.g-dots-and-boxes .db-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
 .g-dots-and-boxes .dot{width:16px;height:16px;border-radius:5px;flex:none;box-shadow:inset 0 -2px 3px rgba(0,0,0,.3),inset 0 2px 2px rgba(255,255,255,.45)}
 .g-dots-and-boxes .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
 .g-dots-and-boxes .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
@@ -91,8 +100,9 @@ const CSS = `
 .g-dots-and-boxes .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
 .g-dots-and-boxes .pad{flex:none;border-radius:22px;background:linear-gradient(160deg,#10263a,#0a1826);box-shadow:0 18px 34px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.1);padding:2%;box-sizing:border-box}
 .g-dots-and-boxes svg{display:block;width:100%;height:100%;overflow:visible}
+.g-dots-and-boxes .hit:focus{outline:none}
 .g-dots-and-boxes .base{stroke:rgba(255,255,255,.1);stroke-width:7;stroke-linecap:round}
-.g-dots-and-boxes .ln{stroke-width:12;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+.g-dots-and-boxes .ln{stroke-width:12;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0;}
 .g-dots-and-boxes .ln.draw{animation:dbdraw .26s ease-out}
 .g-dots-and-boxes .ln.hov{stroke-width:11;opacity:.5}
 .g-dots-and-boxes .hit{fill:transparent;cursor:pointer}
@@ -100,13 +110,19 @@ const CSS = `
 .g-dots-and-boxes .bx{transform-box:fill-box;transform-origin:center}
 .g-dots-and-boxes .bx.fill{animation:dbfill .38s cubic-bezier(.2,1.4,.4,1)}
 .g-dots-and-boxes .pt{fill:#dfe9f5}
-.g-dots-and-boxes .pt.sh{filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.g-dots-and-boxes .pt.sh{stroke:rgba(0,0,0,.45);stroke-width:3}
 .g-dots-and-boxes .lastring{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;opacity:.0}
 .g-dots-and-boxes .shake{animation:dbshake .25s ease}
 @keyframes dbdraw{from{stroke-dashoffset:100;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
 @keyframes dbfill{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes dbpop{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
 @keyframes dbshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+/* short, wide screens (phone sideways): players and status on the left, board on the right */
+.g-dots-and-boxes.side{display:grid;grid-template-columns:190px auto;grid-template-rows:1fr auto auto auto 1fr;justify-content:center;column-gap:12px;row-gap:6px;padding:4px}
+.g-dots-and-boxes.side>.db-bar{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap}
+.g-dots-and-boxes.side>.msg{grid-column:1;grid-row:3}
+.g-dots-and-boxes.side>.rule{grid-column:1;grid-row:4;text-align:center}
+.g-dots-and-boxes.side>.pad{grid-column:2;grid-row:1/-1;align-self:center}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
@@ -125,12 +141,15 @@ function pick(players, fixed, bg) {
 
 function mount(host, ctx) {
   const np = Math.min(4, Math.max(2, ctx.players.length));
+  const size = SIZES.indexOf(+(ctx.opts && ctx.opts.size)) >= 0 ? +ctx.opts.size : 5;
+  setSize(size);
+  const nl = NL, nb = NB;
   const col = pick(ctx.players.slice(0, np), FIXED, '#0d1b2b');
   const root = mk('div', 'g-dots-and-boxes', null, host);
-  const bar = mk('div', 'bar', null, root);
+  const bar = mk('div', 'db-bar', null, root);
   const chips = [];
   for (let i = 0; i < np; i++) {
-    const c = mk('div', 'chip', null, bar), d = mk('span', 'dot', null, c);
+    const c = mk('div', 'db-chip', null, bar), d = mk('span', 'dot', null, c);
     d.style.background = col[i];
     mk('span', 'nm', ctx.name(i), c);
     if (ctx.me === i) mk('span', 'you', 'You', c);
@@ -138,7 +157,7 @@ function mount(host, ctx) {
   }
   const msg = mk('div', 'msg', '', root);
   const pad = mk('div', 'pad', null, root);
-  const svg = sv('svg', { viewBox: '-10 -10 620 620' }, pad);
+  const svg = sv('svg', { viewBox: '-4 -4 ' + (size * 100 + 108) + ' ' + (size * 100 + 108) }, pad);
   const defs = sv('defs', {}, svg);
   col.forEach((c, i) => {
     const g = sv('linearGradient', { id: 'dbg' + i, x1: 0, y1: 0, x2: 1, y2: 1 }, defs);
@@ -146,19 +165,21 @@ function mount(host, ctx) {
   });
   const gb = sv('g', {}, svg), gl = sv('g', {}, svg), gd = sv('g', {}, svg), gh = sv('g', {}, svg);
   const boxes = [], lines = [], hits = [];
-  for (let bi = 0; bi < NB; bi++) {
-    const r = Math.floor(bi / B), c = bi % B;
+  for (let bi = 0; bi < nb; bi++) {
+    const r = Math.floor(bi / size), c = bi % size;
     boxes.push(sv('rect', { class: 'bx', x: 50 + c * 100 + 8, y: 50 + r * 100 + 8, width: 84, height: 84, rx: 12, fill: 'none', opacity: 0 }, gb));
   }
-  for (let l = 0; l < NL; l++) {
+  for (let l = 0; l < nl; l++) {
     const g = lineGeom(l);
     sv('line', { class: 'base', x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 }, gl);
     lines.push(sv('line', { class: 'ln', x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, pathLength: 100, opacity: 0 }, gl));
   }
-  for (let r = 0; r < D; r++) for (let c = 0; c < D; c++) sv('circle', { class: 'pt sh', cx: 50 + c * 100, cy: 50 + r * 100, r: 9 }, gd);
-  for (let l = 0; l < NL; l++) {
-    const g = lineGeom(l), W = 56;
-    const h = sv('rect', { class: 'hit', x: g.h ? g.x1 + 14 : g.x1 - W / 2, y: g.h ? g.y1 - W / 2 : g.y1 + 14, width: g.h ? 72 : W, height: g.h ? W : 72, rx: 14 }, gh);
+  for (let r = 0; r <= size; r++) for (let c = 0; c <= size; c++) sv('circle', { class: 'pt sh', cx: 50 + c * 100, cy: 50 + r * 100, r: 9 }, gd);
+  // each line owns the diamond between its two dots and the two box centres, so the whole board is tappable with no overlap
+  for (let l = 0; l < nl; l++) {
+    const g = lineGeom(l), mx = (g.x1 + g.x2) / 2, my = (g.y1 + g.y2) / 2;
+    const pts = g.h ? [[g.x1, g.y1], [mx, my - 50], [g.x2, g.y2], [mx, my + 50]] : [[g.x1, g.y1], [mx + 50, my], [g.x2, g.y2], [mx - 50, my]];
+    const h = sv('polygon', { class: 'hit', points: pts.map(p => p.join(',')).join(' ') }, gh);
     hits.push(h);
     h.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') hover(l); });
     h.addEventListener('pointerleave', () => hover(-1));
@@ -168,7 +189,9 @@ function mount(host, ctx) {
   const timers = [], filled = new Set();
   const later = (fn, ms) => { timers.push(setTimeout(() => { if (!dead) fn(); }, ms)); };
   function layout() {
-    const s = Math.max(200, Math.floor(Math.min(ctx.size.w - 16, ctx.size.h - (np > 2 ? 150 : 110), 640)));
+    const side = ctx.size.h < 480 && ctx.size.w > ctx.size.h * 1.4;
+    root.classList.toggle('side', side);
+    const s = Math.max(200, Math.floor(side ? Math.min(ctx.size.w - 220, ctx.size.h - 12) : Math.min(ctx.size.w - 12, ctx.size.h - (np > 2 ? 150 : 100), 640)));
     pad.style.width = pad.style.height = s + 'px';
   }
   function hover(l) {
@@ -183,13 +206,14 @@ function mount(host, ctx) {
     ctx.sfx('tap'); ctx.send({ l });
   }
   function onState(s) {
+    setSize(size);
     cur = s;
     const animate = !first && s.n === lastN + 1;
     first = false; lastN = s.n;
     R = G.result(s);
     if (hov >= 0) { lines[hov].classList.remove('hov'); hov = -1; }
     let got = 0;
-    for (let l = 0; l < NL; l++) {
+    for (let l = 0; l < nl; l++) {
       const e = lines[l], v = s.l[l];
       if (v < 0) { e.setAttribute('opacity', 0); e.classList.remove('draw', 'hov'); e.removeAttribute('stroke'); hits[l].classList.remove('done'); continue; }
       hits[l].classList.add('done');
@@ -198,7 +222,7 @@ function mount(host, ctx) {
         if (animate && l === s.last) { e.classList.remove('draw'); void e.getBoundingClientRect(); e.classList.add('draw'); }
       }
     }
-    for (let bi = 0; bi < NB; bi++) {
+    for (let bi = 0; bi < nb; bi++) {
       const o = s.bx[bi], e = boxes[bi];
       if (o < 0) { e.setAttribute('opacity', 0); e.classList.remove('fill'); filled.delete(bi); continue; }
       if (!filled.has(bi)) {
@@ -213,7 +237,7 @@ function mount(host, ctx) {
       ch.c.classList.toggle('on', !R && s.turn === i);
     });
     if (R) msg.textContent = R.text;
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? (got || (s.n && s.sc[ctx.me] && s.lastBox) ? 'Your turn again' : 'Your turn') : ctx.name(s.turn) + "'s turn";
+    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? (s.lastBox ? 'You closed a box. Go again' : 'Your turn') : ctx.name(s.turn) + "'s turn";
     else msg.textContent = ctx.name(s.turn) + "'s turn";
     if (R && animate) later(() => ctx.sfx('win'), 500);
   }
@@ -260,14 +284,18 @@ const G = {
   id: 'dots-and-boxes', title: 'Dots and Boxes', tagline: 'Close boxes. Claim the grid.',
   how: 'Take turns drawing one line between two neighboring dots. Draw the fourth side of a box to claim it and go again. When all lines are drawn, the player with the most boxes wins.',
   colors: ['#14b8a6', '#0b3b46'], kind: 'turn', cat: 'classic', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
+  options: [{ id: 'size', label: 'Grid', type: 'select', choices: [{ v: 3, label: '3 x 3 boxes' }, { v: 5, label: '5 x 5 boxes' }, { v: 7, label: '7 x 7 boxes' }], default: 5 }],
   cover, mount,
-  init(players) {
+  init(players, opts) {
+    const size = SIZES.indexOf(+(opts && opts.size)) >= 0 ? +opts.size : 5;
+    setSize(size);
     const np = Math.min(4, Math.max(2, players.length));
-    return { l: Array(NL).fill(-1), bx: Array(NB).fill(-1), sc: Array(np).fill(0), turn: 0, np, n: 0, last: -1, lastBox: 0, over: false, nm: players.slice(0, np).map(p => String(p.name || 'Player')) };
+    return { size, l: Array(NL).fill(-1), bx: Array(NB).fill(-1), sc: Array(np).fill(0), turn: 0, np, n: 0, last: -1, lastBox: 0, over: false, nm: players.slice(0, np).map(p => String(p.name || 'Player')) };
   },
   action(s, p, a) {
     if (!a || s.over || p !== s.turn) return null;
     const l = a.l;
+    setSize(sizeOf(s));
     if (!Number.isInteger(l) || l < 0 || l >= NL || s.l[l] >= 0) return null;
     s.l[l] = p; s.n++; s.last = l;
     let got = 0;

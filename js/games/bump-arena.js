@@ -6,10 +6,39 @@
 .g-bump-arena canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 `);
 
-  const R0 = 280, RMIN = 100, DR = 26, SHRINK_AT = 4, SHRINK = 3.4, ROUND_MAX = 80, WINS = 2, MAX_ROUNDS = 7;
+  const R0 = 280, RMIN = 100, DR = 26, SHRINK_AT = 4, SHRINK = 3.4, ROUND_MAX = 80;
   const ACC = 1100, DAMP = 3.0, DASH_V = 680, DASH_CD = 1.4, DASH_T = 0.28, SUB = 3;
   const PAL = ['#ff5a6e', '#3ec6ff', '#ffc83d', '#7cf06a'];
 
+  // jitter-smoothed playback of the ~30/s snapshots (uneven network arrival must not show on screen)
+  function smoother() {
+    const q = []; let iv = 33, jit = 0, last = 0;
+    return {
+      push(s, now) {
+        let ts = now;
+        if (q.length) {
+          const d = now - last;
+          if (d < 200) { const c = Math.max(8, Math.min(70, d)); iv += (c - iv) * 0.05; jit += (Math.abs(c - iv) - jit) * 0.1; }
+          ts = q[q.length - 1].ts + iv; ts += (now - ts) * 0.1;
+          if (Math.abs(now - ts) > 150) { ts = now; q.length = 0; }
+        }
+        last = now; q.push({ s: s, ts: ts }); if (q.length > 8) q.shift();
+      },
+      // the two snapshots to blend and how far between them (a little past 1 when a packet is late)
+      at(now) {
+        const n = q.length; if (!n) return null;
+        if (n < 2) return { a: q[0].s, b: q[0].s, t: 1 };
+        const rt = now - iv - Math.min(70, jit * 2);
+        let i = 1; while (i < n - 1 && q[i].ts < rt) i++;
+        const a = q[i - 1], b = q[i];
+        return { a: a.s, b: b.s, t: Math.max(0, Math.min(1.25, (rt - a.ts) / (b.ts - a.ts || 33))) };
+      }
+    };
+  }
+  function sprite(w, h, k, draw) {
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(w * k); cv.height = Math.ceil(h * k);
+    const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, w * k / 2, h * k / 2); draw(g); return cv;
+  }
   function ev(S, type, x, y, m, p) {
     S.en++;
     S.ev.push([S.en, type, Math.round(x), Math.round(y), Math.round(m || 0), p == null ? -1 : p]);
@@ -50,7 +79,11 @@
     id: 'bump-arena',
     title: 'Bump Arena',
     tagline: 'Shove rivals off a shrinking disc.',
-    how: 'Steer your disc with the joystick, or WASD and the arrow keys. Tap or press Space to dash into rivals. The platform keeps shrinking. Last disc standing wins the round. Best of 3 rounds.',
+    how: 'Steer your disc with the joystick, or WASD and the arrow keys. Tap or press Space to dash into rivals. The platform keeps shrinking. Last disc standing wins the round. First to the chosen number of rounds wins.',
+    options: [
+      { id: 'wins', label: 'Rounds to win', type: 'select', choices: [{ v: 1, label: '1 round' }, { v: 2, label: '2 rounds' }, { v: 3, label: '3 rounds' }, { v: 5, label: '5 rounds' }], default: 2 },
+      { id: 'shrink', label: 'Platform shrink', type: 'select', choices: [{ v: 'off', label: 'Off' }, { v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' }
+    ],
     colors: ['#14b8a6', '#06282e'],
     kind: 'realtime',
     cat: 'arcade',
@@ -93,7 +126,10 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
 
     init(players, opts) {
       const n = Math.max(2, Math.min(4, players.length));
+      opts = opts || {};
+      const wins = [1, 2, 3, 5].indexOf(+opts.wins) >= 0 ? +opts.wins : 2;
       const S = {
+        need: wins, mr: wins * 3 + 1, sr: SHRINK * ({ off: 0, slow: 0.5, fast: 1.8 }[opts.shrink] ?? 1),
         ph: 0, cd: 3, rd: 0, t: 0, R: R0, rp: 0, rw: -1, ov: 0, w: -1, k: 0, en: 0, ev: [],
         sc: [], p: []
       };
@@ -127,10 +163,10 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         for (const P of S.p) { P.x += P.u * dt; P.y += P.v * dt; P.u *= Math.exp(-DAMP * dt); P.v *= Math.exp(-DAMP * dt); if (!P.a) P.f += dt; }
         if (S.rp <= 0) {
           let w = -1;
-          for (let i = 0; i < n; i++) if (S.sc[i] >= WINS) w = i;
+          for (let i = 0; i < n; i++) if (S.sc[i] >= S.need) w = i;
           S.rd++;
           if (w >= 0) { S.ov = 1; S.w = w; }
-          else if (S.rd >= MAX_ROUNDS) {
+          else if (S.rd >= S.mr) {
             S.ov = 1; let b = 0, tie = false;
             for (let i = 1; i < n; i++) { if (S.sc[i] > S.sc[b]) { b = i; tie = false; } else if (S.sc[i] === S.sc[b]) tie = true; }
             S.w = tie ? -1 : b;
@@ -140,7 +176,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       }
       // play
       S.t += dt;
-      S.R = Math.max(RMIN, R0 - Math.max(0, S.t - SHRINK_AT) * SHRINK);
+      S.R = Math.max(RMIN, R0 - Math.max(0, S.t - SHRINK_AT) * S.sr);
       const h = dt / SUB;
       for (let j = 0; j < SUB; j++) {
         for (let i = 0; i < n; i++) {
@@ -248,17 +284,21 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       function fit() {
         const sz = ctx.size || { w: el.clientWidth, h: el.clientHeight };
         VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0);
-        dpr = Math.min(2, window.devicePixelRatio || 1);
+        dpr = Math.min(1.5, window.devicePixelRatio || 1);
         root.style.width = VW + 'px'; root.style.height = VH + 'px';
         cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr);
+        art = null;
       }
+      let art = null;
       fit(); if (ctx.onResize) ctx.onResize(fit);
       const NP = ctx.players ? ctx.players.length : 2, me = ctx.me;
       const cols = []; for (let i = 0; i < NP; i++) cols.push((ctx.players[i] && ctx.players[i].color) || PAL[i % 4]);
       const nm = (i) => (ctx.name ? ctx.name(i) : 'Player ' + (i + 1));
       const portrait = () => VH > VW * 1.05;
 
-      let cur = null, prv = null, tc = 0, tp = 0, iv = 33, lastEv = -1, lastCd = 9, lastPh = 0;
+      let cur = null, lastEv = -1, lastCd = 9;
+      const sm = smoother();
+      const touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) || VW < 600;
       let shake = 0, banner = '', bannerT = 0;
       const parts = [];
       function shade(hex, k) {
@@ -288,12 +328,10 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         }
       }
       ctx.onState((s) => {
-        prv = cur; cur = s; tp = tc; tc = performance.now();
-        if (prv) iv = Math.min(100, Math.max(20, iv * 0.8 + (tc - tp) * 0.2));
+        cur = s; sm.push(s, performance.now());
         onEvents(s);
         if (s.ph === 0) { const cc = Math.ceil(s.cd); if (cc !== lastCd) ctx.sfx('tick'); lastCd = cc; }
         else lastCd = 9;
-        lastPh = s.ph;
       });
 
       // ---- input ----
@@ -384,36 +422,57 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
 
       // ---- drawing ----
       const lerp = (a, b, t) => a + (b - a) * t;
-      function drawDisc(x, y, col, scale, alpha, face, glow, label, isMe, ready) {
-        const r = DR * scale; if (r < 0.5) return;
-        c.save(); c.globalAlpha = alpha;
-        c.fillStyle = 'rgba(0,0,0,0.38)';
-        c.beginPath(); c.ellipse(x + 3, y + r * 0.45, r * 0.95, r * 0.7, 0, 0, 6.283); c.fill();
-        if (glow > 0) {
-          const gg = c.createRadialGradient(x, y, r * 0.5, x, y, r * 2.2);
-          gg.addColorStop(0, col); gg.addColorStop(1, 'rgba(0,0,0,0)');
-          c.globalAlpha = alpha * glow * 0.6; c.fillStyle = gg; c.beginPath(); c.arc(x, y, r * 2.2, 0, 6.283); c.fill(); c.globalAlpha = alpha;
-        }
-        const g = c.createRadialGradient(x - r * 0.35, y - r * 0.45, r * 0.1, x, y, r * 1.05);
+      function paintDisc(g0, col) {
+        const r = DR;
+        g0.fillStyle = 'rgba(0,0,0,0.38)'; g0.beginPath(); g0.ellipse(3, r * 0.45, r * 0.95, r * 0.7, 0, 0, 6.283); g0.fill();
+        const g = g0.createRadialGradient(-r * 0.35, -r * 0.45, r * 0.1, 0, 0, r * 1.05);
         g.addColorStop(0, shade(col, 0.6)); g.addColorStop(0.45, col); g.addColorStop(1, shade(col, -0.55));
-        c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill();
-        c.strokeStyle = shade(col, 0.5); c.lineWidth = Math.max(1.5, r * 0.09); c.globalAlpha = alpha * 0.85;
-        c.beginPath(); c.arc(x, y, r - c.lineWidth / 2, 0, 6.283); c.stroke();
-        c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = r * 0.07; c.beginPath(); c.arc(x, y, r * 0.66, 0, 6.283); c.stroke();
+        g0.fillStyle = g; g0.beginPath(); g0.arc(0, 0, r, 0, 6.283); g0.fill();
+        g0.strokeStyle = shade(col, 0.5); g0.lineWidth = r * 0.09; g0.beginPath(); g0.arc(0, 0, r - g0.lineWidth / 2, 0, 6.283); g0.stroke();
+        g0.strokeStyle = 'rgba(255,255,255,0.22)'; g0.lineWidth = r * 0.07; g0.beginPath(); g0.arc(0, 0, r * 0.66, 0, 6.283); g0.stroke();
+        g0.fillStyle = 'rgba(255,255,255,0.5)'; g0.beginPath(); g0.ellipse(-r * 0.32, -r * 0.46, r * 0.4, r * 0.2, -0.6, 0, 6.283); g0.fill();
+      }
+      // everything with gradients or glow is painted once per size
+      function makeArt(sc, cx, cy) {
+        const k = sc * dpr, bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
+        const g = bg.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const bgg = g.createRadialGradient(VW / 2, VH * 0.45, 20, VW / 2, VH * 0.45, Math.max(VW, VH) * 0.8);
+        bgg.addColorStop(0, '#08262c'); bgg.addColorStop(1, '#020b0e'); g.fillStyle = bgg; g.fillRect(0, 0, VW, VH);
+        g.strokeStyle = 'rgba(60,220,200,0.05)'; g.lineWidth = 1.5;
+        for (let r = R0 + 30; r < R0 + 330; r += 60) { g.beginPath(); g.arc(cx, cy, r * sc, 0, 6.283); g.stroke(); }
+        const box = (R0 + 40) * 2;
+        const plat = (rim, glow) => sprite(box, box, k, (g) => {
+          const R = R0;
+          g.fillStyle = 'rgba(0,0,0,0.5)'; g.beginPath(); g.arc(6, 14, R + 4, 0, 6.283); g.fill();
+          const side = g.createLinearGradient(0, R * 0.5, 0, R + 18); side.addColorStop(0, '#0c5a5f'); side.addColorStop(1, '#042a30');
+          g.fillStyle = side; g.beginPath(); g.arc(0, 12, R, 0, 6.283); g.fill();
+          const pg = g.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R * 1.05);
+          pg.addColorStop(0, '#34d9c7'); pg.addColorStop(0.55, '#14908a'); pg.addColorStop(1, '#0b5560');
+          g.fillStyle = pg; g.beginPath(); g.arc(0, 0, R, 0, 6.283); g.fill();
+          g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 2.5;
+          for (let r = 60; r < R - 10; r += 60) { g.beginPath(); g.arc(0, 0, r, 0, 6.283); g.stroke(); }
+          g.globalAlpha = 0.5; g.beginPath(); g.moveTo(-R, 0); g.lineTo(R, 0); g.moveTo(0, -R); g.lineTo(0, R); g.stroke(); g.globalAlpha = 1;
+          g.strokeStyle = glow; g.lineWidth = 16; g.beginPath(); g.arc(0, 0, R, 0, 6.283); g.stroke();
+          g.strokeStyle = rim; g.lineWidth = 6; g.stroke();
+        });
+        art = {
+          bg, box, calm: plat('rgba(120,255,238,0.95)', 'rgba(45,252,224,0.18)'), hot: plat('rgba(255,122,110,0.95)', 'rgba(255,107,94,0.2)'),
+          disc: cols.map((col) => sprite(DR * 2.5, DR * 2.5, k, (g) => paintDisc(g, col))), dark: cols.map((col) => shade(col, -0.45))
+        };
+      }
+      function drawDisc(i, x, y, scale, alpha, face, glow, label, isMe, ready) {
+        const r = DR * scale; if (r < 2 || alpha <= 0) return;
+        if (glow) { c.globalAlpha = alpha * 0.3; c.fillStyle = cols[i]; c.beginPath(); c.arc(x, y, r * 1.5, 0, 6.283); c.fill(); }
         c.globalAlpha = alpha;
-        // facing notch
-        c.fillStyle = shade(col, -0.45);
-        c.beginPath(); c.arc(x + Math.cos(face) * r * 0.5, y + Math.sin(face) * r * 0.5, r * 0.17, 0, 6.283); c.fill();
-        // specular
-        c.fillStyle = 'rgba(255,255,255,0.5)';
-        c.beginPath(); c.ellipse(x - r * 0.32, y - r * 0.46, r * 0.4, r * 0.2, -0.6, 0, 6.283); c.fill();
-        c.restore();
+        const s = r * 2.5; c.drawImage(art.disc[i], x - s / 2, y - s / 2, s, s);
+        c.fillStyle = art.dark[i]; c.beginPath(); c.arc(x + Math.cos(face) * r * 0.5, y + Math.sin(face) * r * 0.5, r * 0.17, 0, 6.283); c.fill();
+        c.globalAlpha = 1;
         if (scale >= 1) {
           if (isMe) {
             c.strokeStyle = ready ? '#fff' : 'rgba(255,255,255,0.3)'; c.lineWidth = 2; c.globalAlpha = 0.85;
             c.beginPath(); c.arc(x, y, r + 6, 0, 6.283); c.stroke(); c.globalAlpha = 1;
           }
-          c.font = '700 ' + Math.max(10, r * 0.55) + 'px ui-sans-serif,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+          c.font = '700 15px ui-sans-serif,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
           c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillText(String(label).slice(0, 10), x, y - r - 8);
         }
       }
@@ -423,44 +482,27 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         if (dead) return; raf = requestAnimationFrame(frame);
         const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const bgg = c.createRadialGradient(VW / 2, VH * 0.45, 20, VW / 2, VH * 0.45, Math.max(VW, VH) * 0.8);
-        bgg.addColorStop(0, '#08262c'); bgg.addColorStop(1, '#020b0e');
-        c.fillStyle = bgg; c.fillRect(0, 0, VW, VH);
-        if (!cur) return;
-        const t = prv ? Math.min(1, (now - tc) / iv) : 1, A = prv || cur, port = portrait();
+        const f = sm.at(now);
+        if (!cur || !f) { c.fillStyle = '#04161a'; c.fillRect(0, 0, VW, VH); return; }
+        const A = f.a, B = f.b, t = f.t, port = portrait();
         const topH = Math.max(56, VH * 0.09), botH = port ? VH * 0.24 : 24;
         const availH = VH - topH - botH, avail = Math.min(VW - 10, availH);
         const sc = avail / ((R0 + 34) * 2);
         const cx = VW / 2, cy = topH + availH / 2;
-        const R = lerp(A.R, cur.R, t);
+        if (!art) makeArt(sc, cx, cy);
+        c.drawImage(art.bg, 0, 0, VW, VH);
+        const R = A.rd === B.rd ? Math.max(RMIN, lerp(A.R, B.R, t)) : B.R;
         shake = Math.max(0, shake - dt * 28);
         c.save();
         c.translate(cx + (Math.random() - 0.5) * shake, cy + (Math.random() - 0.5) * shake); c.scale(sc, sc);
-        // abyss grid
-        c.strokeStyle = 'rgba(60,220,200,0.05)'; c.lineWidth = 1.5 / sc;
-        for (let r = R0 + 30; r < R0 + 330; r += 60) { c.beginPath(); c.arc(0, 0, r, 0, 6.283); c.stroke(); }
-        // platform
-        c.fillStyle = 'rgba(0,0,0,0.5)'; c.beginPath(); c.arc(6, 14, R + 4, 0, 6.283); c.fill();
-        const sideG = c.createLinearGradient(0, R * 0.5, 0, R + 18);
-        sideG.addColorStop(0, '#0c5a5f'); sideG.addColorStop(1, '#042a30');
-        c.fillStyle = sideG; c.beginPath(); c.arc(0, 12, R, 0, 6.283); c.fill();
-        const pg = c.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R * 1.05);
-        pg.addColorStop(0, '#34d9c7'); pg.addColorStop(0.55, '#14908a'); pg.addColorStop(1, '#0b5560');
-        c.fillStyle = pg; c.beginPath(); c.arc(0, 0, R, 0, 6.283); c.fill();
-        c.strokeStyle = 'rgba(255,255,255,0.12)'; c.lineWidth = 2 / sc;
-        for (let r = 60; r < R - 10; r += 60) { c.beginPath(); c.arc(0, 0, r, 0, 6.283); c.stroke(); }
-        c.beginPath(); c.moveTo(-R, 0); c.lineTo(R, 0); c.moveTo(0, -R); c.lineTo(0, R); c.globalAlpha = 0.5; c.stroke(); c.globalAlpha = 1;
-        // danger rim
-        const shrinking = R < R0 - 0.5 && cur.ph === 1;
-        c.lineWidth = 6; c.strokeStyle = shrinking ? 'rgba(255,122,110,0.95)' : 'rgba(120,255,238,0.95)';
-        c.shadowColor = shrinking ? '#ff6b5e' : '#2dfce0'; c.shadowBlur = 18;
-        c.beginPath(); c.arc(0, 0, R, 0, 6.283); c.stroke(); c.shadowBlur = 0;
+        const shrinking = R < R0 - 0.5 && cur.ph === 1, ps = art.box * R / R0;
+        c.drawImage(shrinking ? art.hot : art.calm, -ps / 2, -ps / 2, ps, ps);
 
         // discs (fallen first)
-        const order = []; for (let i = 0; i < cur.p.length; i++) order.push(i);
-        order.sort((a, b) => (cur.p[b].a - cur.p[a].a));
+        const order = []; for (let i = 0; i < B.p.length; i++) order.push(i);
+        order.sort((a, b) => (B.p[a].a - B.p[b].a));
         for (const i of order) {
-          const a = A.p[i], b = cur.p[i];
+          const a = A.p[i], b = B.p[i];
           const snap = Math.hypot(b.x - a.x, b.y - a.y) > 160;
           const x = snap ? b.x : lerp(a.x, b.x, t), y = snap ? b.y : lerp(a.y, b.y, t);
           const fall = b.a ? 1 : Math.max(0, 1 - b.f * 1.1);
@@ -470,7 +512,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
             for (let k = 1; k <= 4; k++) { c.globalAlpha = 0.18 / k; c.fillStyle = cols[i]; c.beginPath(); c.arc(x - b.u / sp * k * 14, y - b.v / sp * k * 14, DR * (1 - k * 0.1), 0, 6.283); c.fill(); }
             c.globalAlpha = 1;
           }
-          drawDisc(x, y, cols[i], fall, b.a ? 1 : Math.max(0, fall * 1.2), b.g, b.d > 0 ? 1 : 0, nm(i), me === i, b.c <= 0);
+          drawDisc(i, x, y, fall, b.a ? 1 : Math.min(1, fall * 1.2), b.g, b.d > 0, nm(i), me === i, b.c <= 0);
         }
         // particles
         for (let i = parts.length - 1; i >= 0; i--) {
@@ -485,20 +527,21 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         const fs = Math.max(13, Math.min(22, VW / 22));
         c.textBaseline = 'middle'; c.textAlign = 'center';
         const slot = Math.min(110, (VW - 20) / NP);
+        const need = cur.need || 2;
         for (let i = 0; i < NP; i++) {
           const x = VW / 2 + (i - (NP - 1) / 2) * slot, y = topH * 0.42;
           c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.roundRect ? c.roundRect(x - slot * 0.46, y - fs * 1.2, slot * 0.92, fs * 3.1, 10) : c.rect(x - slot * 0.46, y - fs * 1.2, slot * 0.92, fs * 3.1); c.fill();
           c.fillStyle = cols[i]; c.fillRect(x - slot * 0.46 + 8, y - fs * 1.2 + 6, 4, fs * 3.1 - 12);
           c.font = '700 ' + fs * 0.62 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = 'rgba(255,255,255,0.82)';
           c.fillText(String(nm(i)).slice(0, 9), x + 4, y - fs * 0.35);
-          for (let k = 0; k < WINS; k++) {
+          for (let k = 0; k < need; k++) {
             c.fillStyle = k < cur.sc[i] ? cols[i] : 'rgba(255,255,255,0.16)';
-            c.beginPath(); c.arc(x + 4 + (k - (WINS - 1) / 2) * fs * 0.9, y + fs * 0.72, fs * 0.28, 0, 6.283); c.fill();
+            c.beginPath(); c.arc(x + 4 + (k - (need - 1) / 2) * fs * 0.9, y + fs * 0.72, fs * 0.28, 0, 6.283); c.fill();
           }
           if (!cur.p[i].a && cur.ph !== 0) { c.fillStyle = 'rgba(2,11,14,0.55)'; c.fillRect(x - slot * 0.46, y - fs * 1.2, slot * 0.92, fs * 3.1); }
         }
         c.font = '700 ' + fs * 0.62 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = 'rgba(255,255,255,0.55)';
-        c.fillText('Round ' + Math.min(3, cur.rd + 1) + (cur.ov ? '' : ''), VW / 2, topH * 0.9);
+        c.fillText('Round ' + (cur.rd + (cur.ov ? 0 : 1)) + ', first to ' + need, VW / 2, Math.max(topH * 0.9, topH * 0.42 + fs * 2.4));
         // joysticks and dash button
         for (const k in joy) {
           const q = joy[k];
@@ -514,7 +557,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
           if (!rdy) { c.strokeStyle = cols[me]; c.lineWidth = 5; c.beginPath(); c.arc(d.x, d.y, d.r - 3, -1.5708, -1.5708 + 6.283 * (1 - P.c / DASH_CD)); c.stroke(); }
           c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 2; c.beginPath(); c.arc(d.x, d.y, d.r, 0, 6.283); c.stroke();
           c.fillStyle = '#fff'; c.font = '800 ' + d.r * 0.34 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillText('DASH', d.x, d.y);
-          if (Object.keys(joy).length === 0 && cur.ph <= 1) {
+          if (touch && Object.keys(joy).length === 0 && cur.ph <= 1) {
             c.fillStyle = 'rgba(255,255,255,0.35)'; c.font = '600 ' + fs * 0.7 + 'px ui-sans-serif,system-ui,sans-serif';
             c.fillText('Drag to move. Tap to dash.', VW * 0.4, VH - 34);
           }
@@ -523,12 +566,12 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
           const n = Math.ceil(cur.cd), fr = n - cur.cd, s = 1 + Math.max(0, 0.35 - fr) * 1.2;
           c.save(); c.translate(VW / 2, cy); c.scale(s, s);
           c.font = '900 ' + Math.min(VW, VH) * 0.3 + 'px ui-sans-serif,system-ui,sans-serif';
-          c.fillStyle = 'rgba(255,255,255,0.92)'; c.shadowColor = 'rgba(0,0,0,0.5)'; c.shadowBlur = 20; c.fillText(String(n), 0, 0); c.restore();
+          c.fillStyle = 'rgba(255,255,255,0.92)'; c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 8; c.strokeText(String(n), 0, 0); c.fillText(String(n), 0, 0); c.restore();
         }
         if (bannerT > 0 && cur.ph === 2) {
           bannerT -= dt; c.globalAlpha = Math.min(1, bannerT * 2);
-          c.font = '900 ' + fs * 1.5 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 14;
-          c.fillText(banner, VW / 2, cy); c.shadowBlur = 0; c.globalAlpha = 1;
+          c.font = '900 ' + fs * 1.5 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 5; c.strokeText(banner, VW / 2, cy);
+          c.fillText(banner, VW / 2, cy); c.globalAlpha = 1;
         }
       }
       raf = requestAnimationFrame(frame);

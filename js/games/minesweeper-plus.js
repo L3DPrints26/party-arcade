@@ -103,10 +103,10 @@ function placeMines(spec, adj, first, seed, tries) {
   const rand = () => { const mines = new Uint8Array(n), c = cand.slice(); for (let i = 0; i < m; i++) { const j = i + ((r() * (c.length - i)) | 0); [c[i], c[j]] = [c[j], c[i]]; mines[c[i]] = 1; } return mines; };
   let mines = rand();
   if (!spec.logic) return mines;
-  let best = null, bestLeft = 1e9;
-  for (let restart = 0; restart < 30; restart++) {
+  let best = null, bestLeft = 1e9; const t0 = Date.now();
+  for (let restart = 0; restart < 30 && !(!spec.level && best && Date.now() - t0 > 700); restart++) {
     if (restart) mines = rand();
-    for (let it = 0; it < 260; it++) {
+    for (let it = 0; it < 260 && !(!spec.level && best && Date.now() - t0 > 700); it++) {
       const nums = countNums(adj, mines), res = solveFrom(adj, mines, nums, first, 18);
       if (res.left < bestLeft) { bestLeft = res.left; best = mines.slice(); }
       if (res.left === 0) return mines;
@@ -119,6 +119,7 @@ function placeMines(spec, adj, first, seed, tries) {
       if (res.left > bestLeft + 12) mines = best.slice();
     }
   }
+  spec.unsolved = true; // time or try limit hit: say so instead of promising no guessing
   return best;
 }
 function newGame(spec, seed) {
@@ -171,6 +172,13 @@ function botStep(g) {
   return did;
 }
 
+const PRESETS = [{ id: 'beg', name: 'Beginner', rows: 9, cols: 9, mines: 10 }, { id: 'int', name: 'Intermediate', rows: 16, cols: 16, mines: 40 }, { id: 'exp', name: 'Expert', rows: 16, cols: 30, mines: 99 }, { id: 'cus', name: 'Custom', rows: 12, cols: 12, mines: 25 }];
+function classicSpec(c, noGuess, seed) {
+  const rows = Math.max(5, Math.min(30, c.rows | 0)), cols = Math.max(5, Math.min(30, c.cols | 0));
+  const mines = Math.max(1, Math.min(Math.floor(rows * cols * 0.35), c.mines | 0));
+  return { level: 0, preset: c.id, rows, cols, mines, logic: !!noGuess, hex: false, wrap: false, lives: 0, locks: 0, corners: false, par: 0, seed };
+}
+
 /* ---------------- UI ---------------- */
 function fmt(t) { t = Math.max(0, t | 0); return ((t / 60) | 0) + ':' + String(t % 60).padStart(2, '0'); }
 const CSS = `
@@ -190,7 +198,7 @@ const CSS = `
 .g-minesweeper-plus .tl.on{background:var(--accent);color:var(--on-accent);border-color:transparent}
 .g-minesweeper-plus .tl svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .g-minesweeper-plus .gem{width:14px;height:14px;background:linear-gradient(135deg,#ff9aa9,#e11d48);border-radius:4px;transform:rotate(45deg) scale(.8);box-shadow:0 0 8px rgba(225,29,72,.7)}.g-minesweeper-plus .gem.off{background:#2a2540;box-shadow:none}
-.g-minesweeper-plus .ms-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(4,3,12,.74);backdrop-filter:blur(6px);animation:fade .25s var(--ease)}
+.g-minesweeper-plus .ms-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(4,3,12,.82);animation:fade .25s var(--ease)}
 .g-minesweeper-plus .ms-card{width:100%;max-width:360px;padding:26px 20px 20px;border-radius:26px;text-align:center;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 18%,var(--surface-2)),var(--surface));border:1px solid var(--line-2);box-shadow:0 30px 70px rgba(0,0,0,.5)}
 .g-minesweeper-plus .ms-card h3{font-size:26px;font-weight:800;letter-spacing:-.03em;margin:0 0 4px}.g-minesweeper-plus .ms-card p{margin:0 0 12px;color:var(--muted);font-size:14px}
 .g-minesweeper-plus .stars{display:flex;justify-content:center;gap:8px;margin:10px 0 14px}.g-minesweeper-plus .stars svg{width:46px;height:46px;fill:rgba(160,180,255,.2)}
@@ -201,6 +209,10 @@ const CSS = `
 .g-minesweeper-plus .ms-hint{position:absolute;left:10px;right:10px;bottom:10px;padding:8px 12px;border-radius:12px;background:rgba(8,6,20,.82);border:1px solid var(--line-2);font-size:12.5px;color:#d6dcf6;pointer-events:none;text-align:center}
 .g-minesweeper-plus .ms-banner{flex:none;margin:0 14px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line-2);z-index:2;position:relative}
 .g-minesweeper-plus .ms-banner small{color:var(--muted)}
+.g-minesweeper-plus .ms-classic{flex:none;display:flex;flex-direction:column;gap:6px;padding:8px 8px 0}.g-minesweeper-plus .ms-classic .seg button{padding:0 2px;font-size:12.5px;min-height:40px}
+.g-minesweeper-plus .ms-row{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}.g-minesweeper-plus .ms-row .btn{min-height:36px;padding:0 10px;font-size:12.5px}
+.g-minesweeper-plus .ms-row input{width:56px;min-height:36px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);text-align:center;font:inherit;font-size:16px}
+.g-minesweeper-plus .ms-back{margin:8px 14px 0;flex:none}.g-minesweeper-plus .ms-map{display:flex;flex-direction:column}.g-minesweeper-plus .ms-host{position:relative;flex:1;min-height:0}
 `;
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
 const IC = { flag: '<path d="M6 21V4"/><path d="M6 5h11l-2.5 4 2.5 4H6"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', redo: '<path d="M4 4v6h6"/><path d="M5.5 15a8 8 0 100-6"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17.5h.01"/>' };
@@ -214,16 +226,34 @@ function mount(el, ctx) {
   const map = mk('div', 'ms-map'), game = mk('div', 'ms-game'); root.append(map, game);
   let ls = null, g = null, how = null, alive = true, timer = null, raf = 0, flagMode = false, time = 0, started = false;
   const view = { k: 1, ox: 0, oy: 0 }, anim = new Map(); let W = 0, H = 0, dpr = 1, S = 36, geo = null;
-  ls = A.ui.levelSelect(map, { count: 120, save, cols: 5, title: 'Minesweeper Plus', onPick: l => start(l) });
+  const toClassic = mk('button', 'btn primary sm ms-back', 'Back to classic game'), lsHost = mk('div', 'ms-host'); map.append(toClassic, lsHost);
+  ls = A.ui.levelSelect(lsHost, { count: 120, save, cols: 5, title: 'Challenges', onPick: l => start(l) });
+  toClassic.onclick = () => startClassic();
 
   const hud = mk('div', 'ms-hud'), stage = mk('div', 'ms-stage'), cv = mk('canvas'), tools = mk('div', 'ms-tools');
-  const bBack = mk('button', 'btn ghost sm', 'Map'), pMines = mk('div', 'pill'), pTime = mk('div', 'pill'), pLives = mk('div', 'pill');
+  const bBack = mk('button', 'btn ghost sm', 'Challenges'), pMines = mk('div', 'pill'), pTime = mk('div', 'pill'), pLives = mk('div', 'pill');
   const grpL = mk('div', 'grp'), grpR = mk('div', 'grp'); grpL.append(bBack, pMines); grpR.append(pLives, pTime); hud.append(grpL, grpR);
-  const hintEl = mk('div', 'ms-hint'); stage.append(cv, hintEl); game.append(hud, stage, tools);
+  const hintEl = mk('div', 'ms-hint'); stage.append(cv, hintEl);
+  const classicBar = mk('div', 'ms-classic'), seg = mk('div', 'seg'), row = mk('div', 'ms-row'), custom = mk('div', 'ms-row');
+  const preset = () => PRESETS.find(p => p.id === save.get('classic.preset', 'beg')) || PRESETS[0];
+  const segB = PRESETS.map(p => { const b = mk('button', '', p.name); b.onclick = () => { ctx.sfx('tap'); save.set('classic.preset', p.id); startClassic(); }; seg.append(b); return b; });
+  const toggle = (key, label, dflt) => { const b = mk('button', 'btn ghost'); const paintT = () => { b.textContent = label + ': ' + (save.get(key, dflt) ? 'on' : 'off'); }; b.onclick = () => { ctx.sfx('tap'); save.set(key, !save.get(key, dflt)); paintT(); if (key === 'opt.noguess') startClassic(); }; paintT(); return b; };
+  const bestEl = mk('span');
+  row.append(toggle('opt.noguess', 'No guessing', false), toggle('opt.hold', 'Hold to flag', true), bestEl);
+  const fields = ['cols', 'rows', 'mines'].map(k => { const l = mk('label', '', k === 'cols' ? 'Wide ' : k === 'rows' ? 'Tall ' : 'Mines '), i = mk('input'); i.type = 'number'; i.inputMode = 'numeric'; i.min = k === 'mines' ? 1 : 5; i.max = k === 'mines' ? 315 : 30; l.append(i); custom.append(l); return [k, i]; });
+  const apply = mk('button', 'btn primary', 'Apply'); custom.append(apply);
+  apply.onclick = () => { const c = { id: 'cus' }; fields.forEach(([k, i]) => { c[k] = Math.round(+i.value) || PRESETS[3][k]; }); const s = classicSpec(c, false, 1); save.set('classic.custom', { rows: s.rows, cols: s.cols, mines: s.mines }); ctx.sfx('tap'); startClassic(); };
+  classicBar.append(seg, custom, row); game.append(hud, classicBar, stage, tools);
+  function paintClassic() {
+    const p = preset(), cus = Object.assign({}, PRESETS[3], save.get('classic.custom', null));
+    segB.forEach((b, i) => b.classList.toggle('on', PRESETS[i].id === p.id));
+    custom.style.display = p.id === 'cus' ? '' : 'none'; fields.forEach(([k, i]) => { i.value = cus[k]; });
+    const t = save.get('classic.best', {})[p.id]; bestEl.textContent = p.id === 'cus' ? '' : 'Best ' + (t ? fmt(t) : '--');
+  }
   const ctx2 = cv.getContext('2d'), corEls = [0, 1, 2, 3].map(() => mk('div', 'cor')); corEls.forEach(e => stage.append(e));
   const btn = (k, label, f) => { const b = mk('button', 'tl'); b.innerHTML = svg(k) + (label ? '<span>' + label + '</span>' : ''); b.onclick = () => { ctx.sfx('tap'); f(); }; tools.append(b); return b; };
   const bFlag = btn('flag', 'Flag', () => { flagMode = !flagMode; bFlag.classList.toggle('on', flagMode); });
-  btn('minus', '', () => zoomBy(1 / 1.3)); btn('fit', '', () => fit()); btn('plus', '', () => zoomBy(1.3)); btn('redo', '', () => start(g.spec.level, true)); btn('help', '', () => { mkHow(); how.show(); });
+  btn('minus', '', () => zoomBy(1 / 1.3)); btn('fit', '', () => fit()); btn('plus', '', () => zoomBy(1.3)); btn('redo', '', () => g.spec.level ? start(g.spec.level) : startClassic()); btn('help', '', () => { mkHow(); how.show(); });
   bBack.onclick = leave;
   const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'mines', title: 'How to play', steps: ['Tap to open a tile. A number counts the mines touching it. Your first tap is always safe.', 'Flag mines with the Flag button, or press and hold a tile. Tap a number to open its other neighbors once its flags match.', 'Drag to pan, pinch or use + and - to zoom. Later levels add wraparound edges, hex tiles, locks and lives.', 'Levels marked No guess can always be solved by logic alone.'] }); };
 
@@ -273,13 +303,13 @@ function mount(el, ctx) {
       const revealed = g.rev[i], mine = g.mines && g.mines[i];
       if (revealed && !(mine)) {
         shape(c, x, y, 1.5); c.fillStyle = '#1d1840'; c.fill(); c.strokeStyle = 'rgba(190,170,255,.12)'; c.lineWidth = 1; c.stroke();
-        const n = g.nums[i]; if (n) { c.fillStyle = NUMCOL[n]; c.font = '800 ' + (S * 0.5) + 'px ' + 'system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = NUMCOL[n]; c.shadowBlur = 8; c.fillText(n, x, y + 1); c.shadowBlur = 0; }
+        const n = g.nums[i]; if (n) { c.fillStyle = NUMCOL[n]; c.font = '800 ' + (S * 0.5) + 'px ' + 'system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(n, x, y + 1); }
       } else if (over === 'lost' && mine && !g.flag[i]) {
         shape(c, x, y, 1.5); c.fillStyle = g.hit[i] ? '#9f1239' : '#1a1030'; c.fill(); drawMine(c, x, y, g.hit[i]);
       } else {
         const lk = isLocked(g, i), top = lk ? '#3a3350' : '#5b4a9a', bot = lk ? '#26213a' : '#33275f';
-        const gr = c.createLinearGradient(x, y - geo.R, x, y + geo.R); gr.addColorStop(0, top); gr.addColorStop(1, bot);
-        c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 5; c.shadowOffsetY = 2; shape(c, x, y, 1.5); c.fillStyle = gr; c.fill(); c.restore();
+        shape(c, x, y + 1.5, 1.5); c.fillStyle = bot; c.fill();
+        shape(c, x, y - .5, 2); c.fillStyle = top; c.fill();
         shape(c, x, y, 3); c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 1.2; c.stroke();
         if (g.flag[i]) { if (over === 'lost' && mine === 0 && g.mines) { c.strokeStyle = '#ff6b7a'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 7, y - 7); c.lineTo(x + 7, y + 7); c.moveTo(x + 7, y - 7); c.lineTo(x - 7, y + 7); c.stroke(); } drawFlag(c, x, y, g.hit[i]); }
         else if (lk) drawLock(c, x, y);
@@ -297,11 +327,12 @@ function mount(el, ctx) {
   function updHud() {
     if (!g) return;
     pMines.textContent = ''; pMines.append(mk('small', '', 'MINES'), document.createTextNode(String(flagsLeft(g))));
-    pTime.textContent = ''; pTime.append(mk('small', '', 'PAR ' + fmt(g.spec.par)), document.createTextNode(fmt(time)));
+    pTime.textContent = ''; pTime.append(mk('small', '', g.spec.level ? 'PAR ' + fmt(g.spec.par) : 'TIME'), document.createTextNode(fmt(time)));
     pLives.style.display = g.spec.lives ? '' : 'none'; pLives.textContent = ''; for (let i = 0; i < g.spec.lives; i++) pLives.append(mk('i', 'gem' + (i < g.spec.lives - g.lostLives ? '' : ' off')));
     const sp = g.spec, tags = [];
-    if (sp.logic) tags.push('No guess'); if (sp.wrap) tags.push('Wraparound edges'); if (sp.hex) tags.push('Hex tiles'); if (sp.locks) tags.push('Locked tiles open when a neighbor does'); if (sp.lives) tags.push('3 lives');
+    if (sp.logic && sp.level) tags.push('No guess'); if (sp.wrap) tags.push('Wraparound edges'); if (sp.hex) tags.push('Hex tiles'); if (sp.locks) tags.push('Locked tiles open when a neighbor does'); if (sp.lives) tags.push('3 lives');
     hintEl.textContent = tags.join('  ·  '); hintEl.style.display = tags.length && !g.started ? '' : 'none';
+    if (!sp.level && sp.unsolved && !g.over) { hintEl.textContent = 'This field may need a guess.'; hintEl.style.display = ''; }
     corEls.forEach((e, q) => {
       e.style.display = sp.corners ? '' : 'none'; if (!sp.corners) return;
       e.style.left = q % 2 === 0 ? '8px' : 'auto'; e.style.right = q % 2 ? '8px' : 'auto'; e.style.top = q < 2 ? '8px' : 'auto'; e.style.bottom = q >= 2 ? '8px' : 'auto';
@@ -318,7 +349,7 @@ function mount(el, ctx) {
     if (!g || g.over) return; stage.setPointerCapture(e.pointerId); const [x, y] = pos(e); ptr.set(e.pointerId, [x, y]);
     if (ptr.size === 2) { clearTimeout(lpTimer); const [a, b] = [...ptr.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: view.k }; press = null; return; }
     press = { x, y, ox: view.ox, oy: view.oy, moved: false, long: false, btn: e.button, t: Date.now(), id: e.pointerId };
-    if (e.button === 0 || e.pointerType === 'touch') lpTimer = setTimeout(() => { if (press && !press.moved) { press.long = true; act(hit(press.x, press.y), true); } }, 420);
+    if (save.get('opt.hold', true) && (e.button === 0 || e.pointerType === 'touch')) lpTimer = setTimeout(() => { if (press && !press.moved) { press.long = true; act(hit(press.x, press.y), true); } }, 420);
     if (e.button === 2) { press.long = true; act(hit(x, y), true); } else if (e.button === 1) { press.long = true; const i = hit(x, y); if (i >= 0) doChord(i); }
   });
   stage.addEventListener('pointermove', e => {
@@ -355,26 +386,34 @@ function mount(el, ctx) {
   function persistNone() {}
   function finish(win) {
     clearInterval(timer); ctx.sfx(win ? 'win' : 'lose'); const sp = g.spec;
-    let stars = 0; if (win) { stars = time <= sp.par ? 3 : time <= sp.par * 2.2 ? 2 : 1; if (g.lostLives && stars > 1) stars--; ls.complete(sp.level, stars); }
+    let stars = 0; if (win && !sp.level && sp.preset !== 'cus') { const b = save.get('classic.best', {}); if (!b[sp.preset] || time < b[sp.preset]) { b[sp.preset] = Math.max(0.1, +time.toFixed(1)); save.set('classic.best', b); paintClassic(); } }
+    if (win && sp.level) { stars = time <= sp.par ? 3 : time <= sp.par * 2.2 ? 2 : 1; if (g.lostLives && stars > 1) stars--; ls.complete(sp.level, stars); }
     draw();
     setTimeout(() => { if (alive) overlay(win, stars); }, win ? 500 : 900);
   }
   function overlay(win, stars) {
     const sp = g.spec, ov = mk('div', 'ms-over'), card = mk('div', 'ms-card'); ov.append(card);
-    card.append(mk('h3', '', win ? 'Level ' + sp.level + ' cleared' : 'Mine hit'), mk('p', '', win ? '3 stars under ' + fmt(sp.par) + ', 2 under ' + fmt(sp.par * 2.2) : 'Every first tap is safe. Try again, this field is the same size.'));
-    if (win) { const st = mk('div', 'stars'); for (let i = 0; i < 3; i++) { const w = mk('span'); w.innerHTML = STAR; const s = w.firstChild; s.style.setProperty('--i', i); if (i < stars) s.classList.add('f'); st.append(s); } card.append(st);
+    const bt = !sp.level && save.get('classic.best', {})[sp.preset];
+    card.append(mk('h3', '', win ? (sp.level ? 'Level ' + sp.level + ' cleared' : 'Field cleared') : 'Mine hit'), mk('p', '', !win ? 'Your first tap is always safe.' : sp.level ? '3 stars under ' + fmt(sp.par) + ', 2 under ' + fmt(sp.par * 2.2) : bt ? 'Best time ' + fmt(bt) : 'Time ' + fmt(time)));
+    if (win) { const st = mk('div', 'stars'); st.style.display = sp.level ? '' : 'none'; for (let i = 0; i < 3; i++) { const w = mk('span'); w.innerHTML = STAR; const s = w.firstChild; s.style.setProperty('--i', i); if (i < stars) s.classList.add('f'); st.append(s); } card.append(st);
       const stat = mk('div', 'stat'); [[fmt(time), 'Time'], [g.moves, 'Taps'], [sp.mines, 'Mines']].forEach(([a, b]) => { const d = mk('div'); d.append(mk('b', '', a), mk('small', '', b)); stat.append(d); }); card.append(stat); }
     const row = mk('div', 'row');
+    if (!sp.level) { const n = mk('button', 'btn primary lg', 'New game'); n.onclick = () => { ov.remove(); startClassic(); }; row.append(n); const v = mk('button', 'btn ghost', 'View board'); v.onclick = () => ov.remove(); row.append(v); card.append(row); game.append(ov); return; }
     if (win && sp.level < 120) { const n = mk('button', 'btn primary lg', 'Next level'); n.onclick = () => { ov.remove(); start(sp.level + 1); }; row.append(n); }
     if (!win) { const r = mk('button', 'btn primary lg', 'Try again'); r.onclick = () => { ov.remove(); start(sp.level, true); }; row.append(r); }
     const m = mk('button', 'btn', 'Level map'); m.onclick = () => { ov.remove(); leave(); }; row.append(m);
     if (win) { const r = mk('button', 'btn ghost', 'Play again'); r.onclick = () => { ov.remove(); start(sp.level, true); }; row.append(r); }
     card.append(row); game.append(ov);
   }
-  function start(L) {
-    let spec = levelSpec(L);
+  function startClassic() {
+    const p = preset(), c = p.id === 'cus' ? Object.assign({ id: 'cus' }, PRESETS[3], save.get('classic.custom', null), { id: 'cus' }) : p;
+    begin(classicSpec(c, save.get('opt.noguess', false), (Math.random() * 1e8) | 0 || 1));
+  }
+  function start(L) { begin(levelSpec(L)); }
+  function begin(spec) {
     const ov = game.querySelector('.ms-over'); if (ov) ov.remove();
     root.classList.add('playing'); mkHow();
+    classicBar.style.display = spec.level ? 'none' : ''; bBack.textContent = spec.level ? 'Map' : 'Challenges'; if (!spec.level) paintClassic();
     if (!spec.hex && spec.cols > spec.rows && window.innerHeight > window.innerWidth * 1.1) spec = Object.assign({}, spec, { rows: spec.cols, cols: spec.rows });
     g = newGame(spec); geo = geoFor(spec); anim.clear(); time = 0; started = false; flagMode = false; bFlag.classList.remove('on');
     resize(); fit(); updHud();
@@ -382,12 +421,13 @@ function mount(el, ctx) {
     timer = setInterval(() => { const n = Date.now(); const dt = Math.min(1000, n - last); last = n; if (!g || !g.started || g.over || document.hidden) return; const was = time | 0; time += dt / 1000; if ((time | 0) !== was) updHud(); }, 250);
   }
   function leave() { clearInterval(timer); g = null; root.classList.remove('playing'); const o = game.querySelector('.ms-over'); if (o) o.remove(); ls.refresh(); }
+  startClassic();
   return { destroy() { alive = false; clearInterval(timer); cancelAnimationFrame(raf); how && how.close(); ls && ls.destroy(); root.remove(); } };
 }
 
 const SPEC = {
-  id: 'minesweeper-plus', title: 'Minesweeper Plus', tagline: '120 fields, hex, wraps, locks, lives', cat: 'puzzle', kind: 'solo',
-  how: 'Clear every safe tile without opening a mine. Your first tap is always safe, and logic levels never need a guess. Later fields add wraparound edges, hex tiles, locked tiles, corner counters and lives.',
+  id: 'minesweeper-plus', title: 'Minesweeper Plus', tagline: 'Classic sweeping plus 120 challenges', cat: 'puzzle', kind: 'solo',
+  how: 'Clear every safe tile without opening a mine. Your first tap is always safe. Play Beginner, Intermediate, Expert or a custom field, or try 120 Challenges where later fields add wraparound edges, hex tiles, locked tiles, corner counters and lives.',
   colors: ['#e11d48', '#3a0a1a'], players: { min: 1, max: 1 }, modes: [],
   cover() {
     let t = '';
@@ -401,7 +441,7 @@ const SPEC = {
   },
   mount
 };
-SPEC.logic = { rng, levelSpec, buildAdj, deduce, countNums, solveFrom, placeMines, newGame, reveal, toggleFlag, chord, isLocked, botStep, flagsLeft, SIZES };
+SPEC.logic = { PRESETS, classicSpec, rng, levelSpec, buildAdj, deduce, countNums, solveFrom, placeMines, newGame, reveal, toggleFlag, chord, isLocked, botStep, flagsLeft, SIZES };
 if (typeof document !== 'undefined') Arcade.css(CSS);
 Arcade.register(SPEC);
 })();

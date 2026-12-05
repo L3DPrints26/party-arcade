@@ -4,7 +4,7 @@
   const A = window.Arcade, h = A.h, $ = s => document.querySelector(s);
   const CFG = { config: { sdpSemantics: 'unified-plan', iceServers: [
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-    { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] } };
+    { urls: 'stun:stun.cloudflare.com:3478' }] } };
   const P = A.party = {};
   let S = null, joinKeys = null;
 
@@ -170,11 +170,12 @@
   function dial(){
     const st = S, code = st.code;
     const peer = new Peer(CFG); st.peer = peer;
-    const to = setTimeout(() => dialFail('Could not connect. Check the code and your internet, then try again.'), 14000);
+    const to = setTimeout(() => dialFail(st.found ? 'Found the party, but this network blocks a direct link. Put both devices on the same Wi-Fi or hotspot.' : 'Could not connect. Check your internet and try again.'), 14000);
     peer.on('open', () => {
       if (S !== st) return;
       const conn = peer.connect('pa-' + code, { reliable: true, serialization: 'json', metadata: { cid: st.cid, ch: 'main' } });
       st.conn = conn;
+      setTimeout(() => { st.found = true; }, 2500); // no "peer-unavailable" by now means the code exists
       conn.on('open', () => { clearTimeout(to); st.lastPong = Date.now(); tx(conn, { t: 'hello', name: A.profile.name }); });
       conn.on('data', onGuestMsg);
       const gone = () => { if (S === st && st.conn === conn && !st.leaving) { clearTimeout(to); st.joined ? reconnect() : dialFail('Lost the connection. Please try again.'); } };
@@ -248,6 +249,7 @@
     S.leaving = true; setTimeout(toHub, 200);
   };
   document.addEventListener('visibilitychange', () => {
+    if (S && S.role === 'host' && !document.hidden && S.peer && S.peer.disconnected && !S.peer.destroyed) { try { S.peer.reconnect(); } catch (e) {} }
     if (!S || S.role !== 'client' || document.hidden || !S.joined) return;
     if (!S.conn || !S.conn.open) reconnect(); else tx(S.conn, { t: 'ping', ts: performance.now() });
   });
@@ -301,7 +303,7 @@
       const f = A.ui.gameFilter(games, S.pf, () => paint());
       const paint = () => {
         const shown = games.filter(f.match); grid.textContent = '';
-        shown.forEach(x => { const cv = h('div', { class: 'cover' }); A.ui.lazy(cv, () => { cv.innerHTML = A.coverHTML(x); }); cv.style.background = `linear-gradient(150deg,${x.colors[0]},${x.colors[1]})`;
+        shown.forEach(x => { const cv = h('div', { class: 'cover' }); A.ui.lazy(cv, () => A.fillCover(cv, x)); cv.style.background = `linear-gradient(150deg,${x.colors[0]},${x.colors[1]})`;
           grid.append(h('button', { class: 'pick', 'data-id': x.id, style: `--pc:${x.colors[0]}`, onclick: () => { A.sfx('tap'); setGame(x.id); } }, cv, x.title)); });
         if (!shown.length) grid.append(h('p', { class: 'empty' }, 'No games match.'));
         mark();

@@ -56,7 +56,8 @@
   function init(players, opts) {
     var n = players.length, deck = shuffle(mkDeck()), hands = [], i, r, t;
     for (i = 0; i < n; i++) hands.push([]);
-    for (r = 0; r < 7; r++) for (i = 0; i < n; i++) hands[i].push(deck.pop());
+    var deal = [5, 7, 10].indexOf(+(opts && opts.hand)) >= 0 ? +opts.hand : 7;
+    for (r = 0; r < deal; r++) for (i = 0; i < n; i++) hands[i].push(deck.pop());
     for (;;) {
       t = deck.pop();
       if (t[0] < 4 && t[1] < 10) break;
@@ -338,11 +339,11 @@
     '.g-color-clash .acts button.hot{background:linear-gradient(180deg,#ffd966,#f0a81c);color:#2a1a00;border-color:#ffe9a8;box-shadow:0 0 18px rgba(255,200,60,.5)}' +
     '.g-color-clash .acts button.bad{background:linear-gradient(180deg,#ff6a72,#d92b3d);border-color:#ff9aa2}' +
     '.g-color-clash .hand{position:relative;height:150px;flex:none;margin-bottom:max(8px,env(safe-area-inset-bottom))}' +
-    '.g-color-clash .hc{position:absolute;bottom:22px;transform-origin:50% 100%;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .2s;cursor:pointer;filter:drop-shadow(0 5px 7px rgba(0,0,0,.55))}' +
+    '.g-color-clash .hc{position:absolute;bottom:22px;transform-origin:50% 100%;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .2s;cursor:pointer;border-radius:12% / 8%;box-shadow:0 5px 9px rgba(0,0,0,.45)}' +
     '.g-color-clash .hc svg{width:100%;height:100%;display:block}' +
-    '.g-color-clash .hc.dim{opacity:.5}.g-color-clash .hc.ok{filter:drop-shadow(0 0 8px rgba(255,255,255,.55)) drop-shadow(0 5px 7px rgba(0,0,0,.5))}' +
-    '.g-color-clash .fly{position:absolute;left:0;top:0;z-index:30;pointer-events:none;filter:drop-shadow(0 8px 10px rgba(0,0,0,.5))}.g-color-clash .fly svg{width:100%;height:100%;display:block}' +
-    '.g-color-clash .sheet{position:absolute;inset:0;z-index:40;background:rgba(8,3,22,.72);display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(3px)}' +
+    '.g-color-clash .hc.dim{opacity:.5}.g-color-clash .hc.ok{box-shadow:0 0 12px rgba(255,255,255,.6),0 5px 9px rgba(0,0,0,.45)}' +
+    '.g-color-clash .fly{position:absolute;left:0;top:0;z-index:30;pointer-events:none;border-radius:12% / 8%;box-shadow:0 8px 14px rgba(0,0,0,.45)}.g-color-clash .fly svg{width:100%;height:100%;display:block}' +
+    '.g-color-clash .sheet{position:absolute;inset:0;z-index:40;background:rgba(8,3,22,.72);display:flex;align-items:flex-end;justify-content:center}' +
     '.g-color-clash .sheet[hidden]{display:none}' +
     '.g-color-clash .sheet .in{width:100%;max-width:440px;background:#1b1040;border-radius:22px 22px 0 0;padding:18px 16px max(20px,env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.2);animation:ccup .25s cubic-bezier(.2,.8,.2,1)}' +
     '.g-color-clash .sheet h3{margin:0 0 14px;text-align:center;font-size:15px;font-weight:700;opacity:.9}' +
@@ -542,7 +543,8 @@
     id: 'color-clash', title: 'Color Clash', tagline: 'Match the color. Empty your hand.',
     how: 'Play a card that matches the color or the symbol of the top card. Prism cards go on anything and set the color. Optional rule: stack draw cards, +2 on +2 and +4 on +4. With two players, Skip and Reverse both give you another turn. Tap Last card when you hold one card, or an opponent can catch you and make you draw two. First to empty their hand wins.',
     colors: ['#7c3aed', '#2a1060'], kind: 'turn', cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
-    options: [{ id: 'stack', label: 'Stack draw cards', hint: '+2 on +2 and +4 on +4 only, any color. No crossing types.', type: 'toggle', default: false }],
+    options: [{ id: 'stack', label: 'Stack draw cards', hint: '+2 on +2 and +4 on +4 only, any color. No crossing types.', type: 'toggle', default: false },
+      { id: 'hand', label: 'Starting cards', type: 'select', choices: [{ v: 5, label: '5 cards' }, { v: 7, label: '7 cards' }, { v: 10, label: '10 cards' }], default: 7 }],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: mount
   });
 })();

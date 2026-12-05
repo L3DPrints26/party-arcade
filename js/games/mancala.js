@@ -70,7 +70,7 @@ function aiMove(s, p, diff, budget) {
   }
   const depth = [0, 0, 0, 3, 5, 14][diff], blunder = [0, 0, 0, .38, .13, 0][diff];
   if (Math.random() < blunder) return { k: rnd() };
-  deadline = Date.now() + (budget || (diff === 5 ? 260 : 120)); nodes = 0;
+  deadline = Date.now() + (budget || (diff === 5 ? 100 : 80)); nodes = 0;
   let ks = order(s.pits, p, cap), best = ks[0];
   const maxD = diff === 5 ? 14 : depth;
   for (let d = 1; d <= maxD; d++) {
@@ -92,222 +92,283 @@ function aiMove(s, p, diff, budget) {
 }
 
 /* ---------------- UI ---------------- */
+// Every stone is one object with a fixed color. It has a resting spot inside a pit and only moves when the rules move it.
 const CSS = `
 .g-mancala{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#f3ece2}
-.g-mancala .bar{display:flex;gap:8px;width:100%;max-width:460px}
-.g-mancala .chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:all .2s ease}
-.g-mancala .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.g-mancala .mc-bar{display:flex;gap:8px;width:100%;max-width:460px;flex:none}
+.g-mancala .mc-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
+.g-mancala .mc-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35)}
 .g-mancala .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px;flex:1}
 .g-mancala .sc{font-variant-numeric:tabular-nums;font-weight:800;font-size:18px}
 .g-mancala .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
-.g-mancala .msg{font-size:15px;font-weight:600;min-height:22px;text-align:center;display:flex;gap:8px;align-items:center;justify-content:center}
-.g-mancala .xt{display:none;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:linear-gradient(180deg,#5eead4,#14b8a6);color:#042f2e;box-shadow:0 0 16px rgba(45,212,191,.6);animation:mxp 1s ease-in-out infinite alternate}
-.g-mancala .xt.on{display:inline-block}
-.g-mancala canvas{flex:none;touch-action:manipulation}
-@keyframes mxp{from{transform:scale(1)}to{transform:scale(1.07)}}
+.g-mancala .msg{font-size:15px;font-weight:600;min-height:22px;text-align:center;flex:none}
+.g-mancala canvas{flex:none;touch-action:manipulation;box-shadow:0 12px 26px rgba(0,0,0,.5)}
 @keyframes mxs{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .g-mancala canvas.shake{animation:mxs .25s ease}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
-const GLASS = ['#2dd4bf', '#f59e0b', '#f472b6', '#818cf8', '#38bdf8', '#a3e635', '#f87171'];
+const GLASS = ['#2dd4bf', '#f59e0b', '#f472b6', '#818cf8', '#a3e635', '#f87171'];
+const UW = 960, UH = 420, SR = 12.5; // board units; SR = stone radius, the same everywhere
+
+// Resting spots, as offsets from the pit center in board units.
+const PIT_SPOTS = (() => {
+  const base = [[-13, -12], [13, 12], [13, -12], [-13, 12], [0, -26], [0, 26], [-27, 0], [27, 0], [0, 0]];
+  const top = [[0, -13], [0, 13], [-13, 0], [13, 0], [-22, -18], [22, 18], [22, -18], [-22, 18], [0, 0]];
+  return base.concat(top.map(p => [p[0] + 2, p[1] - 3]), base.map(p => [p[0] * .7 - 3, p[1] * .7 - 5]), top.map(p => [p[0] * .6 + 3, p[1] * .6 - 7]));
+})();
+const STORE_SPOTS = (() => {
+  const out = [];
+  for (let layer = 0; layer < 4; layer++) {
+    const rows = [];
+    for (let r = -4; r <= 4; r++) rows.push(r);
+    rows.sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
+    for (const r of rows) {
+      const cols = Math.abs(r) >= 4 ? [-12, 12] : [0, -25, 25];
+      for (const c of cols) out.push([c * (layer ? .85 : 1) + layer * 2, r * 25 + (layer % 2 ? 11 : 0) - layer * 2]);
+    }
+  }
+  return out;
+})();
 
 function mount(host, ctx) {
-  const root = mk('div', 'g-mancala', null, host), bar = mk('div', 'bar', null, root);
-  const chips = [0, 1].map(i => { const c = mk('div', 'chip', null, bar); mk('span', 'nm', ctx.name(i), c); if (ctx.me === i) mk('span', 'you', 'You', c); return { el: c, sc: mk('span', 'sc', '0', c) }; });
-  const msgRow = mk('div', 'msg', null, root), msg = mk('span', null, '', msgRow), xt = mk('span', 'xt', 'Extra turn', msgRow);
+  const root = mk('div', 'g-mancala', null, host), bar = mk('div', 'mc-bar', null, root);
+  const chips = [0, 1].map(i => { const c = mk('div', 'mc-chip', null, bar); mk('span', 'nm', ctx.name(i), c); if (ctx.me === i) mk('span', 'you', 'You', c); return { el: c, sc: mk('span', 'sc', '0', c) }; });
+  const msg = mk('div', 'msg', '', root);
   const cv = mk('canvas', null, null, root), g = cv.getContext('2d');
   const persp = ctx.me >= 0 ? ctx.me : 0;
-  const UW = 960, UH = 420, COLW = 120;
-  let portrait = true, K = .6, CW = 0, CH = 0, dpr = 1, board = null, cur = null, disp = Array(14).fill(0), first = true, lastN = -1, dead = false, busy = false, queue = [], sprite = null, hand = null, flash = null, hot = -1, raf = 0, dirty = true, timers = [];
+  const opts = ctx.opts || {};
+  const hints = opts.hints !== false;
+  const STEP = opts.speed === 'slow' ? 360 : opts.speed === 'fast' ? 130 : 230;
+  let portrait = true, K = .6, CW = 0, CH = 0, dpr = 1, board = null, sprites = [], cur = null, lastN = -2, dead = false, busy = false, queue = [], hand = [], flash = [], hot = -1, raf = 0;
+  const pits = Array.from({ length: 14 }, () => []), moving = new Set(), timers = new Set();
+  let nextId = 0;
   const sfx = n => { try { ctx.sfx(n); } catch (e) {} };
-  const later = (fn, ms) => { timers.push(setTimeout(() => { if (!dead) fn(); }, ms)); };
-  // board-space position of a pit index for this viewer (horizontal layout, units)
+  const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); if (!dead) fn(); }, ms); timers.add(t); };
+  const isStore = i => i % 7 === 6;
+  // board-unit position of a pit for this viewer (horizontal layout)
   function slot(idx) {
-    const owner = idx < 7 ? 0 : 1, i = idx % 7, mine = owner === persp;
-    if (i === 6) return { u: mine ? 60 + 120 * 7 : 60, v: UH / 2, store: true };
-    return { u: 60 + 120 * (mine ? i + 1 : 6 - i), v: mine ? 295 : 125, store: false };
+    const mine = (idx < 7 ? 0 : 1) === persp, i = idx % 7;
+    if (i === 6) return { u: mine ? 900 : 60, v: UH / 2 };
+    return { u: 60 + 120 * (mine ? i + 1 : 6 - i), v: mine ? 295 : 125 };
   }
   const toXY = (u, v) => portrait ? [v * K, (UW - u) * K] : [u * K, v * K];
+  function spotPos(idx, spot) {
+    const list = isStore(idx) ? STORE_SPOTS : PIT_SPOTS, o = list[spot % list.length], s = slot(idx);
+    return { u: s.u + o[0], v: s.v + o[1] };
+  }
+  function freeSpot(idx) { const used = new Set(pits[idx].map(s => s.spot)); let k = 0; while (used.has(k)) k++; return k; }
+
+  /* ---- drawing ---- */
+  let drawQueued = false;
+  function redraw() { if (!drawQueued && !dead) { drawQueued = true; raf = requestAnimationFrame(frame); } }
   function layout() {
     const w = ctx.size.w, h = ctx.size.h;
     portrait = h > w * 1.05;
-    const availW = Math.min(w - 16, 640), availH = Math.max(200, h - 150);
+    const availW = Math.min(w - 16, 760), availH = Math.max(180, h - 100);
     K = portrait ? Math.min(availW / UH, availH / UW) : Math.min(availW / UW, availH / UH);
     CW = Math.round((portrait ? UH : UW) * K); CH = Math.round((portrait ? UW : UH) * K);
-    dpr = Math.min(2.5, window.devicePixelRatio || 1);
-    cv.width = CW * dpr; cv.height = CH * dpr; cv.style.width = CW + 'px'; cv.style.height = CH + 'px'; board = null; dirty = true;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(CW * dpr); cv.height = Math.round(CH * dpr); cv.style.width = CW + 'px'; cv.style.height = CH + 'px'; cv.style.borderRadius = 30 * K + 'px';
+    makeBoard(); sprites = GLASS.map(makeStone); redraw();
   }
   function rr(q, x, y, w, h, r) { q.beginPath(); q.moveTo(x + r, y); q.arcTo(x + w, y, x + w, y + h, r); q.arcTo(x + w, y + h, x, y + h, r); q.arcTo(x, y + h, x, y, r); q.arcTo(x, y, x + w, y, r); q.closePath(); }
-  function pitShape(q, s, rad) { // bowl in screen px
-    const [cx, cy] = toXY(s.u, s.v);
-    if (s.store) { const rx = (portrait ? 160 : 50) * K, ry = (portrait ? 50 : 160) * K; q.beginPath(); q.ellipse(cx, cy, rx, ry, 0, 0, 7); }
-    else { q.beginPath(); q.arc(cx, cy, 50 * K, 0, 7); }
+  function pitPath(q, idx, grow) {
+    const s = slot(idx), p = toXY(s.u, s.v), e = grow || 0;
+    q.beginPath();
+    if (isStore(idx)) q.ellipse(p[0], p[1], ((portrait ? 160 : 50) + e) * K, ((portrait ? 50 : 160) + e) * K, 0, 0, 7);
+    else q.arc(p[0], p[1], (50 + e) * K, 0, 7);
   }
   function makeBoard() {
-    const o = document.createElement('canvas'); o.width = CW * dpr; o.height = CH * dpr; const q = o.getContext('2d'); q.scale(dpr, dpr);
-    // wood
+    const o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height; const q = o.getContext('2d'); q.scale(dpr, dpr);
     let gr = q.createLinearGradient(0, 0, CW, CH); gr.addColorStop(0, '#7a4a26'); gr.addColorStop(.5, '#6a3d1d'); gr.addColorStop(1, '#4e2b12');
-    rr(q, 0, 0, CW, CH, 30 * K); q.fillStyle = gr; q.fill(); q.save(); rr(q, 0, 0, CW, CH, 30 * K); q.clip();
+    q.fillStyle = gr; q.fillRect(0, 0, CW, CH);
     let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 90; i++) {
       const long = portrait ? CH : CW, wide = portrait ? CW : CH, a0 = rnd() * wide, amp = 1 + rnd() * 3, f = .008 + rnd() * .02, ph = rnd() * 6;
       q.strokeStyle = rnd() < .55 ? 'rgba(30,12,2,' + (.06 + rnd() * .12) + ')' : 'rgba(255,200,130,' + (.04 + rnd() * .07) + ')'; q.lineWidth = .6 + rnd() * 1.8; q.beginPath();
       for (let t = 0; t <= long; t += 8) { const a = a0 + Math.sin(t * f + ph) * amp; if (portrait) (t ? q.lineTo(a, t) : q.moveTo(a, t)); else (t ? q.lineTo(t, a) : q.moveTo(t, a)); } q.stroke();
     }
-    const vg = q.createRadialGradient(CW / 2, CH / 2, Math.min(CW, CH) * .3, CW / 2, CH / 2, Math.max(CW, CH) * .7); vg.addColorStop(0, 'rgba(255,190,110,.12)'); vg.addColorStop(1, 'rgba(0,0,0,.35)'); q.fillStyle = vg; q.fillRect(0, 0, CW, CH);
-    q.restore();
-    // carved frame (engraved: dark line with a light line offset)
     const inset = 14 * K; q.lineWidth = 3 * K;
     q.strokeStyle = 'rgba(255,215,160,.28)'; rr(q, inset + 1.5, inset + 1.5, CW - 2 * inset, CH - 2 * inset, 22 * K); q.stroke();
     q.strokeStyle = 'rgba(20,8,0,.6)'; rr(q, inset, inset, CW - 2 * inset, CH - 2 * inset, 22 * K); q.stroke();
-    // carved center line with notches
-    const a = toXY(60 + 120, UH / 2), b = toXY(60 + 120 * 6, UH / 2);
+    const a = toXY(180, UH / 2), b = toXY(720, UH / 2);
     q.strokeStyle = 'rgba(20,8,0,.45)'; q.lineWidth = 2.4 * K; q.beginPath(); q.moveTo(a[0], a[1]); q.lineTo(b[0], b[1]); q.stroke();
-    q.strokeStyle = 'rgba(255,215,160,.2)'; q.beginPath(); q.moveTo(a[0] + 1.2, a[1] + 1.2); q.lineTo(b[0] + 1.2, b[1] + 1.2); q.stroke();
-    for (let i = 0; i < 6; i++) { const m = toXY(60 + 120 * (i + 1), UH / 2); q.save(); q.translate(m[0], m[1]); q.rotate(Math.PI / 4); q.fillStyle = 'rgba(20,8,0,.45)'; q.fillRect(-6 * K, -6 * K, 12 * K, 12 * K); q.fillStyle = 'rgba(255,215,160,.22)'; q.fillRect(-4 * K + 1, -4 * K + 1, 8 * K, 8 * K); q.restore(); }
-    // bowls
     for (let idx = 0; idx < 14; idx++) {
-      const s = slot(idx), [cx, cy] = toXY(s.u, s.v);
-      q.save(); pitShape(q, s); q.fillStyle = 'rgba(255,200,140,.28)'; q.translate(1.5, 2); q.fill(); q.restore();
-      q.save(); pitShape(q, s); q.clip();
-      const rr2 = Math.max(s.store ? 160 * K : 50 * K, 1), bg = q.createRadialGradient(cx - 14 * K, cy - 18 * K, 4 * K, cx, cy, rr2 * 1.1);
-      bg.addColorStop(0, '#5b3318'); bg.addColorStop(.6, '#3a1e0a'); bg.addColorStop(1, '#1d0d03'); q.fillStyle = bg; q.fillRect(cx - rr2 - 4, cy - rr2 - 4, 2 * rr2 + 8, 2 * rr2 + 8);
-      q.restore();
-      q.save(); pitShape(q, s); q.lineWidth = 3 * K; q.strokeStyle = 'rgba(0,0,0,.65)'; q.stroke(); q.restore();
-      q.save(); pitShape(q, s); q.clip(); pitShape(q, s); q.lineWidth = 9 * K; q.strokeStyle = 'rgba(0,0,0,.45)'; q.translate(3 * K, 4 * K); q.stroke(); q.restore();
+      const s = slot(idx), p = toXY(s.u, s.v);
+      q.save(); q.translate(1.5, 2); pitPath(q, idx); q.fillStyle = 'rgba(255,200,140,.28)'; q.fill(); q.restore();
+      const R = (isStore(idx) ? 160 : 50) * K, bg = q.createRadialGradient(p[0] - 14 * K, p[1] - 18 * K, 4 * K, p[0], p[1], R * 1.1);
+      bg.addColorStop(0, '#5b3318'); bg.addColorStop(.6, '#3a1e0a'); bg.addColorStop(1, '#1d0d03');
+      pitPath(q, idx); q.fillStyle = bg; q.fill(); q.lineWidth = 3 * K; q.strokeStyle = 'rgba(0,0,0,.65)'; q.stroke();
     }
     board = o;
   }
-  // stones of a pit: deterministic layout. returns [{x,y,c,r}] in screen px
-  function stoneList(idx, n) {
-    const s = slot(idx), [cx, cy] = toXY(s.u, s.v), out = [];
-    if (!n) return out;
-    if (s.store) {
-      const sr = Math.max(7, 15 - Math.floor(n / 9)) * K, step = sr * 2.05, per = 3;
-      for (let i = 0; i < n; i++) {
-        const row = Math.floor(i / per), col = i % per, off = (col - 1) * step + (row % 2 ? step / 2 : 0) * (col === 2 ? -1 : 1) * .5;
-        const along = ((row % 2 ? 1 : -1) * Math.ceil(row / 2)) * step * .9, jx = ((i * 37) % 7 - 3) * .5 * K, jy = ((i * 53) % 7 - 3) * .5 * K;
-        out.push(portrait ? { x: cx + along + jx, y: cy + off + jy, c: GLASS[(idx * 5 + i * 3) % 7], r: sr } : { x: cx + off + jx, y: cy + along + jy, c: GLASS[(idx * 5 + i * 3) % 7], r: sr });
-      }
-      return out;
-    }
-    const sr = Math.max(7, 17 - n * .55) * K, R = 42 * K;
-    for (let i = 0; i < n; i++) {
-      const ang = i * 2.39996 + idx * 1.3, rad = Math.min(R - sr, sr * 1.5 * Math.sqrt(i + .1));
-      out.push({ x: cx + Math.cos(ang) * rad, y: cy + Math.sin(ang) * rad, c: GLASS[(idx * 5 + i * 3) % 7], r: sr });
-    }
-    return out;
+  function makeStone(col) {
+    const r = SR * K, pad = r * .6, size = (r + pad) * 2, o = document.createElement('canvas');
+    o.width = o.height = Math.max(2, Math.ceil(size * dpr * 1.2)); const q = o.getContext('2d'); q.scale(o.width / size, o.width / size);
+    const x = size / 2, y = size / 2;
+    q.fillStyle = 'rgba(0,0,0,.4)'; q.beginPath(); q.ellipse(x + r * .15, y + r * .25, r * .95, r * .85, 0, 0, 7); q.fill();
+    const gr = q.createRadialGradient(x - r * .3, y - r * .35, r * .1, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.8)'); gr.addColorStop(.28, col); gr.addColorStop(.84, col); gr.addColorStop(1, 'rgba(0,0,0,.55)');
+    q.fillStyle = col; q.beginPath(); q.arc(x, y, r, 0, 7); q.fill(); q.fillStyle = gr; q.fill();
+    q.fillStyle = 'rgba(255,255,255,.55)'; q.beginPath(); q.ellipse(x - r * .33, y - r * .4, r * .3, r * .17, -.7, 0, 7); q.fill();
+    return { img: o, size };
   }
-  function glass(x, y, r, col, a) {
-    g.save(); g.globalAlpha = a == null ? 1 : a;
-    g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(x + r * .15, y + r * .25, r * .95, r * .85, 0, 0, 7); g.fill();
-    const gr = g.createRadialGradient(x - r * .3, y - r * .35, r * .1, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.75)'); gr.addColorStop(.25, col); gr.addColorStop(.85, col); gr.addColorStop(1, 'rgba(0,0,0,.55)');
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-    g.globalAlpha *= .55; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x - r * .33, y - r * .4, r * .3, r * .17, -.7, 0, 7); g.fill();
-    g.globalAlpha *= .6; g.fillStyle = '#fff'; g.beginPath(); g.arc(x + r * .38, y + r * .4, r * .1, 0, 7); g.fill();
-    g.restore();
+  function stoneAt(s, scale) {
+    const sp = sprites[s.c], p = toXY(s.u, s.v), d = sp.size * scale;
+    g.drawImage(sp.img, p[0] - d / 2, p[1] - d / 2 - (s.lift || 0) * K, d, d);
   }
-  function draw(now) {
-    if (!board) makeBoard();
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, CW, CH); g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 24; g.shadowOffsetY = 12; g.drawImage(board, 0, 0, CW, CH); g.restore();
-    let anim = false;
+  function pill(x, y, text, size) {
+    g.font = '800 ' + size + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const w = Math.max(size * 1.7, g.measureText(text).width + size * .8), h = size * 1.4;
+    g.fillStyle = 'rgba(15,6,0,.78)'; rr(g, x - w / 2, y - h / 2, w, h, h / 2); g.fill();
+    g.fillStyle = '#ffe9cc'; g.fillText(text, x, y + .5);
+  }
+  function frame(now) {
+    drawQueued = false;
+    if (dead || !board) return;
+    // advance stone motion
+    for (const s of moving) {
+      const m = s.m, t = Math.max(0, Math.min(1, (now - m.t0) / m.dur)), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      s.u = m.fu + (m.tu - m.fu) * e; s.v = m.fv + (m.tv - m.fv) * e; s.lift = m.fl + (m.tl - m.fl) * e + Math.sin(t * Math.PI) * m.arc;
+      if (t >= 1) { s.m = null; moving.delete(s); }
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(board, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const R = cur && cur.over;
+    if (hints && cur && !R && !busy && ctx.isMine(cur.turn)) {
+      g.strokeStyle = 'rgba(94,234,212,.85)'; g.lineWidth = Math.max(1.5, 3 * K);
+      for (let k = 0; k < 6; k++) { const idx = cur.turn * 7 + k; if (!cur.pits[idx]) continue; pitPath(g, idx, 2); g.stroke(); if (hot === idx) { g.fillStyle = 'rgba(94,234,212,.2)'; g.fill(); } }
+    }
+    if (flash.length) { g.strokeStyle = '#ffe08a'; g.lineWidth = Math.max(2, 5 * K); for (const idx of flash) { pitPath(g, idx, 3); g.stroke(); } }
     for (let idx = 0; idx < 14; idx++) {
-      const s = slot(idx), [cx, cy] = toXY(s.u, s.v), n = disp[idx];
-      // engraved count
-      g.save(); g.font = '800 ' + Math.round((s.store ? 34 : 22) * K) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,225,180,.28)';
-      if (s.store) g.fillText(String(n), cx, cy); g.restore();
-      if (flash && flash.pits.indexOf(idx) >= 0) { const t = (now - flash.t0) / flash.dur; if (t < 1) { g.save(); g.shadowColor = '#ffe08a'; g.shadowBlur = 22 * K; g.strokeStyle = 'rgba(255,224,138,' + (1 - t) + ')'; g.lineWidth = 5 * K; if (s.store) g.ellipse(cx, cy, (portrait ? 160 : 50) * K, (portrait ? 50 : 160) * K, 0, 0, 7); else g.arc(cx, cy, 50 * K, 0, 7); g.stroke(); g.restore(); anim = true; } }
-      stoneList(idx, n).forEach(st => glass(st.x, st.y, st.r, st.c));
-      if (!s.store && n > 0) { g.save(); g.font = '700 ' + Math.round(15 * K) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const bx = cx + (portrait ? 0 : 0), by = cy + (idx < 7 === (persp === 0) ? 1 : -1) * 0; g.restore(); }
+      const list = pits[idx].slice().sort((a, b) => a.spot - b.spot);
+      for (const s of list) if (!s.m) stoneAt(s, 1);
     }
-    // playable highlight
-    if (cur && !cur.over && !busy && ctx.isMine(cur.turn)) {
-      const pulse = .5 + .5 * Math.sin(now / 300);
-      for (let k = 0; k < 6; k++) { const idx = cur.turn * 7 + k; if (!cur.pits[idx]) continue; const [cx, cy] = toXY(slot(idx).u, slot(idx).v); g.save(); g.strokeStyle = 'rgba(94,234,212,' + (.35 + .4 * pulse) + ')'; g.lineWidth = 3 * K; g.shadowColor = '#2dd4bf'; g.shadowBlur = 14 * K; g.beginPath(); g.arc(cx, cy, 52 * K, 0, 7); g.stroke(); g.restore(); if (hot === idx) { g.fillStyle = 'rgba(94,234,212,.2)'; g.beginPath(); g.arc(cx, cy, 50 * K, 0, 7); g.fill(); } }
-      anim = true;
+    for (const s of moving) if (hand.indexOf(s) < 0) stoneAt(s, 1.06);
+    for (const s of hand) stoneAt(s, 1.15);
+    // counts
+    const small = Math.max(11, Math.round(19 * K));
+    for (let idx = 0; idx < 14; idx++) {
+      const s = slot(idx), p = toXY(s.u, s.v), n = String(pits[idx].filter(x => !x.m).length);
+      if (isStore(idx)) { const q = toXY(s.u, s.v + 150); pill(q[0], q[1], n, Math.max(13, Math.round(26 * K))); }
+      else {
+        const mine = (idx < 7 ? 0 : 1) === persp;
+        pill(p[0], p[1] + (portrait ? 57 : (mine ? 60 : -60)) * K, n, small);
+      }
     }
-    if (cur && !cur.over && cur.mv && cur.mv.extra && !busy) { const [cx, cy] = toXY(slot(cur.turn * 7 + 6).u, slot(cur.turn * 7 + 6).v); g.save(); g.strokeStyle = 'rgba(94,234,212,.9)'; g.lineWidth = 4 * K; g.shadowColor = '#2dd4bf'; g.shadowBlur = 20 * K; g.beginPath(); g.ellipse(cx, cy, (portrait ? 160 : 50) * K + 4, (portrait ? 50 : 160) * K + 4, 0, 0, 7); g.stroke(); g.restore(); anim = true; }
-    if (sprite) {
-      const t = Math.min(1, (now - sprite.t0) / sprite.dur), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-      const a = toXY(slot(sprite.from).u, slot(sprite.from).v), b = sprite.to === 'x' ? sprite.pos : toXY(slot(sprite.to).u, slot(sprite.to).v);
-      const x = a[0] + (b[0] - a[0]) * e, y = a[1] + (b[1] - a[1]) * e - Math.sin(t * Math.PI) * 26 * K;
-      glass(x, y, 15 * K * (1 + .25 * Math.sin(t * Math.PI)), sprite.c);
-      if (hand != null && hand > 0) { g.save(); g.font = '800 ' + Math.round(14 * K) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 4; g.fillText(String(hand), x, y - 22 * K); g.restore(); }
-      anim = true;
-    }
-    for (let k = 0; k < 14; k++) { /* count badges for pits */
-      const s = slot(k); if (s.store) continue; const [cx, cy] = toXY(s.u, s.v);
-      g.save(); g.font = '700 ' + Math.max(11, Math.round(15 * K)) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const mine = (k < 7) === (persp === 0), ox = portrait ? (mine ? 1 : -1) * 0 : 0, oy = portrait ? 0 : 0;
-      const bxx = portrait ? cx + (mine ? 1 : -1) * 0 : cx, byy = portrait ? cy + 58 * K : cy + (mine ? 1 : -1) * 62 * K;
-      g.fillStyle = 'rgba(255,235,205,.85)'; g.fillText(String(disp[k]), bxx, byy); g.restore();
-    }
-    if (anim || busy) dirty = true;
+    if (hand.length) { const s = hand[hand.length - 1], p = toXY(s.u, s.v); pill(p[0], p[1] - (s.lift || 0) * K - 34 * K - 4, String(hand.length), Math.max(12, Math.round(22 * K))); }
+    if (moving.size) redraw();
   }
-  function loop(now) { raf = requestAnimationFrame(loop); if (dirty) { dirty = false; draw(now); } }
-  raf = requestAnimationFrame(loop);
 
-  /* ---- animation of one move ---- */
-  function playMove(prevPits, s, done) {
-    const mv = s.mv, steps = [], src = mv.p * 7 + mv.k;
-    let from = src, n = prevPits[src];
-    steps.push({ dur: 140, run() { disp[src] = 0; hand = n; sprite = null; sfx('tap'); } });
-    mv.path.forEach((idx, j) => {
-      steps.push({ dur: 150, run() { const col = stoneList(idx, disp[idx] + 1).pop().c; sprite = { from: from, to: idx, t0: performance.now(), dur: 150, c: col }; hand = n - j - 1; }, end() { disp[idx]++; sprite = null; sfx('tick'); } });
-      from = idx;
-    });
-    if (mv.cap) {
-      const st = mv.p * 7 + 6;
-      steps.push({ dur: 420, run() { flash = { t0: performance.now(), dur: 420, pits: [mv.cap.pit, mv.cap.opp] }; sfx('pop'); } });
-      steps.push({ dur: 380, run() { disp[st] += mv.cap.amt; disp[mv.cap.pit] = 0; disp[mv.cap.opp] = 0; flash = { t0: performance.now(), dur: 380, pits: [st] }; sfx('good'); } });
+  /* ---- stone bookkeeping ---- */
+  function addStone(idx, s) { s.pit = idx; s.spot = freeSpot(idx); pits[idx].push(s); return spotPos(idx, s.spot); }
+  function build(counts) {
+    moving.clear(); hand = []; flash = []; nextId = 0;
+    for (let i = 0; i < 14; i++) pits[i] = [];
+    for (let i = 0; i < 14; i++) for (let k = 0; k < counts[i]; k++) {
+      const s = { id: nextId, c: (nextId * 5 + Math.floor(nextId / 6)) % GLASS.length, lift: 0, m: null }; nextId++;
+      const p = addStone(i, s); s.u = p.u; s.v = p.v;
     }
-    if (mv.sweep) steps.push({ dur: 420, run() { for (let i = 0; i < 14; i++) disp[i] = s.pits[i]; flash = { t0: performance.now(), dur: 420, pits: [6, 13] }; sfx('whoosh'); } });
-    steps.push({ dur: 60, run() { for (let i = 0; i < 14; i++) disp[i] = s.pits[i]; hand = null; sprite = null; } });
-    let i = 0;
-    const next = () => {
-      if (dead) return; if (i >= steps.length) { done(); return; }
-      const st = steps[i++]; st.run(); dirty = true;
-      later(() => { if (st.end) st.end(); dirty = true; next(); }, st.dur);
+  }
+  function fly(s, to, dur, arc, lift, delay) {
+    s.m = { fu: s.u, fv: s.v, fl: s.lift || 0, tu: to.u, tv: to.v, tl: lift || 0, t0: performance.now() + (delay || 0), dur, arc: arc || 0 };
+    moving.add(s); redraw();
+  }
+  // offsets of the stones carried in the hand
+  const HAND = [[0, 0], [-14, -6], [14, -4], [-6, 12], [10, 11], [0, -15], [-17, 9], [18, 10]];
+  function carry(idx, dur, arc) {
+    const c = slot(idx);
+    hand.forEach((s, j) => { const o = HAND[(hand.length - 1 - j) % HAND.length]; fly(s, { u: c.u + o[0], v: c.v + o[1] }, dur, arc, 26); });
+  }
+  function playMove(s, speed, done) {
+    const mv = s.mv, src = mv.p * 7 + mv.k;
+    const T = Math.max(60, Math.min(STEP, STEP * 12 / mv.path.length) / speed);
+    const settle = Math.max(80, T * .8);
+    // pick up every stone of the chosen pit; the last one in the array is dropped last
+    hand = pits[src].sort((a, b) => b.spot - a.spot); pits[src] = [];
+    sfx('tap'); carry(src, 160 / speed, 0);
+    let j = 0;
+    const step = () => {
+      const idx = mv.path[j];
+      carry(idx, T, 12);
+      later(() => {
+        const st = hand.shift(), to = addStone(idx, st);
+        fly(st, to, settle, 0, 0); sfx('tick'); j++;
+        if (j < mv.path.length && hand.length) step(); else later(afterSow, settle + 90);
+      }, T);
     };
-    next();
+    const sendTo = (list, store, delay) => {
+      list.forEach((st, i) => { const to = addStone(store, st); fly(st, to, 420 / speed, 40, 0, delay + i * Math.min(60, 360 / list.length) / speed); });
+      return list.length ? delay + 420 / speed + 360 / speed : delay;
+    };
+    const afterSow = () => {
+      if (!mv.cap) return sweep();
+      flash = [mv.cap.pit, mv.cap.opp]; sfx('pop'); redraw();
+      later(() => {
+        const store = mv.p * 7 + 6, list = pits[mv.cap.pit].concat(pits[mv.cap.opp]);
+        pits[mv.cap.pit] = []; pits[mv.cap.opp] = []; flash = [store];
+        const ms = sendTo(list, store, 0); sfx('good');
+        later(() => { flash = []; redraw(); sweep(); }, ms);
+      }, 420 / speed);
+    };
+    const sweep = () => {
+      if (!mv.sweep) return finish();
+      let ms = 0;
+      for (let side = 0; side < 2; side++) {
+        const list = [];
+        for (let k = 0; k < 6; k++) { list.push(...pits[side * 7 + k]); pits[side * 7 + k] = []; }
+        ms = Math.max(ms, sendTo(list, side * 7 + 6, 0));
+      }
+      sfx('whoosh'); later(finish, ms);
+    };
+    const finish = () => {
+      hand = []; flash = [];
+      // safety net: if the counts ever disagree with the rules state, rebuild
+      if (pits.some((l, i) => l.length !== s.pits[i])) build(s.pits);
+      redraw(); done();
+    };
+    later(step, 170 / speed);
   }
   function paint(s) {
     const R = G.result(s);
-    chips.forEach((c, i) => { c.el.classList.toggle('on', !R && s.turn === i); c.sc.textContent = String(disp[i * 7 + 6]); });
-    xt.classList.toggle('on', !R && !!(s.mv && s.mv.extra));
+    chips.forEach((c, i) => c.el.classList.toggle('on', !R && s.turn === i));
+    const again = !R && s.mv && s.mv.extra;
     if (R) msg.textContent = R.text;
-    else if (s.mv && s.mv.extra) msg.textContent = ctx.me >= 0 ? (s.turn === ctx.me ? 'Your move again' : ctx.name(s.turn) + ' moves again') : ctx.name(s.turn) + ' moves again';
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? 'Your turn' : ctx.name(s.turn) + "'s turn";
-    else msg.textContent = ctx.name(s.turn) + "'s turn";
+    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? (again ? 'Extra turn. Go again' : 'Your turn') : ctx.name(s.turn) + (again ? ' gets an extra turn' : "'s turn");
+    else msg.textContent = ctx.name(s.turn) + (again ? ' gets an extra turn' : "'s turn");
   }
+  function scores() { chips.forEach((c, i) => { c.sc.textContent = String(pits[i * 7 + 6].length); }); }
   function process() {
-    if (busy || !queue.length || dead) return;
-    const s = queue.shift(), prevS = cur;
-    if (!prevS || !s.mv || s.n !== lastN + 1) { cur = s; lastN = s.n; for (let i = 0; i < 14; i++) disp[i] = s.pits[i]; paint(s); dirty = true; process(); return; }
-    busy = true; const before = disp.slice(); cur = s; lastN = s.n; paint(s);
-    // keep the scoreboard from running ahead of the animation
-    chips.forEach((c, i) => { c.sc.textContent = String(before[i * 7 + 6]); });
-    playMove(before, s, () => { busy = false; paint(s); if (G.result(s)) sfx(G.result(s).winner === ctx.me ? 'win' : G.result(s).winner == null ? 'tap' : 'lose'); dirty = true; process(); });
-  }
-  function onState(s) {
-    if (first) { first = false; cur = null; lastN = -2; }
-    queue.push(JSON.parse(JSON.stringify(s))); process();
+    if (busy || dead || !queue.length) return;
+    const s = queue.shift();
+    if (!cur || !s.mv || s.n !== lastN + 1) { cur = s; lastN = s.n; build(s.pits); paint(s); scores(); redraw(); process(); return; }
+    busy = true; cur = s; lastN = s.n; hot = -1;
+    msg.textContent = (ctx.me === s.mv.p ? 'You are' : ctx.name(s.mv.p) + ' is') + ' sowing';
+    playMove(s, queue.length ? 2 : 1, () => {
+      busy = false; paint(s); scores(); redraw(); process();
+    });
   }
   function pitAt(e) {
     const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (CW / r.width), y = (e.clientY - r.top) * (CH / r.height);
-    for (let k = 0; k < 14; k++) { const s = slot(k); if (s.store) continue; const [cx, cy] = toXY(s.u, s.v); if (Math.hypot(x - cx, y - cy) < 56 * K) return k; }
+    for (let k = 0; k < 14; k++) { if (isStore(k)) continue; const s = slot(k), p = toXY(s.u, s.v); if (Math.hypot(x - p[0], y - p[1]) < 60 * K) return k; }
     return -1;
   }
-  cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const k = pitAt(e); if (k !== hot) { hot = k; dirty = true; } });
-  cv.addEventListener('pointerleave', () => { hot = -1; dirty = true; });
+  cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const k = pitAt(e); if (k !== hot) { hot = k; redraw(); } });
+  cv.addEventListener('pointerleave', () => { if (hot >= 0) { hot = -1; redraw(); } });
   cv.addEventListener('pointerdown', e => {
     if (!cur || cur.over || busy || queue.length) return;
     const k = pitAt(e); if (k < 0) return;
     if (!ctx.isMine(cur.turn) || Math.floor(k / 7) !== cur.turn || !cur.pits[k]) { sfx('bad'); cv.classList.remove('shake'); void cv.offsetWidth; cv.classList.add('shake'); return; }
-    sfx('tap'); ctx.send({ k: k % 7 });
+    ctx.send({ k: k % 7 });
   });
-  layout(); ctx.onResize(() => { if (!dead) layout(); }); ctx.onState(onState);
+  layout();
+  ctx.onResize(() => { if (!dead) layout(); });
+  ctx.onState(s => { queue.push(JSON.parse(JSON.stringify(s))); process(); });
+  // for tests: where each pit is on screen and which stones it holds
+  root._mc = {
+    pit: i => { const s = slot(i), p = toXY(s.u, s.v), r = cv.getBoundingClientRect(); return { x: r.left + p[0], y: r.top + p[1] }; },
+    stones: () => pits.map(l => l.map(s => [s.id, s.c, s.spot, Math.round(s.u), Math.round(s.v)])),
+    busy: () => busy || queue.length > 0 || moving.size > 0
+  };
   return { destroy() { dead = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); root.remove(); } };
 }
 
@@ -341,7 +402,9 @@ const G = {
   colors: ['#14b8a6', '#052e2b'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   options: [
     { id: 'seeds', label: 'Seeds per pit', hint: 'More seeds make longer, wilder turns.', type: 'select', choices: [{ v: 3, label: '3' }, { v: 4, label: '4' }, { v: 5, label: '5' }, { v: 6, label: '6' }], default: 4 },
-    { id: 'capture', label: 'Capture rule', hint: 'Ending in your own empty pit takes the stones across from it.', type: 'toggle', default: true }
+    { id: 'capture', label: 'Capture rule', hint: 'Ending in your own empty pit takes the stones across from it.', type: 'toggle', default: true },
+    { id: 'speed', label: 'Sowing speed', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
+    { id: 'hints', label: 'Highlight your pits', hint: 'Rings the pits you can play.', type: 'toggle', default: true }
   ],
   cover, mount,
   init(players, opts) {

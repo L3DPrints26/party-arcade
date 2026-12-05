@@ -1,7 +1,8 @@
-/* Memory Match: find the 15 gem pairs. Match to score and go again. */
+/* Memory Match: find the gem pairs. Match to score and go again. */
 (function () {
   'use strict';
-  var COLS = 6, ROWS = 5, N = 30, PAIRS = 15, REVEAL_MS = 1200;
+  // board choices by number of pairs: [columns, rows]
+  var BOARDS = { 8: [4, 4], 10: [5, 4], 15: [6, 5] }, REVEALS = { short: 800, normal: 1200, long: 2200 };
 
   /* ---------------- rules ---------------- */
   function shuffle(a) {
@@ -10,20 +11,23 @@
     }
     return a;
   }
-  function init(players) {
-    var tiles = [], i;
-    for (i = 0; i < PAIRS; i++) { tiles.push(i); tiles.push(i); }
+  function init(players, opts) {
+    var PAIRS = opts && BOARDS[opts.pairs] ? +opts.pairs : 15, N = PAIRS * 2;
+    var pool = [], tiles = [], i;
+    for (i = 0; i < 15; i++) pool.push(i);
+    if (PAIRS < 15) shuffle(pool);
+    for (i = 0; i < PAIRS; i++) { tiles.push(pool[i]); tiles.push(pool[i]); }
     shuffle(tiles);
     var st = [], own = [];
     for (i = 0; i < N; i++) { st.push(0); own.push(-1); }
     return {
-      n: players.length, names: players.map(function (p) { return p.name; }),
+      pairs: PAIRS, n: players.length, names: players.map(function (p) { return p.name; }),
       bots: players.map(function (p) { return !!p.bot; }),
       tiles: tiles, st: st, own: own, first: -1, scores: players.map(function () { return 0; }),
       turn: 0, rv: null, seq: 0, mem: players.map(function () { return {}; }), mt: players.map(function () { return {}; }), last: { n: 0, k: 'start' }
     };
   }
-  function over(s) { return s.scores.reduce(function (a, b) { return a + b; }, 0) >= PAIRS; }
+  function over(s) { return s.scores.reduce(function (a, b) { return a + b; }, 0) >= s.tiles.length / 2; }
   function resolve(s) {
     var r = s.rv;
     s.st[r.a] = 0; s.st[r.b] = 0; s.rv = null;
@@ -38,7 +42,7 @@
     }
     if (a.k !== 'flip') return null;
     var i = a.i;
-    if (typeof i !== 'number' || i % 1 !== 0 || i < 0 || i >= N) return null;
+    if (typeof i !== 'number' || i % 1 !== 0 || i < 0 || i >= s.tiles.length) return null;
     if (s.rv) {
       resolve(s);
       if (p !== s.turn) return s;
@@ -64,7 +68,7 @@
   }
   function hiddenList(s) {
     var o = [];
-    for (var i = 0; i < N; i++) if (s.st[i] === 0) o.push(i);
+    for (var i = 0; i < s.tiles.length; i++) if (s.st[i] === 0) o.push(i);
     return o;
   }
   var MEMP = { 1: 0.25, 2: 0.5, 3: 0.72, 4: 0.9, 5: 0.98 }, LAPSE = { 1: 0.3, 2: 0.14, 3: 0.05, 4: 0.015, 5: 0 };
@@ -176,7 +180,7 @@
     '.g-memory-match .pl span.bump{animation:mmbump .45s}' +
     '.g-memory-match .msg{font-size:14px;font-weight:600;min-height:22px;padding:4px 10px;text-align:center}' +
     '.g-memory-match .gridw{flex:1;display:flex;align-items:center;justify-content:center;width:100%;min-height:0}' +
-    '.g-memory-match .grid{display:grid;gap:8px}' +
+    '.g-memory-match .mm-grid{display:grid;gap:8px}' +
     '.g-memory-match .tl{position:relative;perspective:700px;cursor:pointer}' +
     '.g-memory-match .tl .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,.7,.2,1)}' +
     '.g-memory-match .tl.up .in{transform:rotateY(180deg)}' +
@@ -184,12 +188,12 @@
     '.g-memory-match .bk{border:1.5px solid rgba(255,255,255,.35);box-shadow:0 4px 8px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35)}' +
     '.g-memory-match .bk svg{width:100%;height:100%;display:block}' +
     '.g-memory-match .ft{transform:rotateY(180deg);background:linear-gradient(160deg,#27384f,#0d1727);border:1.5px solid rgba(255,255,255,.3);box-shadow:0 4px 8px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}' +
-    '.g-memory-match .ft svg{width:78%;height:78%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}' +
+    '.g-memory-match .ft svg{width:78%;height:78%;}' +
     '.g-memory-match .tl.ok .ft{border-color:var(--oc);box-shadow:0 0 0 2px var(--oc),0 0 16px var(--oc)}' +
     '.g-memory-match .tl.ok{cursor:default;animation:mmpop .5s}' +
     '.g-memory-match .tl.miss .ft{border-color:#ff8a8a}' +
     '.g-memory-match .tl.shk{animation:mmshake .28s}' +
-    '.g-memory-match .foot{font-size:12px;opacity:.75;padding:4px 0 max(12px,env(safe-area-inset-bottom))}' +
+    '.g-memory-match .mm-foot{font-size:12px;opacity:.75;padding:4px 0 max(12px,env(safe-area-inset-bottom))}' +
     '@keyframes mmbump{0%{transform:scale(1)}40%{transform:scale(1.5)}100%{transform:scale(1)}}@keyframes mmpop{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}@keyframes mmshake{0%,100%{translate:0}25%{translate:-5px}75%{translate:5px}}';
 
   function mount(el, ctx) {
@@ -197,15 +201,20 @@
     var root = document.createElement('div');
     root.className = 'g-memory-match';
     el.appendChild(root);
-    root.innerHTML = '<div class="sb"></div><div class="msg"></div><div class="gridw"><div class="grid"></div></div><div class="foot"></div>';
-    var sbEl = root.querySelector('.sb'), msgEl = root.querySelector('.msg'), gridEl = root.querySelector('.grid'), footEl = root.querySelector('.foot'), gw = root.querySelector('.gridw');
+    root.innerHTML = '<div class="sb"></div><div class="msg"></div><div class="gridw"><div class="mm-grid"></div></div><div class="mm-foot"></div>';
+    var sbEl = root.querySelector('.sb'), msgEl = root.querySelector('.msg'), gridEl = root.querySelector('.mm-grid'), footEl = root.querySelector('.mm-foot'), gw = root.querySelector('.gridw');
     var PAL = ['#5cf0ff', '#ffb347', '#ff7bd0', '#9bff6a'];
+    var PAIRS = ctx.opts && BOARDS[ctx.opts.pairs] ? +ctx.opts.pairs : 15, N = PAIRS * 2, COLS = BOARDS[PAIRS][0], ROWS = BOARDS[PAIRS][1];
+    var REVEAL_MS = REVEALS[ctx.opts && ctx.opts.reveal] || 1200;
     var S = null, tiles = [], pls = [], face = [], timers = [], dead = false, rvTimer = 0, rvSeq = -1, built = false, hideT = {};
     function pcol(p) { var c = ctx.players && ctx.players[p] && ctx.players[p].color; return (c && /^#[0-9a-f]{6}$/i.test(c)) ? c : PAL[p % 4]; }
     function later(f, ms) { var t = setTimeout(function () { if (!dead) f(); }, ms); timers.push(t); return t; }
     function layout() {
       var W = gw.clientWidth || 360, H = gw.clientHeight || 520, gap = W < 420 ? 7 : 10;
-      var tw = Math.min((W - 24 - gap * (COLS - 1)) / COLS, ((H - 8 - gap * (ROWS - 1)) / ROWS) * 0.8, 110), th = tw / 0.8;
+      // turn the board sideways on wide screens
+      var wide = W > H * 2; COLS = BOARDS[PAIRS][0]; ROWS = BOARDS[PAIRS][1];
+      if (wide && PAIRS === 15) { COLS = 10; ROWS = 3; } else if (wide && PAIRS === 10) { COLS = 7; ROWS = 3; } else if (wide && PAIRS === 8) { COLS = 8; ROWS = 2; }
+      var tw = Math.min((W - 24 - gap * (COLS - 1)) / COLS, ((H - 8 - gap * (ROWS - 1)) / ROWS) * 0.8, PAIRS < 15 ? 130 : 110), th = tw / 0.8;
       gridEl.style.gridTemplateColumns = 'repeat(' + COLS + ',' + tw + 'px)';
       gridEl.style.gridAutoRows = th + 'px'; gridEl.style.gap = gap + 'px';
     }
@@ -281,8 +290,12 @@
 
   Arcade.register({
     id: 'memory-match', title: 'Memory Match', tagline: 'Flip two. Find the gem pairs.',
-    how: 'On your turn flip two tiles. If the gems match you keep the pair, score a point and go again. If not, they flip back and the next player goes. Whoever finds the most of the 15 pairs wins.',
+    how: 'On your turn flip two tiles. If the gems match you keep the pair, score a point and go again. If not, they flip back and the next player goes. Whoever finds the most pairs wins.',
     colors: ['#14b8a6', '#0a3d49'], kind: 'turn', cat: 'party', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
+    options: [
+      { id: 'pairs', label: 'Board', type: 'select', choices: [{ v: 8, label: '16 tiles' }, { v: 10, label: '20 tiles' }, { v: 15, label: '30 tiles' }], default: 15 },
+      { id: 'reveal', label: 'Time to look', hint: 'How long a miss stays face up.', type: 'select', choices: [{ v: 'short', label: 'Short' }, { v: 'normal', label: 'Normal' }, { v: 'long', label: 'Long' }], default: 'normal' }
+    ],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: mount
   });
 })();

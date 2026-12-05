@@ -285,14 +285,15 @@ function cover() {
 
 const G = {
   id: 'liars-dice', title: 'Bluff Cup', tagline: 'Bid big. Call the bluff.',
-  how: 'Everyone shakes five hidden dice. Take turns bidding how many dice of one face are on the whole table, always raising the bid. Think the last bid is too high? Call liar. The loser of the call loses a die. Last player with dice wins.',
+  how: 'Everyone shakes five hidden dice (or the number you choose). Take turns bidding how many dice of one face are on the whole table, always raising the bid. Think the last bid is too high? Call liar. The loser of the call loses a die. Last player with dice wins.',
   colors: ['#10b981', '#06281f'], kind: 'turn', cat: 'dice', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
-  options: [{ id: 'wild', label: 'Wild ones', hint: 'Ones count as any face, unless the bid is on ones.', type: 'toggle', default: true }],
+  options: [{ id: 'wild', label: 'Wild ones', hint: 'Ones count as any face, unless the bid is on ones.', type: 'toggle', default: true },
+    { id: 'dice', label: 'Dice each', type: 'select', choices: [{ v: 3, label: '3 dice' }, { v: 4, label: '4 dice' }, { v: 5, label: '5 dice' }], default: 5 }],
   revealMs: 5500,
   cover, mount, legal,
   init(players, opts) {
     const n = Math.max(2, Math.min(4, players.length));
-    const s = { cnt: Array(n).fill(5), d: [], bid: null, turn: 0, ph: 'bid', wild: !(opts && opts.wild === false), rd: 0, hist: [{ k: 'r', rd: 0 }], rv: null, ts: 0, bl: Array.from({ length: n }, () => [0, 0]), nm: players.slice(0, n).map(p => String((p && p.name) || 'Player')), n: 0 };
+    const s = { cnt: Array(n).fill([3, 4, 5].indexOf(+(opts && opts.dice)) >= 0 ? +opts.dice : 5), d: [], bid: null, turn: 0, ph: 'bid', wild: !(opts && opts.wild === false), rd: 0, hist: [{ k: 'r', rd: 0 }], rv: null, ts: 0, bl: Array.from({ length: n }, () => [0, 0]), nm: players.slice(0, n).map(p => String((p && p.name) || 'Player')), n: 0 };
     rollFor(s); s.turn = rint(n);
     return s;
   },

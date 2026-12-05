@@ -48,6 +48,17 @@
   };
   const coverCache = {};
   A.coverHTML = g => coverCache[g.id] || (coverCache[g.id] = (() => { try { return g.cover(); } catch (e) { console.error(e); return ''; } })());
+  // Covers are shown as images: the browser draws each one once, instead of keeping hundreds of live SVG shapes and filters.
+  const coverURL = {};
+  A.fillCover = (el, g) => {
+    if (!(g.id in coverURL)) {
+      let s = A.coverHTML(g).trim();
+      if (s && !/<svg[^>]*\sxmlns=/.test(s)) s = s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+      coverURL[g.id] = s ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s) : '';
+    }
+    el.textContent = '';
+    if (coverURL[g.id]) el.append(h('img', { src: coverURL[g.id], alt: '', draggable: 'false', decoding: 'async', onerror: () => { el.innerHTML = A.coverHTML(g); } }));
+  };
   function lum(hex){
     let c = String(hex).replace('#', ''); if (c.length === 3) c = c.replace(/./g, '$&$&');
     const v = [0, 2, 4].map(i => { const x = parseInt(c.substr(i, 2), 16) / 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); });
@@ -57,7 +68,7 @@
   A.accentStyle = g => `--accent:${g.colors[0]};--accent-2:${g.colors[1]};--on-accent:${ink(g.colors[0])}`;
   function coverEl(g, cls){
     const e = h('div', { class: 'cover ' + (cls || ''), style: `background:linear-gradient(150deg,${g.colors[0]},${g.colors[1]})` });
-    e.innerHTML = A.coverHTML(g); return e;
+    A.fillCover(e, g); return e;
   }
   A.coverEl = coverEl;
 
@@ -132,8 +143,8 @@
   A.promptName = promptName;
 
   /* ---------- full screen layer ---------- */
-  A.setLayer = el => { const l = $('#layer'); l.textContent = ''; l.removeAttribute('style'); l.append(el); };
-  A.closeLayer = () => { $('#layer').textContent = ''; };
+  A.setLayer = el => { const l = $('#layer'); l.textContent = ''; l.removeAttribute('style'); l.append(el); $('#hub').style.visibility = 'hidden'; };
+  A.closeLayer = () => { $('#layer').textContent = ''; $('#hub').style.visibility = ''; };
   const lats = new Set();
   A.latBadge = () => { const e = h('span', { class: 'lat hidden' }); lats.add(e); return e; };
   A.showLatency = ms => lats.forEach(e => {
@@ -199,11 +210,12 @@
   function resultInfo(res, players, me){
     let head, tone = 'win';
     if (res.draw) { head = 'Draw'; tone = ''; }
+    else if (res.team) { const mine = me >= 0 && res.team.members.includes(me); head = mine ? 'You win' : me >= 0 ? 'You lose' : res.team.name + ' wins'; tone = me >= 0 && !mine ? 'lose' : 'win'; }
     else if (res.winner == null || res.winner < 0) { head = 'Game over'; tone = ''; }
     else if (res.winner === me) head = 'You win';
     else if (me >= 0 && players.length === 2) { head = 'You lose'; tone = 'lose'; }
     else head = (players[res.winner] ? players[res.winner].name : 'Player') + ' wins';
-    A.sfx(res.draw || res.winner == null ? 'good' : res.winner === me || me < 0 ? 'win' : 'lose');
+    A.sfx(res.team ? (tone === 'lose' ? 'lose' : 'win') : res.draw || res.winner == null ? 'good' : res.winner === me || me < 0 ? 'win' : 'lose');
     const scores = res.scores && res.scores.length === players.length
       ? players.map((p, i) => ({ name: p.name, color: p.color, score: res.scores[i] })).sort((a, b) => b.score - a.score) : null;
     return { head, tone, text: res.text, scores };
@@ -353,7 +365,7 @@
   /* ---------- hub ---------- */
   function tile(g, rail){
     const cv = h('div', { class: 'cover', style: `background:linear-gradient(150deg,${g.colors[0]},${g.colors[1]})` });
-    A.ui.lazy(cv, () => { cv.innerHTML = A.coverHTML(g); });
+    A.ui.lazy(cv, () => A.fillCover(cv, g));
     return h('button', { class: 'tile' + (rail ? ' rail-tile' : ''), style: A.accentStyle(g), onclick: () => { location.hash = '#/play/' + g.id; } },
       cv, h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, g.title), h('div', { class: 'tile-tag' }, g.tagline)));
   }

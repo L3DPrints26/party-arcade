@@ -25,6 +25,7 @@ function levelSpec(L) {
   return { level: L, n, stage: s, goal, limit: Math.ceil(limit), stones, frozen: fz, portals, p4: 0.1, start: 2 + (s >= 4 ? 1 : 0), seed: L * 7727 + 11 };
 }
 function endlessSpec(n) { return { level: 0, n, goal: { type: 'endless' }, limit: 0, stones: 0, frozen: 0, portals: 0, p4: 0.1, start: 2, seed: 4242 + n }; }
+const CLASSIC_SIZES = [3, 4, 5, 6];
 function nextRand(g) { g.rs = (g.rs + 0x6D2B79F5) >>> 0; let t = g.rs; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }
 function newGame(spec, seedOff) {
   const n = spec.n, N = n * n, r = rng(spec.seed * 3 + 1);
@@ -81,7 +82,7 @@ function slide(g, dir) {
 }
 function emptyCells(g) { const o = []; for (let i = 0; i < g.N; i++) if (!g.v[i] && !g.stone[i] && g.por[i] < 0) o.push(i); return o; }
 function spawn(g) {
-  const e = emptyCells(g); if (!e.length) return null; const i = e[(nextRand(g) * e.length) | 0], val = nextRand(g) < g.spec.p4 + (g.spec.goal.type === 'endless' ? 0.015 * (g.tier - 1) : 0) ? 4 : 2;
+  const e = emptyCells(g); if (!e.length) return null; const i = e[(nextRand(g) * e.length) | 0], val = nextRand(g) < g.spec.p4 ? 4 : 2;
   g.v[i] = val; g.id[i] = g.nid++; return { id: g.id[i], cell: i, val };
 }
 function canMove(g) { if (emptyCells(g).length) return true; for (let d = 0; d < 4; d++) { const c = clone(g); if (slide(c, d).changed) return true; } return false; }
@@ -91,15 +92,10 @@ function goalMet(g) {
   const q = g.spec.goal; if (q.type === 'tile') return maxTile(g) >= q.v; if (q.type === 'score') return g.score >= q.score;
   if (q.type === 'make') return g.made >= q.count; if (q.type === 'clear') return obstacles(g) === 0; return false;
 }
-const ENDLESS_TIERS = [0, 2000, 6000, 15000, 35000, 80000];
 function move(g, dir) {
   if (g.over) return null; const o = slide(g, dir); if (!o.changed) return null;
   g.moves++; o.spawn = null;
   if (goalMet(g)) { g.over = 'won'; return o; }
-  if (g.spec.goal.type === 'endless') {
-    let t = 1; while (t < ENDLESS_TIERS.length && g.score >= ENDLESS_TIERS[t]) t++; g.tier = t; g.since++;
-    if (t >= 3 && g.since >= 30) { const e = emptyCells(g); if (e.length > 4) { const i = e[(nextRand(g) * e.length) | 0]; g.stone[i] = 1; g.since = 0; o.newStone = i; } }
-  }
   o.spawn = spawn(g);
   if (g.spec.limit && g.moves >= g.spec.limit) g.over = 'lost'; else if (!canMove(g)) g.over = 'lost';
   return o;
@@ -174,19 +170,22 @@ const CSS = `
 .g-merge-quest .stone{position:absolute;left:0;top:0;border-radius:14%;background:radial-gradient(circle at 35% 30%,#8a8aa3,#4b4a63 60%,#34334a);box-shadow:0 5px 10px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.25) inset;z-index:2;transition:opacity .2s,transform .2s}
 .g-merge-quest .stone.h2::before,.g-merge-quest .stone.h1.dmg::before{content:'';position:absolute;inset:18%;background:linear-gradient(115deg,transparent 46%,rgba(0,0,0,.45) 48% 52%,transparent 54%),linear-gradient(35deg,transparent 56%,rgba(0,0,0,.4) 58% 61%,transparent 63%)}
 .g-merge-quest .stone.brk{opacity:0;transform:scale(1.25)}
-.g-merge-quest .portal{position:absolute;left:0;top:0;border-radius:50%;z-index:1;animation:mqspin 3s linear infinite}
+.g-merge-quest .portal{position:absolute;left:0;top:0;border-radius:50%;z-index:1;}
 @keyframes mqspin{to{transform:var(--t) rotate(360deg)}}
 .g-merge-quest .mq-tools{display:flex;gap:8px;width:100%;max-width:440px}
 .g-merge-quest .bst{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:700;position:relative}
 .g-merge-quest .bst b{display:grid;place-items:center;min-width:22px;height:22px;border-radius:11px;background:var(--accent);color:var(--on-accent);font-size:12px;padding:0 6px}.g-merge-quest .bst[disabled]{opacity:.38}.g-merge-quest .bst.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 22%,var(--surface-2))}
 .g-merge-quest .mq-toast{position:absolute;left:50%;top:92px;transform:translateX(-50%);padding:8px 14px;border-radius:12px;background:var(--surface-3);border:1px solid var(--line-2);font-size:13px;font-weight:700;z-index:12;animation:fade .2s}
-.g-merge-quest .mq-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(4,3,14,.74);backdrop-filter:blur(6px);animation:fade .25s var(--ease)}
+.g-merge-quest .mq-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(4,3,14,.82);animation:fade .25s var(--ease)}
 .g-merge-quest .mq-card{width:100%;max-width:360px;padding:26px 20px 20px;border-radius:26px;text-align:center;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 20%,var(--surface-2)),var(--surface));border:1px solid var(--line-2);box-shadow:0 30px 70px rgba(0,0,0,.5)}
 .g-merge-quest .mq-card h3{font-size:26px;font-weight:800;letter-spacing:-.03em;margin:0 0 4px}.g-merge-quest .mq-card p{margin:0 0 12px;color:var(--muted);font-size:14px}
 .g-merge-quest .stars{display:flex;justify-content:center;gap:8px;margin:10px 0 14px}.g-merge-quest .stars svg{width:46px;height:46px;fill:rgba(160,180,255,.2)}
 .g-merge-quest .stars svg.f{fill:var(--warn);filter:drop-shadow(0 0 8px rgba(255,200,87,.6));animation:mqst .5s var(--ease) both;animation-delay:calc(var(--i)*.18s)}
 @keyframes mqst{0%{transform:scale(.2) rotate(-40deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
 .g-merge-quest .mq-card .row{display:grid;gap:8px}
+.g-merge-quest .mq-classic{display:flex;align-items:center;gap:6px;width:100%;max-width:440px}.g-merge-quest .mq-classic .seg{flex:1}.g-merge-quest .mq-classic .seg button{min-height:40px;padding:0}
+.g-merge-quest .mq-back{flex:none;margin:8px 14px 0}
+.g-merge-quest.classic .mq-goal .mq-bar{display:none}
 `;
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
 const goalText = q => q.type === 'tile' ? 'Reach the ' + q.v + ' tile' : q.type === 'score' ? 'Score ' + q.score + ' points' : q.type === 'make' ? 'Merge ' + q.count + ' tiles into ' + q.v : q.type === 'clear' ? 'Break every stone and thaw every frozen tile' : 'Endless: keep merging';
@@ -195,37 +194,45 @@ function mount(el, ctx) {
   const A = window.Arcade, save = ctx.save;
   const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const root = mk('div', 'g-merge-quest'); el.append(root);
-  const map = mk('div', 'mq-map'), host = mk('div', 'mq-host'), game = mk('div', 'mq-game'), endCard = mk('div', 'mq-end'); map.append(endCard, host); root.append(map, game);
+  const map = mk('div', 'mq-map'), host = mk('div', 'mq-host'), game = mk('div', 'mq-game'), toClassic = mk('button', 'btn primary mq-back', 'Back to classic game'); map.append(toClassic, host); root.append(map, game);
   let ls, how = null, alive = true, g = null, undos = [], uses = { u: 0, s: 0, r: 0 }, removeMode = false, attempt = 0, size = { w: ctx.size.w, h: ctx.size.h }, cs = 60, gap = 8, endless = false, ending = false;
   const tileEls = new Map(), stoneEls = new Map();
   const inv = () => Object.assign({ u: 3, s: 2, r: 2 }, save.get('boost', {}));
   const setInv = v => save.set('boost', v);
   ls = A.ui.levelSelect(host, { count: 100, save, cols: 5, title: 'Merge Quest', onPick: l => startLevel(l) });
-  function paintEnd() {
-    endCard.textContent = ''; const t = mk('div'), best = save.get('endless.best', {}); t.append(mk('b', '', 'Endless mode'), mk('small', '', 'Best ' + [4, 5, 6].map(n => n + 'x' + n + ': ' + (best[n] || 0)).join('  ·  ')));
-    const sz = mk('div', 'sz'); [4, 5, 6].forEach(n => { const b = mk('button', 'btn primary sm', n + 'x' + n); b.onclick = () => startEndless(n); sz.append(b); }); endCard.append(t, sz);
-  }
-  paintEnd();
   const top = mk('div', 'mq-top'), bBack = mk('button', 'btn ghost sm', 'Map'), bHelp = mk('button', 'btn ghost sm', 'Help'), mid = mk('div', 'mid'), tT = mk('b'), tS = mk('small'); mid.append(tT, tS); top.append(bBack, mid, bHelp);
   const goal = mk('div', 'mq-goal'), sw = mk('div', 'mq-sw'), gt = mk('div', 'mq-gt'), gtx = mk('div'), bar = mk('div', 'mq-bar'), barI = mk('i'), mv = mk('div', 'mq-mv'); bar.append(barI); gt.append(gtx, bar); goal.append(sw, gt, mv);
   const wrap = mk('div', 'mq-wrap'), board = mk('div', 'mq-board'); wrap.append(board);
   const tools = mk('div', 'mq-tools'), bU = mk('button', 'bst'), bS = mk('button', 'bst'), bR = mk('button', 'bst'); tools.append(bU, bS, bR);
-  game.append(top, goal, wrap, tools);
-  const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'merge', title: 'How to play', steps: ['Swipe or use arrow keys or WASD. Every tile slides as far as it can. Equal tiles that collide merge into one.', 'Each level has a goal and a move limit. Watch the goal bar at the top.', 'Stone blocks break when a merge happens next to them. Frozen tiles thaw the same way. Portals send tiles to their partner.', 'Boosters: Undo, Shuffle and Remove. You earn more by merging and clearing levels.'] }); };
-  bBack.onclick = leave; bHelp.onclick = () => { mkHow(); how.show(); };
+  // classic controls: board size, new game, undo on/off
+  const classic = mk('div', 'mq-classic'), seg = mk('div', 'seg'), bNew = mk('button', 'btn sm', 'New'), bOpt = mk('button', 'btn sm ghost');
+  const szB = CLASSIC_SIZES.map(n => { const b = mk('button', '', n + 'x' + n); b.onclick = () => { ctx.sfx('tap'); if (!g || g.n !== n) { keep(); startEndless(n); } }; seg.append(b); return b; });
+  classic.append(seg, bNew, bOpt);
+  bNew.onclick = () => { ctx.sfx('tap'); startEndless(g.n, true); };
+  bOpt.onclick = () => { ctx.sfx('tap'); save.set('opt.undo', !save.get('opt.undo', true)); renderHud(); };
+  toClassic.onclick = () => startEndless(save.get('classic.size', 4));
+  // the classic board is saved per size so leaving never loses it
+  function keep() {
+    if (!g || !endless) return;
+    const s = g.over ? null : snap(g); if (s) for (const k of ['v', 'id', 'fz', 'stone']) s[k] = Array.from(s[k]);
+    save.set('classic.' + g.n, s);
+  }
+  game.append(top, classic, goal, wrap, tools);
+  const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'merge', title: 'How to play', steps: ['Swipe or use arrow keys or WASD. Every tile slides as far as it can. Equal tiles that collide merge into one.', 'Classic: pick a board size and keep merging until no move is left. Challenges add goals, move limits and obstacles.', 'Stone blocks break when a merge happens next to them. Frozen tiles thaw the same way. Portals send tiles to their partner.', 'Boosters: Undo, Shuffle and Remove. You earn more by merging and clearing levels.'] }); };
+  bBack.onclick = () => leave(); bHelp.onclick = () => { mkHow(); how.show(); };
   bU.onclick = () => useBoost('u'); bS.onclick = () => useBoost('s'); bR.onclick = () => useBoost('r');
 
   const pos = i => ({ x: gap + (i % g.n) * (cs + gap), y: gap + ((i / g.n) | 0) * (cs + gap) });
   const place = (e, i) => { const p = pos(i); e.style.transform = `translate(${p.x}px,${p.y}px)`; };
   function layout() {
-    if (!g) return; const n = g.n; gap = n >= 7 ? 5 : n >= 6 ? 6 : 8; const bs = Math.max(220, Math.min(size.w - 20, size.h - 270, 520)); cs = Math.floor((bs - gap * (n + 1)) / n);
+    if (!g) return; const n = g.n; gap = n >= 7 ? 5 : n >= 6 ? 6 : 8; const bs = Math.max(220, Math.min(size.w - 20, size.h - (endless ? 318 : 270), 520)); cs = Math.floor((bs - gap * (n + 1)) / n);
     const tot = cs * n + gap * (n + 1); board.style.width = board.style.height = tot + 'px';
     board.querySelectorAll('.bc,.portal,.stone,.tile').forEach(e => { e.style.width = e.style.height = cs + 'px'; });
     board.querySelectorAll('.bc').forEach(e => place(e, +e.dataset.i));
     board.querySelectorAll('.portal').forEach(e => { const p = pos(+e.dataset.i); e.style.setProperty('--t', `translate(${p.x}px,${p.y}px)`); e.style.transform = `translate(${p.x}px,${p.y}px)`; });
     stoneEls.forEach((e, i) => place(e, i)); tileEls.forEach((e, id) => { if (e._i != null) place(e, e._i); e.style.fontSize = fs(e._v) + 'px'; });
   }
-  const fs = v => Math.round(cs * (v >= 1000 ? .3 : v >= 100 ? .38 : .46));
+  const fs = v => Math.round(cs * (v >= 10000 ? .25 : v >= 1000 ? .3 : v >= 100 ? .38 : .46));
   ctx.onResize(s => { size = { w: s.w, h: s.h }; layout(); });
   function styleTile(e, v, fz) { const p = palFor(v); e.style.background = `linear-gradient(180deg,${p[0]},${p[1]})`; e.style.color = p[2]; e.style.fontSize = fs(v) + 'px'; e.firstChild.textContent = v; e._v = v; e.classList.toggle('fz', !!fz); }
   function build() {
@@ -245,8 +252,7 @@ function mount(el, ctx) {
       for (const ev of o.events) { const e = tileEls.get(ev.id); if (!e) continue; e._i = ev.to; place(e, ev.to); if (ev.into) { e.classList.add('gone'); setTimeout(() => { e.remove(); }, 130); tileEls.delete(ev.id); } }
       for (const j of o.broke || []) { const e = stoneEls.get(j); if (e) { e.classList.add('brk'); setTimeout(() => e.remove(), 220); stoneEls.delete(j); } }
       for (const j of o.hurt || []) { const e = stoneEls.get(j); if (e) { e.className = 'stone h1 dmg'; } }
-      if (o.newStone != null) addStone(o.newStone);
-      if (o.spawn) addTile(o.spawn.id, o.spawn.cell, o.spawn.val, 0, true);
+            if (o.spawn) addTile(o.spawn.id, o.spawn.cell, o.spawn.val, 0, true);
     }
     const live = new Set();
     for (let i = 0; i < g.N; i++) if (g.v[i]) { live.add(g.id[i]); let e = tileEls.get(g.id[i]); if (!e) e = addTile(g.id[i], i, g.v[i], g.fz[i], false); e._i = i; place(e, i); if (e._v !== g.v[i]) { styleTile(e, g.v[i], g.fz[i]); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); } else if (!!g.fz[i] !== e.classList.contains('fz')) e.classList.toggle('fz', !!g.fz[i]); }
@@ -257,18 +263,28 @@ function mount(el, ctx) {
   function progress() { const q = g.spec.goal; if (q.type === 'tile') return Math.min(1, Math.log2(Math.max(2, maxTile(g))) / Math.log2(q.v)); if (q.type === 'score') return Math.min(1, g.score / q.score); if (q.type === 'make') return Math.min(1, g.made / q.count); if (q.type === 'clear') return 1 - obstacles(g) / Math.max(1, q.count); return 0; }
   function renderHud() {
     const q = g.spec.goal, left = movesLeft(g);
+    classic.style.display = endless ? '' : 'none'; bS.style.display = bR.style.display = endless ? 'none' : ''; root.classList.toggle('classic', endless);
+    bBack.textContent = endless ? 'Challenges' : 'Map';
     gtx.textContent = goalText(q) + (q.type === 'make' ? '  (' + g.made + '/' + q.count + ')' : q.type === 'score' ? '  (' + g.score + ')' : q.type === 'clear' ? '  (' + obstacles(g) + ' left)' : '');
     const gv = q.v || 2; const p = palFor(q.type === 'tile' || q.type === 'make' ? gv : 2); sw.style.background = q.type === 'endless' ? 'var(--accent)' : `linear-gradient(180deg,${p[0]},${p[1]})`; sw.style.color = p[2]; sw.textContent = q.v || (q.type === 'score' ? 'S' : q.type === 'clear' ? '' : '');
     barI.style.width = (progress() * 100) + '%'; bar.style.display = q.type === 'endless' ? 'none' : '';
     mv.className = 'mq-mv' + (left <= 5 ? ' low' : ''); mv.innerHTML = q.type === 'endless' ? '<b>' + g.score + '</b><small>SCORE</small>' : '<b>' + left + '</b><small>MOVES</small>';
-    tS.textContent = endless ? 'Tier ' + g.tier + '  ·  best ' + (save.get('endless.best', {})[g.n] || 0) : g.n + ' by ' + g.n + (q.type !== 'endless' ? '  ·  score ' + g.score : '');
+    if (endless) {
+      const m = maxTile(g), p2 = palFor(Math.max(2, m)); gtx.textContent = 'Best score ' + Math.max(g.score, save.get('endless.best', {})[g.n] || 0) + '  ·  top tile ' + m;
+      sw.style.background = `linear-gradient(180deg,${p2[0]},${p2[1]})`; sw.style.color = p2[2]; sw.textContent = m;
+      szB.forEach((b, i) => b.classList.toggle('on', CLASSIC_SIZES[i] === g.n));
+      const on = save.get('opt.undo', true); bOpt.textContent = on ? 'Undo: on' : 'Undo: off'; bU.style.display = on ? '' : 'none';
+    } else bU.style.display = '';
+    tT.textContent = endless ? 'Merge Quest' : 'Level ' + g.spec.level; tS.textContent = endless ? 'Swipe or use arrow keys' : g.n + ' by ' + g.n + (q.type !== 'endless' ? '  ·  score ' + g.score : '');
+    if (endless) { bU.textContent = 'Undo last move'; bU.disabled = !undos.length; return; }
     const iv = inv(); const lab = (b, name, k, cap) => { b.textContent = name; const c = mk('b', '', iv[k]); b.append(c); b.disabled = iv[k] <= 0 || uses[k] >= 3 || !!g.over; };
     lab(bU, 'Undo', 'u'); lab(bS, 'Shuffle', 's'); lab(bR, 'Remove', 'r'); bR.classList.toggle('on', removeMode);
   }
   function toast(t) { const e = mk('div', 'mq-toast', t); game.append(e); setTimeout(() => e.remove(), 1600); }
   function earn(kind) { const iv = inv(); if (iv[kind] < 9) { iv[kind]++; setInv(iv); toast('Earned ' + ({ u: 'an Undo', s: 'a Shuffle', r: 'a Remove' })[kind]); } }
   function useBoost(k) {
-    if (!g || g.over) return; const iv = inv(); if (iv[k] <= 0 || uses[k] >= 3) { ctx.sfx('bad'); return; }
+    if (!g || g.over) return; if (endless) { if (k !== 'u' || !undos.length) return; restore(g, undos.pop()); ending = false; resetTiles(); ctx.sfx('whoosh'); keep(); return; }
+    const iv = inv(); if (iv[k] <= 0 || uses[k] >= 3) { ctx.sfx('bad'); return; }
     if (k === 'u') { if (!undos.length) { ctx.sfx('bad'); return; } restore(g, undos.pop()); iv.u--; uses.u++; setInv(iv); resetTiles(); ctx.sfx('whoosh'); }
     else if (k === 's') { undos.push(snap(g)); shuffleTiles(g); iv.s--; uses.s++; setInv(iv); sync(null); ctx.sfx('whoosh'); }
     else { removeMode = !removeMode; ctx.sfx('tap'); }
@@ -291,7 +307,10 @@ function mount(el, ctx) {
     undos.push(before); if (undos.length > 40) undos.shift(); removeMode = false;
     ctx.sfx(g.merges > merges0 ? (maxTile(g) > max0 ? 'good' : 'pop') : 'tap'); sync(o);
     const xp = save.get('xp', 0) + (g.merges - merges0); const kinds = ['u', 's', 'r']; if (Math.floor(xp / 25) > Math.floor((xp - (g.merges - merges0)) / 25)) earn(kinds[Math.floor(xp / 25) % 3]); save.set('xp', xp);
-    if (endless) { const b = save.get('endless.best', {}); if (g.score > (b[g.n] || 0)) { b[g.n] = g.score; save.set('endless.best', b); } }
+    if (endless) {
+      const b = save.get('endless.best', {}); if (g.score > (b[g.n] || 0)) { b[g.n] = g.score; save.set('endless.best', b); } keep(); renderHud();
+      if (maxTile(g) >= 2048 && Math.max(...before.v) < 2048) toast('2048 reached. Keep going.');
+    }
     if (g.over) finish();
   }
   function finish() {
@@ -299,29 +318,32 @@ function mount(el, ctx) {
     let stars = 0; if (win) { const frac = movesLeft(g) / sp.limit; stars = frac >= 0.3 ? 3 : frac >= 0.12 ? 2 : 1; ls.complete(sp.level, stars); earn('u'); if (stars === 3) earn('r'); }
     setTimeout(() => {
       if (!alive) return; const ov = mk('div', 'mq-over'), card = mk('div', 'mq-card'); ov.append(card);
-      if (endless) card.append(mk('h3', '', 'Board full'), mk('p', '', 'Score ' + g.score + '  ·  best tile ' + maxTile(g)));
+      if (endless) card.append(mk('h3', '', 'No moves left'), mk('p', '', 'Score ' + g.score + '  ·  best tile ' + maxTile(g)));
       else card.append(mk('h3', '', win ? 'Level ' + sp.level + ' complete' : g.moves >= sp.limit ? 'Out of moves' : 'No moves left'), mk('p', '', win ? movesLeft(g) + ' moves to spare' : goalText(sp.goal)));
       if (win) { const st = mk('div', 'stars'); for (let i = 0; i < 3; i++) { const w = mk('span'); w.innerHTML = STAR; const s = w.firstChild; s.style.setProperty('--i', i); if (i < stars) s.classList.add('f'); st.append(s); } card.append(st); }
       const row = mk('div', 'row');
       if (win && sp.level < 100) { const n = mk('button', 'btn primary lg', 'Next level'); n.onclick = () => { ov.remove(); startLevel(sp.level + 1); }; row.append(n); }
-      const r = mk('button', win ? 'btn' : 'btn primary lg', endless ? 'Play again' : win ? 'Play again' : 'Try again'); r.onclick = () => { ov.remove(); endless ? startEndless(g.n) : startLevel(sp.level, true); }; row.append(r);
-      const m = mk('button', 'btn ghost', endless ? 'Back' : 'Level map'); m.onclick = () => { ov.remove(); leave(); }; row.append(m); card.append(row); game.append(ov);
+      const r = mk('button', win ? 'btn' : 'btn primary lg', endless ? 'Play again' : win ? 'Play again' : 'Try again'); r.onclick = () => { ov.remove(); endless ? startEndless(g.n, true) : startLevel(sp.level, true); }; row.append(r);
+      const m = mk('button', 'btn ghost', endless ? 'Challenges' : 'Level map'); m.onclick = () => { ov.remove(); leave(); }; row.append(m); card.append(row); game.append(ov);
     }, win ? 600 : 500);
   }
   function begin(spec, isEnd, fresh) {
     const o = game.querySelector('.mq-over'); if (o) o.remove();
-    endless = isEnd; if (fresh) attempt++; g = newGame(spec, attempt); undos = []; uses = { u: 0, s: 0, r: 0 }; removeMode = false; ending = false;
-    root.classList.add('playing'); mkHow(); tT.textContent = isEnd ? 'Endless' : 'Level ' + spec.level; layout(); build();
+    endless = isEnd; if (fresh) attempt++; g = newGame(spec, isEnd ? (Math.random() * 1e6) | 0 : attempt); undos = []; uses = { u: 0, s: 0, r: 0 }; removeMode = false; ending = false;
+    if (isEnd && !fresh) { const s = save.get('classic.' + spec.n, null); if (s && s.v && s.v.length === g.N) restore(g, s); }
+    if (isEnd) { save.set('classic.size', spec.n); wrap.style.display = ''; }
+    root.classList.add('playing'); mkHow(); layout(); build();
   }
   function startLevel(l, fresh) { begin(levelSpec(l), false, fresh); }
-  function startEndless(n) { begin(endlessSpec(n), true, true); }
-  function leave() { root.classList.remove('playing'); g = null; const o = game.querySelector('.mq-over'); if (o) o.remove(); ls.refresh(); paintEnd(); }
-  return { destroy() { alive = false; removeEventListener('keydown', onKey); how && how.close(); ls && ls.destroy(); root.remove(); } };
+  function startEndless(n, fresh) { begin(endlessSpec(n), true, !!fresh); }
+  function leave() { keep(); root.classList.remove('playing'); g = null; endless = false; const o = game.querySelector('.mq-over'); if (o) o.remove(); ls.refresh(); }
+  startEndless(CLASSIC_SIZES.includes(save.get('classic.size', 4)) ? save.get('classic.size', 4) : 4);
+  return { destroy() { keep(); alive = false; removeEventListener('keydown', onKey); how && how.close(); ls && ls.destroy(); root.remove(); } };
 }
 
 const SPEC = {
-  id: 'merge-quest', title: 'Merge Quest', tagline: '100 merge goals plus endless', cat: 'puzzle', kind: 'solo',
-  how: 'Swipe to slide tiles. Equal tiles merge and double. Each level sets a goal and a move limit: reach a tile, hit a score, make a number of merges or clear obstacles. Stone, ice and portals join in as you go.',
+  id: 'merge-quest', title: 'Merge Quest', tagline: 'Classic merging, plus 100 challenges', cat: 'puzzle', kind: 'solo',
+  how: 'Swipe to slide tiles. Equal tiles merge and double. Classic play runs until the board locks, on 3x3 to 6x6. In Challenges each level sets a goal and a move limit: reach a tile, hit a score, make a number of merges or clear obstacles. Stone, ice and portals join in as you go.',
   colors: ['#eab308', '#3d2a04'], players: { min: 1, max: 1 }, modes: [],
   cover() {
     const tiles = [[0, 0, 2], [1, 0, 4], [2, 0, 8], [3, 0, 16], [0, 1, 128], [1, 1, 64], [2, 1, 32], [3, 1, 4], [0, 2, 256], [1, 2, 2], [3, 2, 64], [0, 3, 512], [2, 3, 8], [3, 3, 1024]];

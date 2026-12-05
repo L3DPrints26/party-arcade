@@ -242,7 +242,7 @@ const CSS = `
 .g-link-flow .stat{font-size:12.5px;color:#9aa6cf;font-variant-numeric:tabular-nums}
 .g-link-flow canvas{flex:none;touch-action:none;border-radius:18px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
 .g-link-flow .tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.g-link-flow .win{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(4,7,18,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:lffade .25s ease}
+.g-link-flow .win{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(4,7,18,.8);animation:lffade .25s ease}
 .g-link-flow .wcard{width:100%;max-width:340px;padding:22px 20px 18px;border-radius:24px;text-align:center;background:linear-gradient(180deg,#1a2650,#0f1736);border:1px solid rgba(160,180,255,.26);box-shadow:0 24px 70px rgba(0,0,0,.6)}
 .g-link-flow .wcard h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.03em}
 .g-link-flow .wcard p{margin:0 0 12px;color:#9aa6cf;font-size:14px}
@@ -272,8 +272,8 @@ function mount(host, ctx) {
   const canvas = mk('canvas', null, null, playw), g = canvas.getContext('2d');
   const stat = mk('div', 'stat', '', playw);
   const tools = mk('div', 'tools', null, playw);
-  const bUndo = mk('button', 'btn sm', 'Undo', tools), bHint = mk('button', 'btn sm', 'Hint', tools), bRe = mk('button', 'btn sm', 'Restart', tools), bHelp = mk('button', 'btn sm ghost', 'How to play', tools);
-  let dead = false, lv = null, paths = [], cur = -1, stroking = false, off = [0, 0], lastPhys = null, moves = 0, hintUsed = false, solved = false, hist = [], snapStr = '', winT = 0, dirty = true, S = 40, OX = 0, OY = 0, raf = 0, dpr = 1, W = 0, H = 0;
+  const bUndo = mk('button', 'btn sm', 'Undo', tools), bHint = mk('button', 'btn sm', 'Hint', tools), bRe = mk('button', 'btn sm', 'Restart', tools), bHelp = mk('button', 'btn sm ghost', 'Help', tools), bFill = mk('button', 'btn sm ghost', '', tools);
+  let pid = null, needFill = ctx.save.get('opt.fill', true) !== false, dead = false, lv = null, paths = [], cur = -1, stroking = false, off = [0, 0], lastPhys = null, moves = 0, hintUsed = false, solved = false, hist = [], snapStr = '', winT = 0, dirty = true, S = 40, OX = 0, OY = 0, raf = 0, dpr = 1, W = 0, H = 0;
   const sfx = n => { try { ctx.sfx(n); } catch (e) {} };
 
   const ls = Arcade.ui.levelSelect(mapH, { count: COUNT, save: ctx.save, cols: 5, title: 'Link Flow', onPick: startLevel });
@@ -356,6 +356,26 @@ function mount(host, ctx) {
     if (lv.kind[c] === 3 && p[j + 1] === lv.partner[c]) return j + 1;
     return j;
   }
+  const joined = (p, i) => p.length > 1 && lv.endOf[p[p.length - 1]] === i && p[p.length - 1] !== p[0];
+  // Walk the pipe toward the cell under the finger, so diagonal or slightly sloppy drags never stall it.
+  function walkTo(cx, cy) {
+    for (let k = 0; k < lv.n * 2; k++) {
+      const p = paths[cur], h = p[p.length - 1], tx = cx + off[0], ty = cy + off[1];
+      if (tx < 0 || ty < 0 || tx >= lv.n || ty >= lv.n) return;
+      const t = ty * lv.n + tx, dx = tx - X(h), dy = ty - Y(h), dist = Math.abs(dx) + Math.abs(dy);
+      if (!dist) return;
+      if (lv.kind[t] !== 2 && p.indexOf(t) >= 0) { tryStep(t); return; }
+      if (dist > 4) return;
+      const opt = [];
+      if (dx) opt.push([h + Math.sign(dx), Math.abs(dx)]);
+      if (dy) opt.push([h + Math.sign(dy) * lv.n, Math.abs(dy)]);
+      const cost = c => { const o = occHit(c); return o && o.pi !== cur ? 1 : 0; };
+      opt.sort((a, b) => cost(a[0]) - cost(b[0]) || b[1] - a[1]);
+      let moved = false;
+      for (const [c] of opt) { const len = p.length, last = p[len - 1]; tryStep(c); const q = paths[cur]; if (q.length !== len || q[q.length - 1] !== last) { moved = true; if (lv.kind[c] === 2 && dist === 1) return; break; } }
+      if (!moved) return;
+    }
+  }
   function begin(c) {
     let ci = lv.endOf[c];
     const before = snap();
@@ -371,7 +391,7 @@ function mount(host, ctx) {
   }
   function testWin() {
     if (solved || !lv) return;
-    if (check(lv, paths)) { solved = true; winT = performance.now(); sfx('win'); setTimeout(() => { if (!dead) showWin(); }, 650); }
+    if (check(lv, paths) || (!needFill && paths.every(joined))) { solved = true; winT = performance.now(); sfx('win'); setTimeout(() => { if (!dead) showWin(); }, 650); }
   }
 
   /* ---- level flow ---- */
@@ -424,7 +444,8 @@ function mount(host, ctx) {
     lv.ends.forEach((e, i) => { const p = paths[i]; if (p.length > 1 && lv.endOf[p[p.length - 1]] === i && p[p.length - 1] !== p[0]) linked++; p.forEach(c => { if (lv.kind[c] !== 2) cov[c] = 1; }); });
     for (let c = 0; c < cov.length; c++) { if (lv.kind[c] === 0 || lv.kind[c] === 3) { need++; if (cov[c]) fill++; } }
     const pct = need ? Math.round(100 * fill / need) : 100;
-    stat.textContent = linked + ' of ' + lv.k + ' pipes linked  ·  ' + pct + '% filled';
+    stat.textContent = linked === lv.k && pct < 100 && needFill ? 'All linked. Now fill every empty square.' : linked + ' of ' + lv.k + ' pipes linked  ·  ' + pct + '% filled';
+    bFill.textContent = needFill ? 'Fill board: on' : 'Fill board: off';
     progI.style.width = pct + '%';
     bUndo.disabled = !hist.length; bUndo.style.opacity = hist.length ? 1 : .45;
   }
@@ -435,9 +456,9 @@ function mount(host, ctx) {
     const w = ctx.size.w || host.clientWidth, h = ctx.size.h || host.clientHeight;
     const avail = Math.max(120, Math.min(w - 24, h - 196, 560));
     S = Math.floor(avail / lv.n); W = S * lv.n; H = W;
-    dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-    dirty = true;
+    dirty = true; kick();
   }
   const cc = c => [(X(c) + .5) * S, (Y(c) + .5) * S];
   function runs(p) {
@@ -488,7 +509,7 @@ function mount(host, ctx) {
     for (let c = 0; c < n * n; c++) if (kind[c] === 3) {
       const [px, py] = cc(c); const pair = Math.min(c, lv.partner[c]); seenP[pair] = seenP[pair] == null ? Object.keys(seenP).length : seenP[pair];
       const hue = ['#e2e8f0', '#fcd34d', '#f9a8d4'][seenP[pair] % 3];
-      g.save(); g.shadowColor = hue; g.shadowBlur = S * .3; g.strokeStyle = hue; g.lineWidth = Math.max(2, S * .07);
+      g.save(); g.strokeStyle = hue; g.lineWidth = Math.max(2, S * .07);
       g.beginPath(); g.arc(px, py, S * .36, 0, 7); g.stroke(); g.globalAlpha = .6; g.lineWidth = Math.max(1.5, S * .05); g.beginPath(); g.arc(px, py, S * .22, 0, 7); g.stroke(); g.restore();
     }
     // pipes
@@ -498,7 +519,7 @@ function mount(host, ctx) {
     paths.forEach((p, i) => {
       if (p.length < 1) return;
       const col = PAL[i], rs = runs(p);
-      g.save(); g.shadowColor = col; g.shadowBlur = S * (.34 + pulse * .3); g.strokeStyle = col; g.lineWidth = S * .38;
+      g.save(); g.strokeStyle = alpha(col, .22 + pulse * .2); g.lineWidth = S * (.54 + pulse * .1); rs.forEach(strokeRun); g.strokeStyle = col; g.lineWidth = S * .38;
       rs.forEach(strokeRun); g.restore();
       g.strokeStyle = mix(col, .45); g.lineWidth = S * .14; g.globalAlpha = .75; rs.forEach(strokeRun); g.globalAlpha = 1;
     });
@@ -517,8 +538,8 @@ function mount(host, ctx) {
     lv.ends.forEach((e, i) => {
       const col = PAL[i], p = paths[i], linked = p.length > 1 && lv.endOf[p[p.length - 1]] === i && p[p.length - 1] !== p[0];
       e.forEach(c => {
-        const [px, py] = cc(c), r = S * (linked ? .31 : .33 + .02 * Math.sin(now / 300 + i));
-        g.save(); g.shadowColor = col; g.shadowBlur = S * .4;
+        const [px, py] = cc(c), r = S * (linked ? .31 : .34);
+        g.save(); g.fillStyle = alpha(col, .22); g.beginPath(); g.arc(px, py, r * 1.28, 0, 7); g.fill();
         const rg = g.createRadialGradient(px - r * .35, py - r * .4, r * .1, px, py, r); rg.addColorStop(0, mix(col, .75)); rg.addColorStop(.55, col); rg.addColorStop(1, mix(col, .45, [0, 0, 0]));
         g.fillStyle = rg; g.beginPath(); g.arc(px, py, r, 0, 7); g.fill(); g.restore();
         g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.5; g.beginPath(); g.arc(px, py, r * .62, Math.PI * 1.1, Math.PI * 1.6); g.stroke();
@@ -526,13 +547,15 @@ function mount(host, ctx) {
     });
     if (stroking && cur >= 0 && paths[cur].length) { const h = cc(paths[cur][paths[cur].length - 1]); g.fillStyle = alpha(PAL[cur], .35); g.beginPath(); g.arc(h[0], h[1], S * .5, 0, 7); g.fill(); }
   }
+  // draws only when something changed (and briefly after a win)
+  function kick() { if (!raf && !dead) raf = requestAnimationFrame(loop); }
   function loop(now) {
-    raf = requestAnimationFrame(loop);
+    raf = 0;
     if (!lv || !root.classList.contains('playing')) return;
-    const anim = solved && now - winT < 2400;
-    if (dirty || anim || !solved) { draw(now); dirty = false; }
+    const anim = solved && now - winT < 1200;
+    if (dirty || anim) { draw(now); dirty = false; }
+    if (anim) kick();
   }
-  raf = requestAnimationFrame(loop);
 
   /* ---- input ---- */
   function cellAt(e) {
@@ -540,28 +563,28 @@ function mount(host, ctx) {
     return { x, y, cx: Math.floor(x / S), cy: Math.floor(y / S) };
   }
   canvas.addEventListener('pointerdown', e => {
-    if (!lv || solved) return; e.preventDefault();
+    if (!lv || solved || stroking) return; e.preventDefault();
     const p = cellAt(e); if (p.cx < 0 || p.cy < 0 || p.cx >= lv.n || p.cy >= lv.n) return;
-    if (begin(p.cy * lv.n + p.cx)) { try { canvas.setPointerCapture(e.pointerId); } catch (er) {} lastPhys = p; sfx('tap'); }
+    if (begin(p.cy * lv.n + p.cx)) { try { canvas.setPointerCapture(e.pointerId); } catch (er) {} pid = e.pointerId; lastPhys = p; sfx('tap'); kick(); }
   });
   canvas.addEventListener('pointermove', e => {
-    if (!stroking) return; e.preventDefault();
+    if (!stroking || e.pointerId !== pid) return; e.preventDefault();
     const q = cellAt(e), a = lastPhys, dist = Math.hypot(q.x - a.x, q.y - a.y), steps = Math.max(1, Math.ceil(dist / (S * .22)));
     let lastC = a.cx + ',' + a.cy;
     for (let t = 1; t <= steps; t++) {
       const x = a.x + (q.x - a.x) * t / steps, y = a.y + (q.y - a.y) * t / steps, cx = Math.floor(x / S), cy = Math.floor(y / S), key = cx + ',' + cy;
       if (key === lastC) continue; lastC = key;
-      const vx = cx + off[0], vy = cy + off[1];
-      if (vx < 0 || vy < 0 || vx >= lv.n || vy >= lv.n) continue;
-      tryStep(vy * lv.n + vx);
+      walkTo(cx, cy);
     }
-    lastPhys = q;
+    lastPhys = q; if (dirty) { refreshUI(); kick(); }
   });
-  const up = () => { endStroke(); };
-  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  const up = e => { if (e.pointerId !== pid) return; endStroke(); kick(); };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('lostpointercapture', up);
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   backB.addEventListener('click', toMap);
   bUndo.addEventListener('click', undo); bHint.addEventListener('click', hint); bRe.addEventListener('click', restart); bHelp.addEventListener('click', () => how.show());
+  bFill.addEventListener('click', () => { needFill = !needFill; ctx.save.set('opt.fill', needFill); sfx('tap'); refreshUI(); testWin(); kick(); });
+  [bUndo, bHint, bRe].forEach(b => b.addEventListener('click', kick));
   ctx.onResize(() => { if (!dead) layout(); });
   return { destroy() { dead = true; cancelAnimationFrame(raf); try { how.close(); ls.destroy(); } catch (e) {} root.remove(); } };
 }

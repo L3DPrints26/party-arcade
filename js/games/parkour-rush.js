@@ -247,6 +247,13 @@
     return Q.x - P.x > 0.45 * vT(P.x, T.n) * H ? Q.x - P.x : -2;
   }
 
+  // Highest track this device has unlocked. In Node tests there is no platform storage, so nothing is locked.
+  function unlockedTrack() {
+    if (!Arcade.saveFor) return 60;
+    const pr = Arcade.saveFor('parkour-rush').get('prog', null);
+    return clamp((pr && pr.u) | 0 || 1, 1, 60);
+  }
+
   // ---------- game ----------
   const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); return m + ':' + (t - m * 60 < 10 ? '0' : '') + (t - m * 60).toFixed(1); };
   const game = {
@@ -260,7 +267,7 @@
     players: { min: 1, max: 4 },
     modes: ['ai', 'local', 'party'],
     options: [
-      { id: 'track', label: 'Track', hint: '1 to 60, harder as the number grows', type: 'number', min: 1, max: 60, default: 1 },
+      { id: 'track', label: 'Track', hint: 'Finish a track to unlock the next (60 in all)', type: 'number', min: 1, get max() { return unlockedTrack(); }, default: 1 },
       { id: 'race', label: 'Mode', hint: 'Time trial: you against the ghosts', type: 'select', choices: [{ v: 'race', label: 'Race' }, { v: 'trial', label: 'Time trial' }], default: 'race' }
     ],
 
@@ -308,7 +315,7 @@
 
     init(players, opts) {
       opts = opts || {};
-      const n = clamp(Math.round(+opts.track) || 1, 1, 60), T = gen(n);
+      const n = clamp(Math.round(+opts.track) || 1, 1, unlockedTrack()), T = gen(n);
       const P = players.map((pl, i) => ({
         x: T.cps[0][0] - i * 12, y: 600, u: 0, v: 0, g: 1, co: COY, jb: 0, j: 0, d: 0, sl: 0, wl: 0, aj: 0, zp: 0, zc: 0, bo: 0, st: 0, de: 0, cp: 0, fin: 0, jp: 0, mv: 0
       }));
@@ -392,9 +399,17 @@
       const me = ctx.me, cols = (i) => (ctx.players && ctx.players[i] && ctx.players[i].color) || PCOL[i % 4];
       const nm = (i) => (ctx.name ? ctx.name(i) : 'P' + (i + 1));
       const sv = ctx.save || { get: (k, f) => f, set() { } };
+      const skies = new Map();
+      function sky(vw, vh, th) {
+        const key = th.n + vw + 'x' + vh; let s = skies.get(key); if (s) return s;
+        s = D.createElement('canvas'); s.width = Math.max(1, Math.round(vw)); s.height = Math.max(1, Math.round(vh)); const k = s.getContext('2d');
+        const g = k.createLinearGradient(0, 0, 0, vh); g.addColorStop(0, th.sky[0]); g.addColorStop(1, th.sky[1]); k.fillStyle = g; k.fillRect(0, 0, vw, vh);
+        const sx = vw * 0.72, sy = vh * 0.2, sg = k.createRadialGradient(sx, sy, 4, sx, sy, vw * 0.4); sg.addColorStop(0, th.acc + 'aa'); sg.addColorStop(1, th.acc + '00'); k.fillStyle = sg; k.fillRect(0, 0, vw, vh);
+        skies.set(key, s); return s;
+      }
       function fit() {
         const sz = ctx.size || { w: el.clientWidth, h: el.clientHeight };
-        VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0); dpr = Math.min(2, window.devicePixelRatio || 1);
+        VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0); skies.clear(); dpr = Math.min(1.5, window.devicePixelRatio || 1);
         root.style.width = VW + 'px'; root.style.height = VH + 'px'; cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr);
       }
       fit(); if (ctx.onResize) ctx.onResize(fit);
@@ -409,9 +424,9 @@
         const bs = pr.s[cur.tr] || 0, bb = pr.b[cur.tr];
         const nb = !bb || t < bb;
         pr.s[cur.tr] = Math.max(bs, stars); if (nb) pr.b[cur.tr] = Math.round(t * 100) / 100;
-        const opened = cur.tr < 60 && pr.u <= cur.tr; if (opened) pr.u = cur.tr + 1;
+        const opened = cur.tr < 60 && pr.u === cur.tr; if (opened) pr.u = cur.tr + 1;
         sv.set('prog', pr);
-        banner = 'Finished in ' + fmt(t) + '  ' + '*'.repeat(stars) + (nb ? '  New best' : '') + (opened ? '  Track ' + (cur.tr + 1) + ' unlocked' : ''); bannerT = 6;
+        banner = 'Finished in ' + fmt(t) + '  ' + stars + (stars === 1 ? ' star' : ' stars') + (nb ? '  New best' : '') + (opened ? '  Track ' + (cur.tr + 1) + ' unlocked' : ''); bannerT = 6;
       }
       function onEvents(s) {
         if (lastEv < 0) { lastEv = s.en; return; }
@@ -432,7 +447,9 @@
         if (prv) iv = clamp(iv * 0.8 + (tc - tp) * 0.2, 20, 100);
         onEvents(s);
         if (s.cd > 0) { const cc = Math.ceil(s.cd); if (cc !== lastCd && cc <= 3) ctx.sfx('tick'); lastCd = cc; } else lastCd = 0;
-        if (!doneSave && me >= 0 && s.P[me] && s.P[me].fin) { doneSave = true; try { saveProg(s.P[me]); } catch (e) { } }
+        // pass and play (me < 0): the first human to finish counts
+        const fin = me >= 0 ? s.P[me] : s.P.filter((P, i) => P.fin && !(ctx.players[i] && ctx.players[i].bot)).sort((a, b) => a.fin - b.fin)[0];
+        if (!doneSave && fin && fin.fin) { doneSave = true; try { saveProg(fin); } catch (e) { } }
       });
 
       // ---- input ----
@@ -473,10 +490,8 @@
       // ---- drawing ----
       const lerp = (a, b, t) => a + (b - a) * t;
       function layers(vx, vy, vw, vh, left, top, s, th, T) {
-        const g = c.createLinearGradient(0, vy, 0, vy + vh); g.addColorStop(0, th.sky[0]); g.addColorStop(1, th.sky[1]); c.fillStyle = g; c.fillRect(vx, vy, vw, vh);
+        c.drawImage(sky(vw, vh, th), vx, vy, vw, vh);
         if (T.th === 3 || T.th === 5) { c.fillStyle = 'rgba(255,255,255,0.5)'; for (let i = 0; i < 30; i++) { const hx = hash(i * 3.1) * vw, hy = hash(i * 7.7) * vh * 0.5; c.fillRect(vx + hx, vy + hy, 1.5, 1.5); } }
-        const sunx = vx + vw * 0.72, suny = vy + vh * 0.2;
-        const sg = c.createRadialGradient(sunx, suny, 4, sunx, suny, vw * 0.4); sg.addColorStop(0, th.acc + 'aa'); sg.addColorStop(1, th.acc + '00'); c.fillStyle = sg; c.fillRect(vx, vy, vw, vh);
         const fac = [0.12, 0.26, 0.45], sp = [260, 200, 150], base = [0.62, 0.72, 0.8];
         for (let L = 0; L < 3; L++) {
           c.fillStyle = th.lay[L]; const stp = sp[L], i0 = Math.floor((left * fac[L]) / stp) - 1, n = Math.ceil(vw / s / stp) + 3;
@@ -494,7 +509,7 @@
           }
         }
       }
-      function runnerDraw(x, y, col, ph, st, alpha, name, own) {
+      function runnerDraw(x, y, col, ph, st, alpha, name, own, lift) {
         c.save(); c.translate(x, y); c.globalAlpha = alpha;
         const air = !st.g, sl = st.sl, wl = st.wl;
         c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(0, 1, 15, 4, 0, 0, 6.283); c.fill();
@@ -521,7 +536,7 @@
           leg(sw, col); arm(sw2, col);
         }
         c.restore();
-        if (name) { c.globalAlpha = 0.9; c.fillStyle = '#fff'; c.font = '700 11px ui-sans-serif,system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(name, x, y - 62); c.globalAlpha = 1; }
+        if (name) { c.globalAlpha = 0.9; c.fillStyle = '#fff'; c.font = '700 11px ui-sans-serif,system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(name, x, y - 62 - (lift || 0)); c.globalAlpha = 1; }
       }
       function shade(hex, k) {
         const n = parseInt(hex.slice(1), 16), f = (v) => Math.round(clamp(k < 0 ? v * (1 + k) : v + (255 - v) * k, 0, 255));
@@ -549,11 +564,10 @@
             if (seen[idx]) continue; seen[idx] = 1; const e = T.E[idx];
             if (e.t === 0) {
               const hh = Math.min(e.h, ybot - e.y + 10);
-              const g = c.createLinearGradient(0, e.y, 0, e.y + Math.min(hh, 300)); g.addColorStop(0, th.face); g.addColorStop(1, th.deep);
-              c.fillStyle = g; c.fillRect(e.x, e.y, e.w, hh);
+              c.fillStyle = th.face; c.fillRect(e.x, e.y, e.w, hh); if (hh > 90) { c.fillStyle = th.deep; c.fillRect(e.x, e.y + 90, e.w, hh - 90); }
               c.fillStyle = th.top; c.fillRect(e.x, e.y, e.w, 7); c.fillStyle = 'rgba(255,255,255,0.28)'; c.fillRect(e.x, e.y, e.w, 2);
               c.fillStyle = 'rgba(0,0,0,0.18)'; for (let xx = Math.ceil(e.x / 60) * 60; xx < e.x + e.w; xx += 60) c.fillRect(xx, e.y + 9, 2, Math.min(hh, 180));
-              if (T.th === 3) { c.shadowColor = th.top; c.shadowBlur = 12; c.fillStyle = th.top; c.fillRect(e.x, e.y, e.w, 3); c.shadowBlur = 0; }
+              if (T.th === 3) { c.fillStyle = th.top; c.globalAlpha = 0.28; c.fillRect(e.x, e.y - 5, e.w, 12); c.globalAlpha = 1; }
               if (e.h < 400 && e.w < 100) { c.strokeStyle = 'rgba(0,0,0,0.2)'; c.lineWidth = 2; c.strokeRect(e.x + 4, e.y + 10, e.w - 8, e.h - 14); }
             } else if (e.t === 1) {
               c.fillStyle = '#d7dcea'; c.beginPath(); for (let xx = e.x; xx < e.x + e.w - 4; xx += 14) { c.moveTo(xx, e.y + 18); c.lineTo(xx + 7, e.y); c.lineTo(xx + 14, e.y + 18); } c.fill();
@@ -569,8 +583,8 @@
             } else if (e.t === 4) {
               const g = c.createLinearGradient(e.x, 0, e.x + e.w, 0); g.addColorStop(0, th.face); g.addColorStop(1, th.top); c.fillStyle = g; c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(e.x + e.w, e.y - 30); c.lineTo(e.x + e.w, e.y); c.fill();
             } else if (e.t === 5) {
-              c.fillStyle = '#1a2a22'; c.fillRect(e.x, e.y - 4, e.w, 4); c.strokeStyle = '#4dffa0'; c.lineWidth = 4; c.shadowColor = '#4dffa0'; c.shadowBlur = 10;
-              const o = (tt * 60) % 24; for (let xx = e.x + 6; xx < e.x + e.w - 14; xx += 24) { c.beginPath(); c.moveTo(xx + o % 24 * 0, e.y - 2); c.lineTo(xx + 10, e.y - 12 - 0); c.lineTo(xx + 20, e.y - 2); c.stroke(); } c.shadowBlur = 0;
+              c.fillStyle = '#1a2a22'; c.fillRect(e.x, e.y - 4, e.w, 4); c.strokeStyle = '#4dffa0'; c.lineWidth = 4;
+              const o = (tt * 60) % 24; for (let xx = e.x + 6; xx < e.x + e.w - 14; xx += 24) { c.beginPath(); c.moveTo(xx + o % 24 * 0, e.y - 2); c.lineTo(xx + 10, e.y - 12 - 0); c.lineTo(xx + 20, e.y - 2); c.stroke(); }
             } else if (e.t === 6) {
               c.strokeStyle = '#cfd6ea'; c.lineWidth = 3; c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(e.a, e.b); c.stroke();
               c.fillStyle = '#5b6482'; c.fillRect(e.x - 4, e.y - 6, 8, 100); c.fillRect(e.a - 4, e.b - 6, 8, 100);
@@ -613,14 +627,14 @@
           if (P.g && !P.sl && Math.abs(P.u) > 100 && ci === 0 && Math.random() < dt * 14) spawn(pp[0] - 8, pp[1], 1, 'rgba(230,224,210,0.7)', 40, 25);
           if (P.bo) { c.strokeStyle = 'rgba(125,232,255,0.5)'; c.lineWidth = 3; for (let q = 0; q < 3; q++) { c.beginPath(); c.moveTo(pp[0] - 20 - q * 14, pp[1] - 12 - q * 9); c.lineTo(pp[0] - 60 - q * 14, pp[1] - 12 - q * 9); c.stroke(); } }
           if (P.zp) { const z = T.E[P.zp - 1]; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.moveTo(pp[0], pp[1] - 44); c.lineTo(pp[0], pp[1] - 62); c.stroke(); }
-          runnerDraw(pp[0], pp[1], cols(i), ph, P, isF ? 1 : (ghost ? 0.5 : 0.8), isF ? '' : nm(i).slice(0, 10), isF);
+          runnerDraw(pp[0], pp[1], cols(i), ph, P, isF ? 1 : (ghost ? 0.5 : 0.8), isF ? '' : nm(i).slice(0, 10), isF, i * 13);
         }
         c.restore();
         // HUD
         const P0 = cur.P[foc];
         c.save(); c.beginPath(); c.rect(vx, vy, vw, vh); c.clip(); c.textBaseline = 'top';
         const fs = clamp(vh * 0.05, 13, 22);
-        c.font = '800 ' + fs + 'px ui-sans-serif,system-ui,sans-serif'; c.textAlign = 'left'; c.fillStyle = '#fff'; c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 6;
+        c.font = '800 ' + fs + 'px ui-sans-serif,system-ui,sans-serif'; c.textAlign = 'left'; c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillText(fmt(P0.fin || cur.t), vx + 13, vy + 11); c.fillStyle = '#fff';
         c.fillText(fmt(P0.fin || cur.t), vx + 12, vy + 10);
         if (n > 1) { let rank = 1; for (let i = 0; i < n; i++) if (i !== foc && (cur.P[i].fin ? !P0.fin || cur.P[i].fin < P0.fin : !P0.fin && cur.P[i].x > P0.x)) rank++; c.textAlign = 'right'; c.fillText(cur.race ? 'Place ' + rank + '/' + n : 'Ghost ' + (rank > 1 ? 'ahead' : 'behind'), vx + vw - 12, vy + 10); }
         c.shadowBlur = 0;
@@ -651,7 +665,7 @@
           c.font = '800 ' + Math.min(VW, VH) * 0.052 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 8;
           c.fillText('Track ' + cur.tr + '  ' + th.n, VW / 2, VH * 0.62);
           c.font = '600 ' + Math.min(VW, VH) * 0.04 + 'px ui-sans-serif,system-ui,sans-serif'; c.globalAlpha = 0.85;
-          c.fillText((stt ? '*'.repeat(stt) + '  ' : '') + (bb ? 'Best ' + fmt(bb) : 'No time yet') + '   Par ' + fmt(T.par), VW / 2, VH * 0.62 + Math.min(VW, VH) * 0.07); c.globalAlpha = 1; c.shadowBlur = 0;
+          c.fillText((stt ? stt + ' of 3 stars   ' : '') + (bb ? 'Best ' + fmt(bb) : 'No time yet') + '   Par ' + fmt(T.par), VW / 2, VH * 0.62 + Math.min(VW, VH) * 0.07); c.globalAlpha = 1; c.shadowBlur = 0;
         }
         if (bannerT > 0) { bannerT -= dt; c.globalAlpha = Math.min(1, bannerT); c.font = '800 ' + Math.min(VW, VH) * 0.05 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 10; c.fillText(banner, VW / 2, VH * 0.3); c.shadowBlur = 0; c.globalAlpha = 1; }
       }

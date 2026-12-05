@@ -18,6 +18,8 @@ function stepsFor(b, i) {
   }
   return { caps, moves };
 }
+// FORCE: captures are mandatory (standard). Set from the state before searching.
+let FORCE = true;
 function legal(b, turn, chain) {
   const caps = [], moves = [];
   for (let i = 0; i < 64; i++) {
@@ -27,7 +29,7 @@ function legal(b, turn, chain) {
     for (const x of st.caps) caps.push({ f: i, t: x.t, cap: x.cap });
     if (chain < 0) for (const t of st.moves) moves.push({ f: i, t, cap: -1 });
   }
-  return caps.length ? caps : moves;
+  return !caps.length ? moves : FORCE || chain >= 0 ? caps : caps.concat(moves);
 }
 // mutates b; returns the next {turn, chain, promoted}
 function doMove(b, turn, m) {
@@ -75,6 +77,7 @@ function nm(b, turn, chain, d, alpha, beta) {
 const LV = { 1: { d: 1, m: 0.5, n: 60, simple: true, t: 20 }, 2: { d: 2, m: 0.22, n: 30, simple: true, t: 40 }, 3: { d: 4, m: 0.05, n: 8, t: 60 }, 4: { d: 7, m: 0, n: 2, t: 70 }, 5: { d: 14, m: 0, n: 1.5, t: 90 } };
 function aiMove(s, p, diff, budget) {
   const lv = LV[diff] || LV[3], maxDepth = lv.d;
+  FORCE = s.force !== false;
   const mv = legal(s.b, s.turn, s.chain);
   if (!mv.length) return null;
   if (mv.length === 1) return { f: mv[0].f, t: mv[0].t };
@@ -103,38 +106,42 @@ function aiMove(s, p, diff, budget) {
 
 const CSS = `
 .g-checkers{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
-.g-checkers .bar{display:flex;gap:8px;width:100%;max-width:440px}
-.g-checkers .chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:all .2s ease}
-.g-checkers .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.g-checkers .ck-bar{display:flex;gap:8px;width:100%;max-width:440px}
+.g-checkers .ck-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
+.g-checkers .ck-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
 .g-checkers .dot{width:20px;height:20px;border-radius:50%;flex:none;box-shadow:0 1px 3px rgba(0,0,0,.5),inset 0 2px 2px rgba(255,255,255,.3)}
 .g-checkers .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
 .g-checkers .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
 .g-checkers .sc{margin-left:auto;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}
 .g-checkers .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
-.g-checkers .board{box-sizing:border-box;position:relative;flex:none;padding:3%;border-radius:16px;background:linear-gradient(145deg,#8a5a2e,#4a2c12);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.25)}
-.g-checkers .grid{position:relative;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%;border-radius:4px;overflow:hidden;box-shadow:0 0 0 2px rgba(0,0,0,.45),inset 0 0 12px rgba(0,0,0,.4)}
+.g-checkers .board{box-sizing:border-box;position:relative;flex:none;border-radius:16px;background:linear-gradient(145deg,#8a5a2e,#4a2c12);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.25)}
+.g-checkers .ck-grid{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));gap:0;width:100%;height:100%;border-radius:4px;overflow:hidden;box-shadow:0 0 0 2px rgba(0,0,0,.45),inset 0 0 12px rgba(0,0,0,.4)}
 .g-checkers .sq{position:relative}
 .g-checkers .sq.l{background:linear-gradient(135deg,#f0d9ae,#e3c48f)}
 .g-checkers .sq.d{background:repeating-linear-gradient(100deg,rgba(0,0,0,.05) 0 3px,rgba(0,0,0,0) 3px 9px),linear-gradient(135deg,#8c5a32,#6a3f1f);cursor:default}
 .g-checkers .sq.sel{box-shadow:inset 0 0 0 3px rgba(255,214,102,.9)}
 .g-checkers .sq.dest{cursor:pointer}
-.g-checkers .sq.dest::after{content:"";position:absolute;left:34%;top:34%;width:32%;height:32%;border-radius:50%;background:rgba(255,226,140,.85);box-shadow:0 0 10px rgba(255,214,102,.8);animation:ckpulse 1.2s ease-in-out infinite}
+.g-checkers .sq.dest::after{content:"";position:absolute;left:34%;top:34%;width:32%;height:32%;border-radius:50%;background:rgba(255,226,140,.85);box-shadow:0 0 10px rgba(255,214,102,.8)}
 .g-checkers .sq.dest.cap::after{left:18%;top:18%;width:64%;height:64%;background:transparent;border:3px solid rgba(255,120,90,.95);box-shadow:0 0 10px rgba(255,100,80,.7)}
 .g-checkers .sq.mv{box-shadow:inset 0 0 0 2px rgba(255,214,102,.45)}
 .g-checkers .pcs{position:absolute;inset:0;pointer-events:none}
-.g-checkers .pc{position:absolute;left:0;top:0;will-change:transform}
+.g-checkers .pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%}
 .g-checkers .pc i{position:absolute;inset:11%;border-radius:50%;display:block;box-shadow:0 4px 6px rgba(0,0,0,.55),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4);transition:transform .15s ease,box-shadow .15s ease}
 .g-checkers .pc.p0 i{background:radial-gradient(circle at 36% 30%,#ff8f80,#d23a2e 50%,#8c1710)}
 .g-checkers .pc.p1 i{background:radial-gradient(circle at 36% 30%,#6b6e78,#2a2b31 52%,#0b0b0e)}
 .g-checkers .pc i::before{content:"";position:absolute;inset:14%;border-radius:50%;border:2px solid rgba(255,255,255,.22);box-shadow:inset 0 2px 3px rgba(0,0,0,.35)}
 .g-checkers .pc i::after{content:"";position:absolute;inset:30%;border-radius:50%;border:1.5px solid rgba(255,255,255,.14)}
-.g-checkers .pc svg{position:absolute;left:28%;top:28%;width:44%;height:44%;z-index:2;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
-.g-checkers .pc.able i{box-shadow:0 0 0 2px rgba(255,214,102,.75),0 0 12px 2px rgba(255,214,102,.5),0 4px 6px rgba(0,0,0,.55),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4);animation:ckglow 1.3s ease-in-out infinite alternate}
-.g-checkers .pc.sel i{transform:scale(1.1) translateY(-4%);box-shadow:0 0 0 3px #ffd666,0 10px 12px rgba(0,0,0,.5),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4);animation:none}
-@keyframes ckpulse{0%,100%{transform:scale(.85);opacity:.7}50%{transform:scale(1.1);opacity:1}}
-@keyframes ckglow{from{filter:brightness(1)}to{filter:brightness(1.15)}}
+.g-checkers .pc svg{position:absolute;left:28%;top:28%;width:44%;height:44%;z-index:2;}
+.g-checkers .pc.able i{box-shadow:0 0 0 2px rgba(255,214,102,.75),0 0 12px 2px rgba(255,214,102,.5),0 4px 6px rgba(0,0,0,.55),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4)}
+.g-checkers .pc.sel i{transform:scale(1.1) translateY(-4%);box-shadow:0 0 0 3px #ffd666,0 10px 12px rgba(0,0,0,.5),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4)}
 @keyframes ckshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .g-checkers .shake{animation:ckshake .25s ease}
+/* short, wide screens (phone sideways): players and status on the left, board on the right */
+.g-checkers.side{display:grid;grid-template-columns:190px auto;grid-template-rows:1fr auto auto auto 1fr;justify-content:center;column-gap:12px;row-gap:6px;padding:4px}
+.g-checkers.side>.ck-bar{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap}
+.g-checkers.side>.msg{grid-column:1;grid-row:3}
+.g-checkers.side>.rule{grid-column:1;grid-row:4;text-align:center}
+.g-checkers.side>.board{grid-column:2;grid-row:1/-1;align-self:center}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
@@ -143,10 +150,10 @@ const CROWN = '<svg viewBox="0 0 24 24"><path d="M3 18 2 7l5.5 4.5L12 4l4.5 7.5L
 
 function mount(host, ctx) {
   const root = mk('div', 'g-checkers', null, host);
-  const bar = mk('div', 'bar', null, root);
+  const bar = mk('div', 'ck-bar', null, root);
   const sw = ['radial-gradient(circle at 36% 30%,#ff8f80,#d23a2e 50%,#8c1710)', 'radial-gradient(circle at 36% 30%,#6b6e78,#2a2b31 52%,#0b0b0e)'];
   const chips = [0, 1].map(i => {
-    const c = mk('div', 'chip', null, bar), d = mk('span', 'dot', null, c);
+    const c = mk('div', 'ck-chip', null, bar), d = mk('span', 'dot', null, c);
     d.style.background = sw[i];
     mk('span', 'nm', ctx.name(i), c);
     if (ctx.me === i) mk('span', 'you', 'You', c);
@@ -154,7 +161,8 @@ function mount(host, ctx) {
   });
   const msg = mk('div', 'msg', '', root);
   const board = mk('div', 'board', null, root);
-  const grid = mk('div', 'grid', null, board);
+  const grid = mk('div', 'ck-grid', null, board);
+  const hints = !ctx.opts || ctx.opts.hints !== false;
   const flip = ctx.me === 1;
   const sqs = [];
   const pl = mk('div', 'pcs', null, grid);
@@ -164,33 +172,37 @@ function mount(host, ctx) {
     sq.addEventListener('click', () => onTap(i));
   }
   grid.appendChild(pl);
-  let u = 40, cur = null, R = null, lastN = -1, first = true, dead = false, sel = -1, L = [];
+  let cur = null, R = null, lastN = -1, first = true, dead = false, sel = -1, L = [];
   const pcs = new Map(), timers = [];
   const later = (fn, ms) => { timers.push(setTimeout(() => { if (!dead) fn(); }, ms)); };
-  const pos = i => { const r = i >> 3, c = i & 7; return [(flip ? 7 - c : c) * u, (flip ? 7 - r : r) * u]; };
-  const tr = i => { const p = pos(i); return 'translate(' + p[0] + 'px,' + p[1] + 'px)'; };
+  // Pieces are sized and placed in percentages of the grid (one square = 100% of a piece box), so they stay centred at any size.
+  const pos = i => { const r = i >> 3, c = i & 7; return [(flip ? 7 - c : c) * 100, (flip ? 7 - r : r) * 100]; };
+  const tl = (x, y) => 'translate(' + x + '%,' + y + '%)';
+  const tr = i => { const p = pos(i); return tl(p[0], p[1]); };
   function layout() {
-    const sz = Math.max(200, Math.floor(Math.min(ctx.size.w - 16, ctx.size.h - 110, 640)));
-    board.style.width = board.style.height = sz + 'px';
-    u = sz * 0.94 / 8;
-    for (const [i, e] of pcs) { e.style.width = e.style.height = u + 'px'; e.style.transform = tr(i); }
+    const side = ctx.size.h < 480 && ctx.size.w > ctx.size.h * 1.4;
+    root.classList.toggle('side', side);
+    // whole-pixel squares: the frame takes the remainder
+    const room = Math.max(200, side ? Math.min(ctx.size.w - 220, ctx.size.h - 12) : Math.min(ctx.size.w - 16, ctx.size.h - 100, 640));
+    const frame = Math.max(7, Math.round(room * .03)), cell = Math.floor((room - 2 * frame) / 8);
+    board.style.padding = frame + 'px';
+    board.style.width = board.style.height = cell * 8 + 2 * frame + 'px';
   }
   function mkPiece(i, v) {
     const e = mk('div', 'pc p' + (v & 1), null, pl);
     mk('i', null, null, e);
-    e.style.width = e.style.height = u + 'px'; e.style.transform = tr(i);
+    e.style.transform = tr(i);
     e.dataset.v = v; if (v >= 2) e.insertAdjacentHTML('beforeend', CROWN);
     pcs.set(i, e); return e;
   }
   function crown(e, v) { e.dataset.v = v; if (v >= 2 && !e.querySelector('svg')) { e.insertAdjacentHTML('beforeend', CROWN); const s = e.querySelector('svg'); if (s.animate) s.animate([{ transform: 'scale(0) rotate(-40deg)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 400 }); } }
   function hop(e, from, to, big) {
-    const d = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    e.style.transform = 'translate(' + to[0] + 'px,' + to[1] + 'px)';
+    e.style.transform = tl(to[0], to[1]);
     if (!e.animate) return;
     const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
-    e.animate([{ transform: 'translate(' + from[0] + 'px,' + from[1] + 'px) scale(1)' },
-      { transform: 'translate(' + mid[0] + 'px,' + (mid[1] - (big ? u * .35 : u * .12)) + 'px) scale(' + (big ? 1.25 : 1.08) + ')', offset: .5 },
-      { transform: 'translate(' + to[0] + 'px,' + to[1] + 'px) scale(1)' }], { duration: big ? 330 : 240, easing: 'ease-in-out' });
+    e.animate([{ transform: tl(from[0], from[1]) + ' scale(1)' },
+      { transform: tl(mid[0], mid[1] - (big ? 35 : 12)) + ' scale(' + (big ? 1.25 : 1.08) + ')', offset: .5 },
+      { transform: tl(to[0], to[1]) + ' scale(1)' }], { duration: big ? 330 : 240, easing: 'ease-in-out' });
     e.style.zIndex = 5; later(() => { e.style.zIndex = ''; }, 360);
   }
   function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
@@ -204,9 +216,9 @@ function mount(host, ctx) {
   function paintSel() {
     const mine = !R && cur && ctx.isMine(cur.turn);
     const froms = new Set(mine ? L.map(m => m.f) : []);
-    for (const [i, e] of pcs) { e.classList.toggle('able', froms.has(i) && sel !== i); e.classList.toggle('sel', sel === i); }
+    for (const [i, e] of pcs) { e.classList.toggle('able', hints && froms.has(i) && sel !== i); e.classList.toggle('sel', sel === i); }
     sqs.forEach((q, i) => {
-      const m = mine && sel >= 0 ? L.find(x => x.f === sel && x.t === i) : null;
+      const m = hints && mine && sel >= 0 ? L.find(x => x.f === sel && x.t === i) : null;
       q.classList.toggle('dest', !!m); q.classList.toggle('cap', !!m && m.cap >= 0); q.classList.toggle('sel', sel === i);
     });
   }
@@ -233,6 +245,7 @@ function mount(host, ctx) {
       else if (!(animate && s.last.k && i === s.last.t) && (v >= 2) !== (+e.dataset.v >= 2)) crown(e, v);
     }
     for (let i = 0; i < 64; i++) if (s.b[i] >= 0 && !pcs.has(i)) mkPiece(i, s.b[i]);
+    FORCE = s.force !== false;
     L = !R && ctx.isMine(s.turn) ? legal(s.b, s.turn, s.chain) : [];
     if (s.chain >= 0 && L.length) sel = s.chain; else if (!L.some(m => m.f === sel)) sel = -1;
     const c0 = s.b.filter(v => v >= 0 && (v & 1) === 0).length, c1 = s.b.filter(v => v >= 0 && (v & 1) === 1).length;
@@ -240,10 +253,11 @@ function mount(host, ctx) {
     sqs.forEach((q, i) => q.classList.toggle('mv', !!s.last && (i === s.last.f || i === s.last.t)));
     chips.forEach((ch, i) => ch.c.classList.toggle('on', !R && s.turn === i));
     const mineNow = ctx.me >= 0 ? s.turn === ctx.me : true;
+    const must = s.force !== false && L.length && L[0].cap >= 0;
     if (R) msg.textContent = R.text;
     else if (s.chain >= 0) msg.textContent = (ctx.me === s.turn ? 'Keep jumping' : ctx.name(s.turn) + ' must keep jumping');
-    else if (ctx.me >= 0) msg.textContent = mineNow ? (L.length && L[0].cap >= 0 ? 'Your turn, you must capture' : 'Your turn') : ctx.name(s.turn) + "'s turn";
-    else msg.textContent = ctx.name(s.turn) + "'s turn" + (L.length && L[0].cap >= 0 ? ', must capture' : '');
+    else if (ctx.me >= 0) msg.textContent = mineNow ? (must ? 'Your turn, you must capture' : 'Your turn') : ctx.name(s.turn) + "'s turn";
+    else msg.textContent = ctx.name(s.turn) + "'s turn" + (must ? ', must capture' : '');
     later(paintSel, 0);
     if (R && animate) later(() => ctx.sfx('good'), 500);
   }
@@ -287,13 +301,18 @@ const G = {
   how: 'Move a piece one step diagonally forward. If you can jump an enemy piece you must, and you keep jumping if you can. Reach the far row to become a king, which moves both ways. Capture everything or block the other side to win.',
   colors: ['#c2410c', '#431407'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   cover, mount,
-  init(players) {
+  options: [
+    { id: 'force', label: 'Must jump', hint: 'Standard rule: if you can capture, you have to.', type: 'toggle', default: true },
+    { id: 'hints', label: 'Show moves', hint: 'Lights up pieces that can move and where they can go.', type: 'toggle', default: true }
+  ],
+  init(players, opts) {
     const b = Array(64).fill(-1);
     for (let i = 0; i < 64; i++) { const r = i >> 3, c = i & 7; if ((r + c) % 2 === 1) { if (r < 3) b[i] = 1; else if (r > 4) b[i] = 0; } }
-    return { b, turn: 0, chain: -1, n: 0, quiet: 0, last: null, over: false, win: -1, nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
+    return { b, force: !opts || opts.force !== false, turn: 0, chain: -1, n: 0, quiet: 0, last: null, over: false, win: -1, nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
   },
   action(s, p, a) {
     if (!a || s.over || p !== s.turn) return null;
+    FORCE = s.force !== false;
     const m = legal(s.b, s.turn, s.chain).find(x => x.f === a.f && x.t === a.t);
     if (!m) return null;
     const wasMan = s.b[m.f] < 2;

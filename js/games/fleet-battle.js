@@ -152,20 +152,17 @@ const CSS = `
 .g-fleet-battle .tr.sel{border-color:#5ec8ff;background:rgba(94,200,255,.14)}
 .g-fleet-battle .tr.done{opacity:.4}
 .g-fleet-battle .stats{font-size:12px;color:#8fb0cc;text-align:center}
-.g-fleet-battle .waves{animation:fbwave 5s linear infinite alternate}
-.g-fleet-battle .waves.b{animation-duration:7s;animation-direction:alternate-reverse}
 .g-fleet-battle .fx{transform-box:fill-box;transform-origin:center}
 .g-fleet-battle .ring{animation:fbring .9s ease-out both}
 .g-fleet-battle .drop{animation:fbdrop .7s ease-out both}
 .g-fleet-battle .burst{animation:fbburst .6s ease-out both}
 .g-fleet-battle .spark{animation:fbspark .6s ease-out both}
 .g-fleet-battle .smoke{animation:fbsmoke 1.6s ease-out both}
-.g-fleet-battle .flame{transform-box:fill-box;transform-origin:center;animation:fbflame .5s ease-in-out infinite alternate}
+.g-fleet-battle .flame{transform-box:fill-box;transform-origin:center;animation:fbflame .5s ease-in-out 6 alternate}
 .g-fleet-battle .wreck{filter:brightness(.45) saturate(.3);transform:translateY(3px)}
 .g-fleet-battle .sinking{animation:fbsink 1.1s ease-in both}
 .g-fleet-battle .shake{animation:fbshake .25s ease}
-.g-fleet-battle .aim{animation:fbaim 2.4s linear infinite;transform-box:fill-box;transform-origin:center}
-@keyframes fbwave{from{transform:translateX(0)}to{transform:translateX(-80px)}}
+.g-fleet-battle .aim{animation:fbaim 1.2s ease-out 1;transform-box:fill-box;transform-origin:center}
 @keyframes fbring{from{transform:scale(.2);opacity:.9}to{transform:scale(3.2);opacity:0}}
 @keyframes fbdrop{from{transform:translate(0,0) scale(1);opacity:1}60%{opacity:1}to{transform:translate(var(--dx),var(--dy)) scale(.3);opacity:0}}
 @keyframes fbburst{from{transform:scale(.2);opacity:1}to{transform:scale(2.6);opacity:0}}
@@ -442,11 +439,12 @@ const G = {
   colors: ['#1e88c9', '#06223d'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'party'],
   options: [
     { id: 'salvo', label: 'Salvo', hint: 'Fire as many shots per turn as you have ships left.', type: 'toggle', default: false },
-    { id: 'set', label: 'Ship set', hint: 'Classic uses 5, 4, 3, 3, 2. Mini uses smaller ships.', type: 'select', choices: [{ v: 'classic', label: 'Classic' }, { v: 'mini', label: 'Mini' }], default: 'classic' }],
+    { id: 'set', label: 'Ship set', hint: 'Classic uses 5, 4, 3, 3, 2. Mini uses smaller ships.', type: 'select', choices: [{ v: 'classic', label: 'Classic' }, { v: 'mini', label: 'Mini' }], default: 'classic' },
+    { id: 'again', label: 'Shoot again on a hit', type: 'toggle', default: false }],
   cover, mount, randomFleet, validFleet, SETS,
   init(players, opts) {
     const set = opts && opts.set === 'mini' ? 'mini' : 'classic', n = SETS[set].length;
-    const s = { ph: 'place', turn: 0, shots: 1, set, salvo: !!(opts && opts.salvo), fl: [null, null], rd: [false, false], bot: players.slice(0, 2).map(p => !!(p && p.bot)),
+    const s = { ph: 'place', turn: 0, shots: 1, set, salvo: !!(opts && opts.salvo), again: !!(opts && opts.again), fl: [null, null], rd: [false, false], bot: players.slice(0, 2).map(p => !!(p && p.bot)),
       sh: [Array(NC).fill(0), Array(NC).fill(0)], sunk: [Array(n).fill(false), Array(n).fill(false)], last: null, st: [[0, 0], [0, 0]], n: 0, over: false, win: -1,
       nm: players.slice(0, 2).map(p => String((p && p.name) || 'Player')) };
     s.turn = pickPlacer(s);
@@ -473,7 +471,7 @@ const G = {
       if (cellsOf(set[hit][1], f[0], f[1], f[2]).every(x => s.sh[o][x] === 2)) { s.sunk[o][hit] = true; s.last.r = 's'; }
       if (s.sunk[o].every(Boolean)) { s.over = true; s.ph = 'over'; s.win = p; return s; }
     }
-    s.shots--;
+    if (!(s.again && hit >= 0)) s.shots--;
     if (s.shots <= 0) setTurn(s, o);
     return s;
   },

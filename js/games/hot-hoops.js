@@ -16,8 +16,34 @@
 
   // body geometry (local: x right, h = height above the feet)
   const BODY_R = 14, HR0 = 19, BODY_LO = 17, BODY_HI = 58, SHO_H = 60, HEAD_BASE = 71, ARM_L0 = 50, HAND_R = 9, ARM_R = 6.5, FOOT_W = 8;
-  const JV0 = 650, JH = 1300, COOL = 0.45;
+  const JV0 = 650, JH = 1300, COOL = 0.45, LEAN = 1.1; // LEAN: furthest a body can tip from upright (rad)
   const STAT = { x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0, im: 0, ii: 0 };
+
+  // jitter-smoothed playback of the ~30/s snapshots (uneven network arrival must not show on screen)
+  function smoother() {
+    const q = []; let iv = 33, jit = 0, last = 0;
+    return {
+      push(s, now) {
+        let ts = now;
+        if (q.length) {
+          const d = now - last;
+          if (d < 200) { const c = Math.max(8, Math.min(70, d)); iv += (c - iv) * 0.05; jit += (Math.abs(c - iv) - jit) * 0.1; }
+          ts = q[q.length - 1].ts + iv; ts += (now - ts) * 0.1;
+          if (Math.abs(now - ts) > 150) { ts = now; q.length = 0; }
+        }
+        last = now; q.push({ s: s, ts: ts }); if (q.length > 8) q.shift();
+      },
+      // the two snapshots to blend and how far between them (a little past 1 when a packet is late)
+      at(now) {
+        const n = q.length; if (!n) return null;
+        if (n < 2) return { a: q[0].s, b: q[0].s, t: 1 };
+        const rt = now - iv - Math.min(70, jit * 2);
+        let i = 1; while (i < n - 1 && q[i].ts < rt) i++;
+        const a = q[i - 1], b = q[i];
+        return { a: a.s, b: b.s, t: Math.max(0, Math.min(1.25, (rt - a.ts) / (b.ts - a.ts || 33))) };
+      }
+    };
+  }
 
   // ---------- modifiers ----------
   function pickMods(S) {
@@ -283,7 +309,8 @@
       const sp = Math.hypot(c.vx, c.vy); if (sp > 1000) { c.vx *= 1000 / sp; c.vy *= 1000 / sp; }
       c.w = clamp(c.w, -16, 16); c.ar.w = clamp(c.ar.w, -60, 60);
       if (c.gt <= 0) c.w *= 1 - 0.35 * dt;
-      c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.w * dt;
+      c.x += c.vx * dt; c.y += c.vy * dt; c.a = wrap(c.a + c.w * dt);
+      if (c.a > LEAN) { c.a = LEAN; if (c.w > 0) c.w = 0; } else if (c.a < -LEAN) { c.a = -LEAN; if (c.w < 0) c.w = 0; }
       c.ar.a += c.ar.w * dt; snapArm(c);
     }
     if (live && !held) {
@@ -511,7 +538,7 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       const n = Math.max(2, Math.min(4, players.length || 2)), f = opts.format === '1v1' ? 1 : 2;
       const pts = [3, 5, 7, 10].indexOf(+opts.points) >= 0 ? +opts.points : 5;
       const S = {
-        n, f, k: 0, tm: 0, acc: 0, rs: ((opts.seed != null ? opts.seed | 0 : (Math.random() * 1e9) | 0) >>> 0) || 1,
+        n, f, nm: players.map((p) => String((p && p.name) || 'Player').slice(0, 16)), k: 0, tm: 0, acc: 0, rs: ((opts.seed != null ? opts.seed | 0 : (Math.random() * 1e9) | 0) >>> 0) || 1,
         ch: opts.chaos === 'Wild' ? 1 : opts.chaos === 'Off' ? 2 : 0, pts, s: [0, 0], ph: 0, t: 0, rt: 0, r: 0, sl: 0, ov: 0, w: -1, lw: -1, sd: 0, gsx: 1, bt2: 0,
         en: 0, ev: [], mo: [], in: [], eq: [], cp: [], c: [], bm: {}, th: 0, pv: 0,
         b: { x: W / 2, y: GY - 270, py: GY - 270, vx: 0, vy: 0, w: 0, ang: 0, h: -1, r: 15, im: 1 / 0.35, ii: 1 / (0.5 * 0.35 * 225), gc: 0, hd: 0, fz: 1, rest: 0, ht: 0, nt: 0 }
@@ -608,8 +635,11 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       for (let i = 0; i < S.n; i++) { let t = i % 2; for (const c of S.c) if (S.cp[c.i].indexOf(i) >= 0) { t = c.t; break; } sc.push(S.s[t]); }
       const t = S.s[0] + ' to ' + S.s[1];
       if (S.w < 0) return { winner: null, draw: true, text: 'Draw, ' + t, scores: sc };
-      const own = S.c.find((c) => c.t === S.w), win = own && S.cp[own.i].length ? S.cp[own.i][0] : S.w;
-      return { winner: win, draw: false, text: nm[S.w] + ' wins, ' + t, scores: sc };
+      const owners = [];
+      for (const c of S.c) if (c.t === S.w) for (const o of S.cp[c.i]) if (owners.indexOf(o) < 0) owners.push(o);
+      // a team with two players has no single winner: name both instead of crediting one of them
+      if (owners.length > 1) return { winner: null, team: { name: nm[S.w] + ' team', members: owners }, draw: false, text: nm[S.w] + ' team wins, ' + t + ': ' + owners.map((o) => (S.nm && S.nm[o]) || 'Player ' + (o + 1)).join(' and '), scores: sc };
+      return { winner: owners.length ? owners[0] : S.w, draw: false, text: nm[S.w] + ' wins, ' + t, scores: sc };
     },
 
     _sim: { LV, stepWorld, params, hoop, dimsOf, pickMods, planShot, shotVel, shoot, press, release, jump, setDims, spawn, feet, armGeo, bpt, DT, W, H, GY, XL, XR, G0, newRound },
@@ -623,9 +653,9 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       const SKIN = ['#f5cba0', '#c68a5e', '#8d5a3b', '#e9b48a'], HAIR = ['#2a1b12', '#14141a', '#8a4a1e', '#d9a73e'], NUM = ['7', '23', '10', '4'];
       const OUT = '#17112e';
       let VW = 300, VH = 300, dpr = 1, port = false, sc = 1, ox = 0, oy = 0, hudH = 0, padH = 0, dead = false, raf = 0;
-      let A = null, B = null, tB = 0, iv = 33, cur = null, lastEn = -1, shake = 0, lastCd = -1, sfxT = 0;
+      let A = null, B = null, cur = null, lastEn = -1, shake = 0, lastCd = -1, sfxT = 0;
       const parts = [], flashes = [], trail = [], nets = [{ x: 0, v: 0 }, { x: 0, v: 0 }], vis = { hs: 1, as: 1, rs: 1, ys: 1 };
-      let bg = null, bgKey = '', banT = -9, banMods = [], banR = 0, slowT = 0;
+      let sky = '#0d1030', bg = null, bgKey = '', banT = -9, banMods = [], banR = 0, slowT = 0;
       const myTeam = (s) => { if (me < 0) return -1; for (let i = 0; i < s.c.length; i++) if (s.cp[i].indexOf(me) >= 0) return i % 2; return -1; };
       const mine = (t) => me < 0 || (cur ? myTeam(cur) === t : me % 2 === t);
       const sfx = (n) => { try { ctx.sfx(n); } catch (x) { } };
@@ -634,15 +664,36 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       const ballMod = (s) => { for (const m of s.mo) if (m[0] === 'b') return m[1]; return ''; };
 
       // ---------- layout ----------
+      // Portrait is narrow, so the view follows the ball and fits in whatever is near it, instead of showing
+      // the whole 800-wide court at half size. Anyone left outside gets an arrow at the edge.
+      const cam = { x: 0, w: W, min: 440, max: 600 };
+      function camera(s, k) {
+        let lo = W / 2 - 220, hi = W / 2 + 220;
+        if (s) {
+          lo = s.bx - 60; hi = s.bx + 60;
+          const items = s.pts.slice().sort((a, b) => Math.abs(a - s.bx) - Math.abs(b - s.bx));
+          if (s.hoop >= 0) items.unshift(s.hoop);
+          for (const x of items) {
+            const a = Math.min(lo, Math.max(0, x - 46)), b = Math.max(hi, Math.min(W, x + 46));
+            if (b - a <= cam.max) { lo = a; hi = b; }
+          }
+        }
+        const tw = clamp(hi - lo, cam.min, cam.max), tx = clamp((lo + hi) / 2 - tw / 2, 0, W - tw);
+        cam.w += (tw - cam.w) * k; cam.x = clamp(cam.x + (tx - cam.x) * k, 0, W - cam.w);
+        if (s) cam.x = clamp(clamp(cam.x, s.bx + 30 - cam.w, s.bx - 30), 0, W - cam.w);
+        sc = Math.min(VW / cam.w, (VH - hudH - padH - 84) / H);
+        const bottom = VH - padH - 80;
+        oy = bottom - H * sc; ox = (VW - cam.w * sc) / 2 - cam.x * sc;
+      }
       function fit() {
         const sz = ctx.size || { w: el.clientWidth, h: el.clientHeight };
-        VW = Math.max(160, sz.w | 0); VH = Math.max(160, sz.h | 0); dpr = Math.min(2, window.devicePixelRatio || 1);
+        VW = Math.max(160, sz.w | 0); VH = Math.max(160, sz.h | 0); dpr = Math.min(1.5, window.devicePixelRatio || 1);
         root.style.width = VW + 'px'; root.style.height = VH + 'px';
         cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr);
         port = VH > VW * 1.1;
         if (port) {
-          hudH = Math.round(clamp(VH * 0.13, 70, 96)); padH = Math.round(clamp(VH * 0.27, 120, 230)); sc = VW / W;
-          const reg = VH - hudH - padH, chipH = 70; oy = hudH + Math.max(6, (reg - H * sc - chipH) / 2); ox = 0;
+          hudH = Math.round(clamp(VH * 0.12, 70, 96)); padH = Math.round(clamp(VH * 0.22, 120, 200));
+          sc = VW / cam.w; camera(0, 1);
         } else { hudH = 0; padH = 0; sc = Math.min(VW / W, VH / H); ox = (VW - W * sc) / 2; oy = (VH - H * sc) / 2; }
         bgKey = '';
       }
@@ -716,8 +767,10 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       }
       function ensureBg(th) {
         const key = th + ':' + VW + 'x' + VH + ':' + dpr; if (key === bgKey && bg) return; bgKey = key;
-        bg = D.createElement('canvas'); bg.width = Math.round(W * sc * dpr); bg.height = Math.round(H * sc * dpr);
-        const bx = bg.getContext('2d'); bx.scale(sc * dpr, sc * dpr); mkThemes(bx)[th % 6]();
+        const bs = port ? Math.min(VW / cam.min, (VH - hudH - padH - 84) / H) : sc;
+        bg = D.createElement('canvas'); bg.width = Math.round(W * bs * dpr); bg.height = Math.round(H * bs * dpr);
+        const bx = bg.getContext('2d'); bx.scale(bs * dpr, bs * dpr); mkThemes(bx)[th % 6]();
+        sky = ['#41528a', '#ffa06a', '#79cfff', '#0a0820', '#aebcdb', '#ffe2ae'][th % 6];
       }
 
       // ---------- effects ----------
@@ -744,16 +797,14 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
           else if (t === 8) { if (m > 300) spark(x, GY, 'rgba(255,255,255,.7)', 3, 50); }
           else if (t === 9) { sfx('bad'); flash(m ? 'Sudden death' : 'Ball reset', '#ffffff'); }
           else if (t === 10) { sfx('pop'); spark(x, y, '#fff', 8, 140); }
-          else if (t === 11) { showMods(s); A = null; flashes.length = 0; trail.length = 0; sfx('deal'); }
+          else if (t === 11) { showMods(s); flashes.length = 0; trail.length = 0; sfx('deal'); }
           else if (t === 12) sfx('whoosh');
         }
       }
+      const sm = smoother();
       ctx.onState((s) => {
         const first = !cur; cur = s;
-        const snap = { c: s.c.map((c) => c.slice()), b: s.b.slice() };
-        A = B && B.c.length === snap.c.length ? B : null; B = snap;
-        { const nw = performance.now(); if (tB) iv = clamp(iv * 0.8 + (nw - tB) * 0.2, 20, 100); tB = nw; }
-        if (A) for (let i = 0; i < B.c.length; i++) if (Math.abs(A.c[i][0] - B.c[i][0]) > 140 || Math.abs(A.c[i][1] - B.c[i][1]) > 140) { A = null; break; }
+        sm.push(s, performance.now());
         vis.hs = modVal(s, 'h', 1); vis.as = modVal(s, 'a', 1); vis.rs = modVal(s, 'r', 1); vis.ys = modVal(s, 'y', 1);
         if (first) { showMods(s); lastEn = s.en; }
         ensureBg(s.th);
@@ -901,7 +952,7 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       }
       function text(t, x, y, px, col, al, w) { g.font = (w || 800) + ' ' + px + 'px system-ui,sans-serif'; g.textAlign = al || 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(t, x, y); }
       function drawHud(s) {
-        const u = Math.min(VW / 400, 1.5), bw = 96 * u, bh = 52 * u, cx = VW / 2, ty = port ? Math.max(6, (hudH - bh) / 2 - 2) : 8 * u;
+        const u = Math.min(VW / 400, VH / 520, 1.5), bw = 96 * u, bh = 52 * u, cx = VW / 2, ty = port ? Math.max(6, (hudH - bh) / 2 - 2) : 8 * u;
         for (let t = 0; t < 2; t++) {
           const x = t ? cx + 22 * u : cx - 22 * u - bw; g.fillStyle = TC[t]; g.strokeStyle = OUT; g.lineWidth = 3; rr(x, ty, bw, bh, 12 * u); g.fill(); g.stroke();
           g.fillStyle = 'rgba(255,255,255,.18)'; rr(x + 3, ty + 3, bw - 6, bh * 0.4, 9 * u); g.fill();
@@ -940,11 +991,21 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       function frame(now) {
         if (dead) return; raf = requestAnimationFrame(frame);
         const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-        if (!cur || !B) return;
-        const s = cur, al = clamp((now - tB) / iv, 0, 1);
+        const fr = sm.at(now);
+        if (!cur || !fr) return;
+        const s = cur; let al = fr.t; A = fr.a; B = fr.b;
+        for (let i = 0; i < B.c.length; i++) if (Math.abs(A.c[i][0] - B.c[i][0]) > 140 || Math.abs(A.c[i][1] - B.c[i][1]) > 140) { al = 1; break; }
+        if (Math.abs(A.b[0] - B.b[0]) > 220 || Math.abs(A.b[1] - B.b[1]) > 220) al = 1;
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         g.fillStyle = '#0d1030'; g.fillRect(0, 0, VW, VH);
-        if (port) { g.fillStyle = '#141a45'; g.fillRect(0, 0, VW, hudH); }
+        if (!bg) ensureBg(s.th);
+        if (port) {
+          const sd = B.b[5] >= 0 ? (B.b[5] % 2 ? 0 : 1) : -1;
+          camera({ pts: B.c.map((c) => c[0]), bx: B.b[0], hoop: sd >= 0 ? (sd ? W : 0) : (B.b[1] < 230 && Math.abs(B.b[2]) > 120 ? (B.b[2] > 0 ? W : 0) : -1) }, 1 - Math.exp(-3.5 * dt));
+          g.fillStyle = '#141a45'; g.fillRect(0, 0, VW, hudH);
+          // the sky carries on above the court so there is no empty band
+          if (oy > hudH) { g.fillStyle = sky; g.fillRect(0, hudH, VW, oy - hudH + 2); }
+        }
         shake *= 0.86; const sx = (Math.random() - 0.5) * shake, sy = (Math.random() - 0.5) * shake;
         g.save(); g.translate(ox + sx, oy + sy); g.scale(sc, sc);
         g.beginPath(); g.rect(0, 0, W, H); g.clip();
@@ -967,11 +1028,16 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
         }
         for (let k = parts.length - 1; k >= 0; k--) { const q = parts[k]; q.l -= dt; if (q.l <= 0) { parts.splice(k, 1); continue; } q.vy += (q.s ? 0 : 900) * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.r += q.vr * dt; g.globalAlpha = clamp(q.l * 2, 0, 1); g.fillStyle = q.c; if (q.s) { g.beginPath(); g.arc(q.x, q.y, q.w * q.l * 3, 0, TAU); g.fill(); } else { g.save(); g.translate(q.x, q.y); g.rotate(q.r); g.fillRect(-q.w / 2, -q.w / 4, q.w, q.w / 2); g.restore(); } }
         g.globalAlpha = 1;
-        for (let k = flashes.length - 1; k >= 0; k--) { const f = flashes[k]; f.l -= dt; if (f.l <= 0) { flashes.splice(k, 1); continue; } const p = 1 - f.l / 1.2; g.globalAlpha = clamp(f.l * 3, 0, 1); g.save(); g.translate(W / 2, 175 - p * 16); const z = 0.85 + 0.15 * Math.min(1, p * 8); g.scale(z, z); g.lineWidth = 8; g.strokeStyle = OUT; g.lineJoin = 'round'; g.font = '900 52px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(f.t, 0, 0); g.fillStyle = f.c; g.fillText(f.t, 0, 0); g.restore(); g.globalAlpha = 1; }
+        for (let k = flashes.length - 1; k >= 0; k--) { const f = flashes[k]; f.l -= dt; if (f.l <= 0) { flashes.splice(k, 1); continue; } const p = 1 - f.l / 1.2; g.globalAlpha = clamp(f.l * 3, 0, 1); g.save(); g.translate(port ? cam.x + cam.w / 2 : W / 2, 175 - p * 16); const z = 0.85 + 0.15 * Math.min(1, p * 8); g.scale(z, z); g.lineWidth = 8; g.strokeStyle = OUT; g.lineJoin = 'round'; g.font = '900 52px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(f.t, 0, 0); g.fillStyle = f.c; g.fillText(f.t, 0, 0); g.restore(); g.globalAlpha = 1; }
+        if (port) for (let i = 0; i < B.c.length; i++) {
+          const x = B.c[i][0], dir = x < cam.x - 8 ? -1 : x > cam.x + cam.w + 8 ? 1 : 0; if (!dir) continue;
+          const ex = dir < 0 ? cam.x + 8 : cam.x + cam.w - 8, ey = clamp(B.c[i][1] - 40, 40, GY - 30) - (i > 1 ? 30 : 0);
+          g.fillStyle = TC[i % 2]; g.strokeStyle = OUT; g.lineWidth = 3; g.beginPath(); g.moveTo(ex + dir * 6, ey); g.lineTo(ex - dir * 9, ey - 11); g.lineTo(ex - dir * 9, ey + 11); g.closePath(); g.fill(); g.stroke();
+        }
         if (slowT) { g.fillStyle = 'rgba(10,8,30,.22)'; g.fillRect(0, 0, W, H); }
         g.restore();
         drawHud(s);
-        const u = Math.min(VW / 400, 1.5), ch = Math.round(clamp(VW / 26, 20, 30)), chY = port ? oy + H * sc + 12 : Math.round(8 * u + 52 * u + 22);
+        const u = Math.min(VW / 400, VH / 520, 1.5), ch = Math.round(clamp(VW / 26, 20, 30)), chY = port ? oy + H * sc + 12 : Math.round(8 * u + 52 * u + 22);
         if (s.mo.length && s.ph !== 0) chipRow(s.mo, VW / 2, chY, ch, 1, VW - 16);
         const bt = (now - banT) / 1000;
         if (s.ph === 0 && s.t > 0) {

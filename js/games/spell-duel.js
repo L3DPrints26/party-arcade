@@ -35,17 +35,17 @@
       s.hands[p].push(s.deck.pop());
     }
   }
-  function init(players) {
-    var n = players.length, deck = [], i, p;
+  function init(players, opts) {
+    var n = players.length, deck = [], i, p, max = [12, 20, 30].indexOf(+(opts && opts.hp)) >= 0 ? +opts.hp : MAXHP;
     IDS.forEach(function (id) { for (var k = 0; k < SP[id].c; k++) deck.push(id); });
     shuffle(deck);
     var s = {
-      n: n, names: players.map(function (x) { return x.name; }), hp: [], hands: [], deck: deck, disc: [],
+      n: n, max: max, names: players.map(function (x) { return x.name; }), hp: [], hands: [], deck: deck, disc: [],
       alive: [], ward: [], mirror: [], skip: [], threat: [], turn: 0, phase: 'play', plays: 0, again: false,
       turns: 0, over: false, log: ['The duel begins.'], fx: { n: 0, ev: [] }
     };
     for (p = 0; p < n; p++) {
-      s.hp.push(MAXHP); s.alive.push(true); s.ward.push(false); s.mirror.push(false); s.skip.push(false); s.threat.push(0);
+      s.hp.push(max); s.alive.push(true); s.ward.push(false); s.mirror.push(false); s.skip.push(false); s.threat.push(0);
       s.hands.push([]);
     }
     for (i = 0; i < HAND; i++) for (p = 0; p < n; p++) draw(s, p, 1);
@@ -82,7 +82,7 @@
   }
   function heal(s, t, v) {
     if (!s.alive[t]) return 0;
-    var h = Math.min(v, MAXHP - s.hp[t]); s.hp[t] += h;
+    var h = Math.min(v, s.max - s.hp[t]); s.hp[t] += h;
     fx(s, { t: 'heal', b: t, v: h, hp: s.hp[t] });
     return h;
   }
@@ -177,7 +177,7 @@
       var dm = id === 'fireball' ? 4 : id === 'frost' ? 2 : id === 'spark' ? 1 : 3;
       sc = { fireball: 10, frost: 7, spark: 5, siphon: 8 }[id];
       if (s.hp[t] <= dm) sc += 30;
-      sc += (MAXHP - s.hp[t]) * 0.4;
+      sc += (s.max - s.hp[t]) * 0.4;
       if (s.hp[t] === Math.min.apply(null, foes.map(function (q) { return s.hp[q]; }))) sc += 3;
       if (s.ward[t]) sc -= 12;
       if (s.mirror[t]) sc -= (id === 'spark' ? 3 : 14);
@@ -188,7 +188,7 @@
       sc = 3 + foes.length * 3.5;
       foes.forEach(function (q) { if (s.hp[q] <= 2) sc += 15; if (s.ward[q] || s.mirror[q]) sc -= 3; });
     } else if (id === 'mend') {
-      var miss = MAXHP - me; sc = miss >= 4 ? 5 + miss * 0.7 : (miss >= 2 ? 1 : -100);
+      var miss = s.max - me; sc = miss >= 4 ? 5 + miss * 0.7 : (miss >= 2 ? 1 : -100);
     } else if (id === 'ward') sc = s.ward[p] ? -100 : 3 + s.threat[p] * 6 + (me < 10 ? 4 : 0) + (LV.cnt ? PATK * 7 - 3 : 0);
     else if (id === 'mirror') sc = s.mirror[p] ? -100 : 2.5 + s.threat[p] * 5 + (me < 10 ? 3 : 0) + (LV.cnt ? PATK * 7 - 3.5 : 0);
     else if (id === 'hex') sc = 3 + s.hands[t].length * 1.2 + (s.hands[t].length >= 5 ? 2 : 0) - (s.ward[t] || s.mirror[t] ? 8 : 0);
@@ -230,7 +230,7 @@
       var wi = 0, wv = 1e9;
       for (i = 0; i < h.length; i++) {
         var v = KEEP[h[i]] + Math.random() * (diff <= 2 ? 6 : 1);
-        if (h[i] === 'mend' && s.hp[p] >= 18) v = 0;
+        if (h[i] === 'mend' && s.hp[p] >= s.max - 2) v = 0;
         if ((h[i] === 'ward' && s.ward[p]) || (h[i] === 'mirror' && s.mirror[p])) v = 0.5;
         if (diff >= 5 && PATK < 0.25 && (h[i] === 'ward' || h[i] === 'mirror')) v -= 1.5;
         if (v < wv) { wv = v; wi = i; }
@@ -379,6 +379,7 @@
     Arcade.css(CSS);
     var root = document.createElement('div');
     root.className = 'g-spell-duel';
+    var maxHp = MAXHP;
     el.appendChild(root);
     root.innerHTML = '<div class="arena"><div class="fxl"></div></div><div class="log"></div><div class="info"></div><div class="btns"></div><div class="hand"></div>';
     var arena = root.querySelector('.arena'), fxl = root.querySelector('.fxl'), logEl = root.querySelector('.log'), infoEl = root.querySelector('.info'), btnsEl = root.querySelector('.btns'), handEl = root.querySelector('.hand');
@@ -405,7 +406,7 @@
     }
     function setHp(p, v) {
       shown[p] = v;
-      var w = wz[p], f = v / MAXHP;
+      var w = wz[p], f = v / maxHp;
       w.i.style.width = (f * 100) + '%';
       w.i.style.background = f > 0.5 ? 'linear-gradient(180deg,#7dffa8,#1fb35b)' : f > 0.25 ? 'linear-gradient(180deg,#ffe27a,#d9a21b)' : 'linear-gradient(180deg,#ff8f8f,#d92b3d)';
       w.t.textContent = v;
@@ -497,6 +498,9 @@
       var C = center(p), d = spawn('fn', 'color:' + col, text);
       d.style.marginLeft = '-' + (text.length * 6) + 'px';
       var y0 = C.y - 20 + (dy || 0);
+      // long spell names must stay on screen next to wizards near the edges
+      var half = d.offsetWidth * 0.6 + 4, left = parseFloat(d.style.marginLeft) || 0, mid = d.offsetWidth / 2 + left;
+      C = { x: Math.max(half - mid, Math.min(root.clientWidth - half - mid, C.x)), y: C.y };
       var an = d.animate([{ transform: 'translate(' + C.x + 'px,' + y0 + 'px) scale(.6)', opacity: 0 }, { transform: 'translate(' + C.x + 'px,' + (y0 - 18) + 'px) scale(1.15)', opacity: 1, offset: 0.25 }, { transform: 'translate(' + C.x + 'px,' + (y0 - 52) + 'px) scale(1)', opacity: 0 }], { duration: 1100, easing: 'ease-out' });
       an.onfinish = function () { d.remove(); };
     }
@@ -530,6 +534,7 @@
 
     ctx.onState(function (s, prev) {
       if (dead) return;
+      maxHp = s.max || MAXHP;
       if (!wz.length) { build(s); for (var p = 0; p < s.n; p++) setHp(p, s.hp[p]); ctx.sfx('deal'); }
       S = s; sel = -1;
       renderHand(s, prev); updWiz(s); renderUI(s);
@@ -543,8 +548,9 @@
 
   Arcade.register({
     id: 'spell-duel', title: 'Spell Duel', tagline: 'Cast spells. Last wizard standing.',
-    how: 'Each wizard has 20 health and a hand of 5 spell cards. On your turn you draw one card and cast one spell. Quick spells let you cast a second card. Discard down to 5 at the end. Ward blocks the next spell at you and Mirror sends it back.',
+    how: 'Each wizard has 20 health (changeable) and a hand of 5 spell cards. On your turn you draw one card and cast one spell. Quick spells let you cast a second card. Discard down to 5 at the end. Ward blocks the next spell at you and Mirror sends it back.',
     colors: ['#22d3ee', '#2a0f6b'], kind: 'turn', cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
+    options: [{ id: 'hp', label: 'Health', hint: 'Less health means a shorter duel', type: 'select', choices: [{ v: 12, label: 'Quick, 12' }, { v: 20, label: 'Normal, 20' }, { v: 30, label: 'Long, 30' }], default: 20 }],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: mount
   });
 })();

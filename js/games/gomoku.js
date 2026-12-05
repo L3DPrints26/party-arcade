@@ -1,15 +1,26 @@
 (function () {
 'use strict';
-const N = 15, NN = 225;
+const SIZES = [9, 13, 15];
 const DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]];
-const WINS = [], BYCELL = Array.from({ length: NN }, () => []);
-DIRS.forEach(([dx, dy]) => {
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const ex = x + 4 * dx, ey = y + 4 * dy; if (ex < 0 || ex >= N || ey < 0 || ey >= N) continue;
-    const w = [0, 1, 2, 3, 4].map(k => (y + k * dy) * N + x + k * dx), id = WINS.length;
-    WINS.push(w); w.forEach(c => BYCELL[c].push(id));
+let N, NN, WINS, BYCELL;
+const TABLES = {};
+// switch the module tables to a board size (every public entry point calls this with the state's size)
+function setSize(n) {
+  if (!TABLES[n]) {
+    const wins = [], by = Array.from({ length: n * n }, () => []);
+    DIRS.forEach(([dx, dy]) => {
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const ex = x + 4 * dx, ey = y + 4 * dy; if (ex < 0 || ex >= n || ey < 0 || ey >= n) continue;
+        const w = [0, 1, 2, 3, 4].map(k => (y + k * dy) * n + x + k * dx), id = wins.length;
+        wins.push(w); w.forEach(c => by[c].push(id));
+      }
+    });
+    TABLES[n] = { wins, by };
   }
-});
+  N = n; NN = n * n; WINS = TABLES[n].wins; BYCELL = TABLES[n].by;
+}
+setSize(15);
+const sizeOf = s => SIZES.indexOf(+s.size) >= 0 ? +s.size : 15;
 
 /* ---------------- rules ---------------- */
 function at(b, x, y) { return x < 0 || y < 0 || x >= N || y >= N ? 2 : b[y * N + x]; }
@@ -63,6 +74,7 @@ function winRun(b, c, p, rule) {
 const V = [0, 2, 14, 150, 1000, 1000000], DV = V.map((v, i) => i < 5 ? V[i + 1] - v : 0);
 function aiMove(s, p, diff, budget) {
   diff = diff || 3;
+  setSize(sizeOf(s));
   const rule = s.rule, nrm = Math.random;
   const bd = new Int8Array(NN).fill(-1), cB = new Int8Array(WINS.length), cW = new Int8Array(WINS.length), nb = new Int16Array(NN);
   let ev = 0, stones = 0;
@@ -99,8 +111,8 @@ function aiMove(s, p, diff, budget) {
   const empties = () => { const o = []; for (let c = 0; c < NN; c++) if (bd[c] < 0) o.push(c); return o; };
   const ok = c => !bad(c);
   const pickOk = list => { for (const c of list) if (ok(c)) return c; return null; };
-  if (stones === 0) return { c: 112 + [0, 1, -1, 15, -15][Math.floor(nrm() * (diff <= 2 ? 5 : 3))] };
-  if (stones === 1 && diff >= 2) { const f = s.b.findIndex(v => v >= 0), o = [f + 1, f - 1, f + 15, f - 15, f + 16, f - 16].filter(c => c >= 0 && c < NN && bd[c] < 0); return { c: o[Math.floor(nrm() * o.length)] }; }
+  if (stones === 0) return { c: ((NN - 1) >> 1) + [0, 1, -1, N, -N][Math.floor(nrm() * (diff <= 2 ? 5 : 3))] };
+  if (stones === 1 && diff >= 2) { const f = s.b.findIndex(v => v >= 0), o = [f + 1, f - 1, f + N, f - N, f + N + 1, f - N - 1].filter(c => c >= 0 && c < NN && bd[c] < 0); return { c: o[Math.floor(nrm() * o.length)] }; }
   const all = cands(p, 0, 0);
   const winNow = all.length && all[0][1] >= 990000 ? pickOk(all.filter(x => x[1] >= 990000).map(x => x[0])) : null;
   const sureBlock = [1, .5, .7, .85, .96, 1][diff];
@@ -121,7 +133,7 @@ function aiMove(s, p, diff, budget) {
     return c == null ? fallback() : { c };
   }
   // levels 4 and 5: alpha-beta over scored candidates
-  const limit = Date.now() + (budget || (diff === 5 ? 280 : 120)); let timeUp = false, nodes = 0;
+  const limit = Date.now() + (budget || (diff === 5 ? 100 : 80)); let timeUp = false, nodes = 0;
   const KS = diff === 5 ? [1, 10, 8, 7, 6] : [1, 6, 5];
   function nm(depth, alpha, beta, q) {
     if ((++nodes & 127) === 0 && Date.now() > limit) timeUp = true;
@@ -189,9 +201,9 @@ function aiMove(s, p, diff, budget) {
 /* ---------------- UI ---------------- */
 const CSS = `
 .g-gomoku{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#f3ece2}
-.g-gomoku .bar{display:flex;gap:8px;width:100%;max-width:460px}
-.g-gomoku .chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:all .2s ease}
-.g-gomoku .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
+.g-gomoku .gm-bar{display:flex;gap:8px;width:100%;max-width:460px}
+.g-gomoku .gm-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
+.g-gomoku .gm-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
 .g-gomoku .dot{width:20px;height:20px;border-radius:50%;flex:none;box-shadow:0 2px 4px rgba(0,0,0,.5)}
 .g-gomoku .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
 .g-gomoku .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
@@ -201,24 +213,36 @@ const CSS = `
 .g-gomoku canvas{flex:none;border-radius:14px;box-shadow:0 20px 44px rgba(0,0,0,.55),0 2px 0 rgba(255,255,255,.12) inset;touch-action:manipulation}
 @keyframes gmshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .g-gomoku canvas.shake{animation:gmshake .25s ease}
+/* short, wide screens (phone sideways): players and status on the left, board on the right */
+.g-gomoku.side{display:grid;grid-template-columns:190px auto;grid-template-rows:1fr auto auto auto 1fr;justify-content:center;column-gap:12px;row-gap:6px;padding:4px}
+.g-gomoku.side>.gm-bar{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap}
+.g-gomoku.side>.msg{grid-column:1;grid-row:3}
+.g-gomoku.side>.rule{grid-column:1;grid-row:4;text-align:center}
+.g-gomoku.side>canvas{grid-column:2;grid-row:1/-1;align-self:center}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
 
 function mount(host, ctx) {
-  const root = mk('div', 'g-gomoku', null, host), bar = mk('div', 'bar', null, root);
+  const root = mk('div', 'g-gomoku', null, host), bar = mk('div', 'gm-bar', null, root);
   const dots = ['radial-gradient(circle at 35% 30%,#7a7f89,#16171a 60%,#000)', 'radial-gradient(circle at 35% 30%,#fff,#dfe2e8 55%,#9a9fa9)'];
-  const chips = [0, 1].map(i => { const c = mk('div', 'chip', null, bar), d = mk('span', 'dot', null, c); d.style.background = dots[i]; mk('span', 'nm', ctx.name(i), c); if (ctx.me === i) mk('span', 'you', 'You', c); return c; });
+  const chips = [0, 1].map(i => { const c = mk('div', 'gm-chip', null, bar), d = mk('span', 'dot', null, c); d.style.background = dots[i]; mk('span', 'nm', ctx.name(i), c); if (ctx.me === i) mk('span', 'you', 'You', c); return c; });
   const msg = mk('div', 'msg', '', root), ruleEl = mk('div', 'rule', '', root);
   const cv = mk('canvas', null, null, root), g = cv.getContext('2d');
-  let S = 24, M = 22, W = 0, dpr = 1, cur = null, first = true, lastN = -1, dead = false, hover = -1, pending = -1, dropAt = {}, raf = 0, wood = null, prevCount = 0, dirty = true, winT = 0, warnT = 0;
+  const size = SIZES.indexOf(+(ctx.opts && ctx.opts.size)) >= 0 ? +ctx.opts.size : 15, confirmTap = !ctx.opts || ctx.opts.confirm !== false;
+  setSize(size);
+  let sprites = null;
+  let S = 24, M = 22, W = 0, dpr = 1, cur = null, first = true, lastN = -1, dead = false, hover = -1, pending = -1, dropAt = {}, raf = 0, wood = null, winT = 0, warnT = 0;
   const sfx = n => { try { ctx.sfx(n); } catch (e) {} };
   function layout() {
-    const w = ctx.size.w, h = ctx.size.h, avail = Math.max(200, Math.min(w - 16, h - 150, 620));
-    M = Math.round(avail / 17); S = (avail - 2 * M) / 14; W = Math.round(S * 14 + 2 * M);
-    dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    const side = ctx.size.h < 480 && ctx.size.w > ctx.size.h * 1.4;
+    root.classList.toggle('side', side);
+    const w = ctx.size.w, h = ctx.size.h, avail = Math.max(200, side ? Math.min(w - 220, h - 12) : Math.min(w - 12, h - 130, 620));
+    setSize(size);
+    M = Math.round(avail / (N + 2)); S = (avail - 2 * M) / (N - 1); W = Math.round(S * (N - 1) + 2 * M);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = W * dpr; cv.height = W * dpr; cv.style.width = W + 'px'; cv.style.height = W + 'px';
-    wood = null; dirty = true;
+    wood = null; sprites = null; redraw();
   }
   function makeWood() {
     const o = document.createElement('canvas'); o.width = W * dpr; o.height = W * dpr; const q = o.getContext('2d'); q.scale(dpr, dpr);
@@ -232,9 +256,10 @@ function mount(host, ctx) {
     for (let i = 0; i < 4; i++) { const kx = rnd() * W, ky = rnd() * W; const kg = q.createRadialGradient(kx, ky, 1, kx, ky, 10 + rnd() * 14); kg.addColorStop(0, 'rgba(100,50,10,.25)'); kg.addColorStop(1, 'rgba(100,50,10,0)'); q.fillStyle = kg; q.beginPath(); q.ellipse(kx, ky, 28, 12, 0, 0, 7); q.fill(); }
     // grid
     q.strokeStyle = 'rgba(55,30,8,.85)'; q.lineWidth = Math.max(1, S * .045);
-    q.beginPath(); for (let i = 0; i < N; i++) { q.moveTo(M + i * S, M); q.lineTo(M + i * S, M + 14 * S); q.moveTo(M, M + i * S); q.lineTo(M + 14 * S, M + i * S); } q.stroke();
-    q.lineWidth = Math.max(2, S * .09); q.strokeRect(M, M, 14 * S, 14 * S);
-    q.fillStyle = 'rgba(40,20,5,.9)'; [[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]].forEach(([x, y]) => { q.beginPath(); q.arc(M + x * S, M + y * S, S * .13, 0, 7); q.fill(); });
+    q.beginPath(); for (let i = 0; i < N; i++) { q.moveTo(M + i * S, M); q.lineTo(M + i * S, M + (N - 1) * S); q.moveTo(M, M + i * S); q.lineTo(M + (N - 1) * S, M + i * S); } q.stroke();
+    q.lineWidth = Math.max(2, S * .09); q.strokeRect(M, M, (N - 1) * S, (N - 1) * S);
+    q.fillStyle = 'rgba(40,20,5,.9)'; const a = N === 9 ? 2 : 3, b = N - 1 - a, m = (N - 1) / 2;
+    [[a, a], [a, b], [m, m], [b, a], [b, b]].forEach(([x, y]) => { q.beginPath(); q.arc(M + x * S, M + y * S, S * .13, 0, 7); q.fill(); });
     // bevel
     const bv = q.createLinearGradient(0, 0, W, W); bv.addColorStop(0, 'rgba(255,255,255,.35)'); bv.addColorStop(.1, 'rgba(255,255,255,0)'); bv.addColorStop(.9, 'rgba(0,0,0,0)'); bv.addColorStop(1, 'rgba(0,0,0,.32)');
     q.strokeStyle = bv; q.lineWidth = 5; q.strokeRect(2.5, 2.5, W - 5, W - 5);
@@ -242,16 +267,25 @@ function mount(host, ctx) {
     wood = o;
   }
   const px = c => M + (c % N) * S, py = c => M + ((c / N) | 0) * S;
-  function stone(x, y, p, sc, a) {
-    const r = S * .46 * sc; g.save(); g.globalAlpha = a;
-    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(x + r * .14, y + r * .22, r * .98, r * .9, 0, 0, 7); g.fill();
-    const gr = g.createRadialGradient(x - r * .35, y - r * .4, r * .08, x, y, r * 1.05);
+  function makeStone(p) {
+    const r = S * .46, size = r * 2.8, o = document.createElement('canvas');
+    o.width = o.height = Math.ceil(size * dpr * 1.35); const q = o.getContext('2d'); q.scale(o.width / size, o.width / size);
+    const x = size / 2, y = size / 2;
+    q.fillStyle = 'rgba(0,0,0,.35)'; q.beginPath(); q.ellipse(x + r * .14, y + r * .22, r * .98, r * .9, 0, 0, 7); q.fill();
+    const gr = q.createRadialGradient(x - r * .35, y - r * .4, r * .08, x, y, r * 1.05);
     if (p === 0) { gr.addColorStop(0, '#7b808b'); gr.addColorStop(.3, '#32353c'); gr.addColorStop(1, '#050507'); } else { gr.addColorStop(0, '#ffffff'); gr.addColorStop(.55, '#e6e8ec'); gr.addColorStop(1, '#a3a8b3'); }
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-    const hl = g.createRadialGradient(x - r * .38, y - r * .45, 0, x - r * .38, y - r * .45, r * .5); hl.addColorStop(0, p === 0 ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.95)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = hl; g.beginPath(); g.arc(x - r * .38, y - r * .45, r * .5, 0, 7); g.fill(); g.restore();
+    q.fillStyle = gr; q.beginPath(); q.arc(x, y, r, 0, 7); q.fill();
+    const hl = q.createRadialGradient(x - r * .38, y - r * .45, 0, x - r * .38, y - r * .45, r * .5); hl.addColorStop(0, p === 0 ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.95)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+    q.fillStyle = hl; q.beginPath(); q.arc(x - r * .38, y - r * .45, r * .5, 0, 7); q.fill();
+    return { img: o, size };
+  }
+  function stone(x, y, p, sc, a) {
+    if (!sprites) sprites = [makeStone(0), makeStone(1)];
+    const sp = sprites[p], d = sp.size * sc;
+    g.globalAlpha = a; g.drawImage(sp.img, x - d / 2, y - d / 2, d, d); g.globalAlpha = 1;
   }
   function draw(now) {
+    setSize(size);
     if (!wood) makeWood();
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.drawImage(wood, 0, 0, W, W);
     if (!cur) return;
@@ -263,11 +297,11 @@ function mount(host, ctx) {
     }
     if (cur.last >= 0) { const c = cur.last; g.strokeStyle = '#ff4d4d'; g.lineWidth = Math.max(2, S * .09); g.beginPath(); g.arc(px(c), py(c), S * .2, 0, 7); g.stroke(); g.fillStyle = '#ff4d4d'; g.beginPath(); g.arc(px(c), py(c), S * .06, 0, 7); g.fill(); }
     if (cur.win) {
-      const a = cur.win[0], b = cur.win[cur.win.length - 1], k = .5 + .5 * Math.sin((now - winT) / 180);
-      g.save(); g.lineCap = 'round'; g.shadowColor = '#ffd36a'; g.shadowBlur = S * (.5 + .6 * k); g.strokeStyle = 'rgba(255,214,100,.95)'; g.lineWidth = S * .16;
-      g.beginPath(); g.moveTo(px(a), py(a)); g.lineTo(px(b), py(b)); g.stroke(); g.restore();
+      const a = cur.win[0], b = cur.win[cur.win.length - 1], age = now - winT, k = age < 1200 ? .5 + .5 * Math.sin(age / 120) : 1;
+      g.lineCap = 'round'; g.strokeStyle = 'rgba(255,214,100,.35)'; g.lineWidth = S * .42;
+      g.beginPath(); g.moveTo(px(a), py(a)); g.lineTo(px(b), py(b)); g.stroke(); g.strokeStyle = '#ffd664'; g.lineWidth = S * .16; g.stroke();
       cur.win.forEach(c => { g.strokeStyle = 'rgba(255,230,140,' + (.5 + .5 * k) + ')'; g.lineWidth = 2.5; g.beginPath(); g.arc(px(c), py(c), S * (.5 + .08 * k), 0, 7); g.stroke(); });
-      anim = true;
+      if (age < 1200) anim = true;
     }
     const sel = pending >= 0 ? pending : hover;
     if (sel >= 0 && !cur.over && cur.b[sel] < 0 && ctx.isMine(cur.turn)) {
@@ -276,10 +310,10 @@ function mount(host, ctx) {
       else stone(px(sel), py(sel), cur.turn, 1, .5);
       if (pending >= 0) { g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5; g.beginPath(); g.arc(px(sel), py(sel), S * .55, 0, 7); g.stroke(); }
     }
-    if (anim) dirty = true;
+    if (anim) redraw();
   }
-  function loop(now) { raf = requestAnimationFrame(loop); if (dirty) { dirty = false; draw(now); } }
-  raf = requestAnimationFrame(loop);
+  // one animation frame only when something changed (nothing runs while idle)
+  function redraw() { if (!raf && !dead) raf = requestAnimationFrame(now => { raf = 0; draw(now); }); }
   function paint(s) {
     const R = G.result(s);
     chips.forEach((c, i) => c.classList.toggle('on', !R && s.turn === i));
@@ -287,6 +321,7 @@ function mount(host, ctx) {
     if (R) msg.textContent = R.text;
     else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? 'Your turn' : ctx.name(s.turn) + "'s turn";
     else msg.textContent = ctx.name(s.turn) + "'s turn";
+    if (!R && pending < 0 && confirmTap && matchMedia('(pointer: coarse)').matches && s.n < 4 && ctx.isMine(s.turn)) msg.textContent += ': tap a spot twice';
     ruleEl.textContent = s.rule === 'std' ? 'Standard rules: black may not make an overline or a double three' : 'Freestyle: five or more in a row wins';
   }
   function onState(s) {
@@ -294,7 +329,7 @@ function mount(host, ctx) {
     cur = s; first = false; lastN = s.n; pending = -1;
     if (animate && s.last >= 0) { dropAt[s.last] = performance.now(); sfx('place'); if (s.win) { winT = performance.now(); setTimeout(() => !dead && sfx('good'), 200); } }
     else { dropAt = {}; if (s.win) winT = performance.now(); }
-    paint(s); dirty = true;
+    paint(s); redraw();
   }
   function nearest(e) {
     const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * (W / r.width), y = (e.clientY - r.top) * (W / r.width);
@@ -303,15 +338,15 @@ function mount(host, ctx) {
     return cy * N + cx;
   }
   function warn(t) { msg.textContent = t; msg.classList.add('warn'); cv.classList.remove('shake'); void cv.offsetWidth; cv.classList.add('shake'); sfx('bad'); clearTimeout(warnT); warnT = setTimeout(() => cur && !dead && paint(cur), 1600); }
-  cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const c = nearest(e); if (c !== hover) { hover = c; dirty = true; } });
-  cv.addEventListener('pointerleave', () => { hover = -1; dirty = true; });
+  cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const c = nearest(e); if (c !== hover) { hover = c; redraw(); } });
+  cv.addEventListener('pointerleave', () => { hover = -1; redraw(); });
   cv.addEventListener('pointerdown', e => {
     if (!cur || cur.over || !ctx.isMine(cur.turn)) return;
     const c = nearest(e); if (c < 0) return;
     if (cur.b[c] >= 0) { sfx('bad'); return; }
     const why = cur.rule === 'std' && cur.turn === 0 ? forbidden(cur.b.slice(), c) : null;
-    if (e.pointerType !== 'mouse' && pending !== c) { pending = c; hover = -1; dirty = true; sfx('tap'); if (why) warn('Not allowed for black: ' + why); return; }
-    if (why) { warn('Not allowed for black: ' + why); pending = -1; dirty = true; return; }
+    if (confirmTap && e.pointerType !== 'mouse' && pending !== c) { pending = c; hover = -1; redraw(); sfx('tap'); if (why) warn('Not allowed for black: ' + why); return; }
+    if (why) { warn('Not allowed for black: ' + why); pending = -1; redraw(); return; }
     pending = -1; sfx('tap'); ctx.send({ c });
   });
   layout(); ctx.onResize(() => { if (!dead) layout(); }); ctx.onState(onState);
@@ -342,14 +377,19 @@ const G = {
   id: 'gomoku', title: 'Gomoku', tagline: 'Five in a row on a wooden board.',
   how: 'Take turns placing a stone on an intersection. Black moves first. The first player to line up five stones in a row, across, down or diagonally, wins. In Standard rules black may not make an overline or a double three.',
   colors: ['#d6a85a', '#3b2a14'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
-  options: [{ id: 'rules', label: 'Rules', hint: 'Standard stops black from making an overline or a double three.', type: 'select', choices: [{ v: 'free', label: 'Freestyle' }, { v: 'std', label: 'Standard (Renju-lite)' }], default: 'free' }],
+  options: [{ id: 'rules', label: 'Rules', hint: 'Standard stops black from making an overline or a double three.', type: 'select', choices: [{ v: 'free', label: 'Freestyle' }, { v: 'std', label: 'Standard (Renju-lite)' }], default: 'free' },
+    { id: 'size', label: 'Board', hint: 'A smaller board has bigger targets on a phone.', type: 'select', choices: [{ v: 9, label: '9 x 9' }, { v: 13, label: '13 x 13' }, { v: 15, label: '15 x 15' }], default: 15 },
+    { id: 'confirm', label: 'Tap twice to place', hint: 'On touch screens, avoids misplaced stones.', type: 'toggle', default: true }],
   cover, mount,
   init(players, opts) {
-    return { b: Array(NN).fill(-1), turn: 0, n: 0, last: -1, win: null, over: false, rule: opts && opts.rules === 'std' ? 'std' : 'free', nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
+    const size = SIZES.indexOf(+(opts && opts.size)) >= 0 ? +opts.size : 15;
+    setSize(size);
+    return { size, b: Array(NN).fill(-1), turn: 0, n: 0, last: -1, win: null, over: false, rule: opts && opts.rules === 'std' ? 'std' : 'free', nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
   },
   action(s, p, a) {
     if (!a || s.over || p !== s.turn) return null;
     const c = a.c;
+    setSize(sizeOf(s));
     if (!Number.isInteger(c) || c < 0 || c >= NN || s.b[c] >= 0) return null;
     if (s.rule === 'std' && p === 0 && forbidden(s.b, c)) return null;
     s.b[c] = p; s.n++; s.last = c;
@@ -363,7 +403,7 @@ const G = {
     if (s.over) return { winner: null, draw: true, text: 'The board is full. Draw' };
     return null;
   },
-  core: { forbidden, winRun, N }
+  core: { forbidden, winRun, N: 15, setSize }
 };
 Arcade.register(G);
 })();

@@ -15,7 +15,7 @@
 .g-brick-pong .bp-wall p{max-width:330px;color:#9aa6cf;line-height:1.45;margin:0;font-size:15px}
 .g-brick-pong .bp-big{font-size:54px;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1}
 .g-brick-pong .bp-lbl{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#69759f}
-.g-brick-pong .bp-ov{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,7,18,.66);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.g-brick-pong .bp-ov{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,7,18,.78)}
 .g-brick-pong .bp-card{width:100%;max-width:360px;padding:22px 18px 18px;border-radius:26px;background:linear-gradient(180deg,#1b2766,#0f1736);border:1px solid rgba(160,180,255,.26);box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center;animation:bpPop .35s cubic-bezier(.22,.8,.24,1)}
 .g-brick-pong .bp-card h3{margin:0 0 4px;font-size:26px;font-weight:800;letter-spacing:-.03em}
 .g-brick-pong .bp-card .sub{color:#9aa6cf;font-size:14px;margin-bottom:12px}
@@ -782,7 +782,7 @@
         if (P.inv > 0 && Math.floor(t * 14) % 2) g.globalAlpha = 0.4;
         g.fillStyle = 'rgba(0,0,0,.4)'; rr(g, x + 2, y + 9, w, hh, 6); g.fill();
         const col = sim.fx.sticky > 0 ? PU.sticky : sim.fx.laser > 0 ? PU.laser : W.acc;
-        g.save(); g.shadowColor = col; g.shadowBlur = 14;
+        g.save(); glow(g, P.x, y + PADH / 2, w * 0.6, col, 0.35);
         const gr = g.createLinearGradient(0, y, 0, y + hh); gr.addColorStop(0, shade(col, 0.7)); gr.addColorStop(0.45, col); gr.addColorStop(1, shade(col, -0.5));
         rr(g, x, y + (PADH - hh), w, hh, 6); g.fillStyle = gr; g.fill(); g.restore();
         g.fillStyle = 'rgba(255,255,255,.55)'; rr(g, x + 5, y + 2 + (PADH - hh), w - 10, 3, 1.5); g.fill();
@@ -790,7 +790,12 @@
         g.globalAlpha = 1;
         if (sim.fx.shield > 0) { const a = Math.min(1, sim.fx.shield / 3); g.fillStyle = 'rgba(45,212,191,' + (0.25 * a) + ')'; g.fillRect(0, SHY - 2, FW, 6); g.fillStyle = 'rgba(153,246,228,' + (0.9 * a) + ')'; g.fillRect(0, SHY, FW, 2); }
       }
-      function glow(g, x, y, r, col, a) { g.save(); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = a; g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.restore(); }
+      const glows = new Map(); // one pre-rendered glow per color
+      function glow(g, x, y, r, col, a) {
+        let sp = glows.get(col);
+        if (!sp) { sp = document.createElement('canvas'); sp.width = sp.height = 64; const k = sp.getContext('2d'), gr = k.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); k.fillStyle = gr; k.fillRect(0, 0, 64, 64); glows.set(col, sp); }
+        const op = g.globalCompositeOperation, al = g.globalAlpha; g.globalCompositeOperation = 'lighter'; g.globalAlpha = a; g.drawImage(sp, x - r, y - r, r * 2, r * 2); g.globalCompositeOperation = op; g.globalAlpha = al;
+      }
       function drawBalls(g, W) {
         const fire = sim.fx.fire > 0, bc = fire ? '#fb923c' : '#e0f2fe';
         for (const b of sim.balls) {
@@ -834,7 +839,7 @@
       function render(dt, t) {
         ensureBg();
         c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(bgc, 0, 0);
-        const W = worldOf(), sx = shake > 0.2 ? (Math.random() - 0.5) * shake : 0, sy = shake > 0.2 ? (Math.random() - 0.5) * shake : 0;
+        const W = worldOf(), shk = save.get('bp.shake', true), sx = shk && shake > 0.2 ? (Math.random() - 0.5) * shake : 0, sy = shk && shake > 0.2 ? (Math.random() - 0.5) * shake : 0;
         c.setTransform(sc * dpr, 0, 0, sc * dpr, (ox + sx * sc) * dpr, (oy + sy * sc) * dpr);
         c.save(); c.beginPath(); c.rect(-400, -100, FW + 800, FH + 200); c.clip();
         c.fillStyle = 'rgba(255,255,255,.5)'; for (const a of amb) { a.y -= a.v * dt; if (a.y < 0) { a.y = FH; a.x = Math.random() * FW; } c.globalAlpha = 0.12 + a.s * 0.1; c.fillRect(a.x, a.y, a.s, a.s); } c.globalAlpha = 1;
@@ -890,14 +895,17 @@
       }
       function pauseCard() {
         if (!sim || sim.over || paused) return; paused = true;
-        card('<h3>Paused</h3><div class="sub">' + (sim.pong ? 'Versus Wall' : 'Level ' + lvNum) + '</div>', [{ t: 'Resume', p: 1, f: resume }, { t: sim.pong ? 'Quit run' : 'Restart', f: () => sim.pong ? finishQuit() : startRun('campaign', lvNum) }, ...(sim.pong ? [] : [{ t: 'Level map', f: toMenu }])]);
+        card('<h3>Paused</h3><div class="sub">' + (sim.pong ? 'Versus Wall' : 'Level ' + lvNum) + '</div>', [{ t: 'Resume', p: 1, f: resume }, { t: sim.pong ? 'Quit run' : 'Restart', f: () => sim.pong ? finishQuit() : startRun('campaign', lvNum) }, ...(sim.pong ? [] : [{ t: 'Level map', f: toMenu }]),
+          { t: save.get('bp.shake', true) ? 'Shake: on' : 'Shake: off', f: () => { save.set('bp.shake', !save.get('bp.shake', true)); paused = false; pauseCard(); } },
+          { t: 'Finger speed: ' + save.get('bp.sens', 1.15) + 'x', f: () => { const s = [1, 1.15, 1.5, 2]; save.set('bp.sens', s[(s.indexOf(save.get('bp.sens', 1.15)) + 1) % s.length]); paused = false; pauseCard(); } }]);
       }
       function finishQuit() { sim.over = -1; paused = false; finish(); }
       function resume() { paused = false; closeOv(); last = performance.now(); }
 
       function frame(ts) {
+        raf = 0;
+        if (destroyed || screen !== 'play') return;
         raf = requestAnimationFrame(frame);
-        if (destroyed) return;
         const dt = Math.min(0.05, (ts - last) / 1000); last = ts;
         if (screen !== 'play' || !sim) return;
         if (!paused) {
@@ -908,6 +916,7 @@
           if (sim.maxRally == null || sim.rally > sim.maxRally) sim.maxRally = sim.rally;
         }
         handleEvents();
+        if (ov && (paused || (sim && sim.shown === 2))) return;
         render(paused ? 0 : dt, performance.now() / 1000);
         if (sim.over && !ov && !sim.shown) { sim.shown = 1; setTimeout(() => { if (!destroyed && screen === 'play' && sim && sim.shown === 1) { sim.shown = 2; finish(); } }, sim.over === 1 ? 500 : 650); }
       }
@@ -928,7 +937,7 @@
       cv.addEventListener('pointermove', e => {
         if (screen !== 'play' || paused || !sim) return;
         const x = fx(e);
-        if (e.pointerType === 'touch' || (drag && drag.touch)) { if (!drag || drag.id !== e.pointerId) return; drag.moved = Math.max(drag.moved, Math.abs(x - drag.sx)); sim.setTarget(clamp(drag.px + (x - drag.sx) * 1.15, 0, FW)); }
+        if (e.pointerType === 'touch' || (drag && drag.touch)) { if (!drag || drag.id !== e.pointerId) return; drag.moved = Math.max(drag.moved, Math.abs(x - drag.sx)); sim.setTarget(clamp(drag.px + (x - drag.sx) * save.get('bp.sens', 1.15), 0, FW)); }
         else sim.setTarget(clamp(x, 0, FW));
       });
       const up = e => { if (drag && drag.id === e.pointerId) { if (drag.touch && drag.moved < 10 && performance.now() - drag.t < 350 && sim) sim.launch(); drag = null; } };

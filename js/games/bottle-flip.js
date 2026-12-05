@@ -1,64 +1,116 @@
 (function () {
 'use strict';
-// Bottle Flip: tap to jump a water bottle across the furniture and land it on its base.
+// Bottle Flip: tap to flip a water bottle across the furniture without hitting the floor.
 // Physics and level generation are pure (testable in Node); drawing is a small hand-written WebGL renderer.
 
 /* ================= physics ================= */
-const R = { g: 24, J1: 8, J2: 7.6, B: 9.2, VX: 3.6, FT: .6, TOL: 1.05, EDGE: .18, TIP: .14, LEDGE: .24, DT: 1 / 120, IN: .12 };
+const R = { g: 21, J1: 8.4, J2: 8.2, B: 10.6, VX: 3.7, W1: 9, W2: 13, EDGE: .24, DT: 1 / 120, IN: .3, CM: .42, MID: .6, I: .15, MU: .65, E: .3 };
 const PI = Math.PI, TAU = PI * 2, LEVELS = 80;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const wrap = a => a - TAU * Math.round(a / TAU);
+// outline of the bottle around its centre of mass (low, because of the water): [across, along]
+const HULL = [[-.27, -.42], [.27, -.42], [.29, .1], [.29, .38], [.11, .78], [-.11, .78], [-.29, .38], [-.29, .1]];
 
+// A real rigid body: (cx, cy) centre of mass, ang clockwise from upright, w clockwise spin.
+// x and y are what the camera and renderer use (the bottle's base when it stands).
+function place(s) { const d = R.MID - R.CM; s.x = s.cx + d * Math.sin(s.ang); s.y = s.cy + d * Math.cos(s.ang) - R.MID; return s; }
 function restState(plats, i, x) {
-  return { x, y: plats[i].top, vx: 0, vy: 0, ang: 0, from: 0, to: 0, ft: R.FT, air: false, jumps: 0, plat: i, bounced: -1, dead: false, tilt: 0 };
+  return place({ cx: x, cy: plats[i].top + R.CM, vx: 0, vy: 0, ang: 0, w: 0, air: false, ground: 0, still: 0, touch: 0, jumps: 0, plat: i, bounced: -1, dead: false, bonked: false, impact: 0 });
 }
-function spin(s) { s.from = s.ang; s.to = TAU * Math.floor(s.ang / TAU + 1.5); s.ft = 0; }
+const grounded = s => !s.air || s.ground > 0;
 function jump(s) {
   if (s.dead) return false;
-  if (!s.air) { s.air = true; s.jumps = 1; s.vy = R.J1; s.bounced = -1; }
-  else if (s.jumps < 2) { s.jumps = 2; s.vy = R.J2; }
+  if (grounded(s)) { s.jumps = 1; s.vy = R.J1; s.w = R.W1; s.bounced = -1; s.cy += .04; }
+  else if (s.jumps < 2) { s.jumps = 2; s.vy = R.J2; s.w = R.W2; }
   else return false;
-  s.vx = R.VX; spin(s); return true;
+  s.vx = R.VX; s.air = true; s.ground = 0; s.still = 0; s.touch = 0; s.bonked = false; place(s); return true;
 }
-// one fixed step. Returns null, 'land', 'goal', 'bounce', 'tip', 'bonk' or 'floor'.
+// push the body out of something along (nx, ny) at world point (px, py)
+function impulse(s, px, py, nx, ny) {
+  const rx = px - s.cx, ry = py - s.cy, om = -s.w;
+  const vx = s.vx - om * ry, vy = s.vy + om * rx, vn = vx * nx + vy * ny;
+  if (vn >= 0) return 0;
+  const rn = rx * ny - ry * nx, j = -(1 + (vn < -2.5 ? R.E : 0)) * vn / (1 + rn * rn / R.I);
+  s.vx += j * nx; s.vy += j * ny; s.w -= rn * j / R.I;
+  const tx = -ny, ty = nx, om2 = -s.w, vt = (s.vx - om2 * ry) * tx + (s.vy + om2 * rx) * ty, rt = rx * ty - ry * tx;
+  const jt = clamp(-vt / (1 + rt * rt / R.I), -R.MU * j, R.MU * j);
+  s.vx += jt * tx; s.vy += jt * ty; s.w -= rt * jt / R.I;
+  return -vn;
+}
+// one fixed step. Returns null, 'hit', 'bonk', 'bounce', 'floor', or 'land' / 'goal' once it has come to rest.
 function step(s, plats) {
   if (!s.air) return null;
-  const dt = R.DT, px = s.x, py = s.y;
-  s.ft += dt;
-  const u = Math.min(1, s.ft / R.FT), v = 1 - u;
-  if (!s.dead) s.ang = s.from + (s.to - s.from) * (1 - v * v);
-  else s.ang += 7 * dt;
-  s.vy -= R.g * dt; s.x += s.vx * dt; s.y += s.vy * dt;
-  if (!s.dead) for (let i = Math.max(0, s.plat); i < plats.length; i++) {
-    const p = plats[i];
-    if (p.x0 > s.x + 1) break;
-    if (s.vy <= 0 && py >= p.top - 1e-9 && s.y <= p.top) {
-      if (s.x >= p.x0 - R.EDGE && s.x <= p.x1 + R.EDGE) {
-        const err = wrap(s.ang);
-        if (Math.abs(err) > R.TOL) return fail(s, p, err > 0 ? 1 : -1);
-        s.y = p.top; s.tilt = err;
-        if (p.bounce && s.bounced !== i) {
-          s.bounced = i; s.plat = i; s.vy = R.B; s.vx = R.VX; s.jumps = 1; s.ang = err; spin(s); return 'bounce';
-        }
-        s.x = clamp(s.x, p.x0 + R.IN, p.x1 - R.IN);
-        s.vx = s.vy = 0; s.air = false; s.jumps = 0; s.plat = i; s.ang = 0; s.from = s.to = 0; s.ft = R.FT;
-        return p.k === 'goal' ? 'goal' : 'land';
-      }
-      if (s.x > p.x1 + R.EDGE && s.x <= p.x1 + R.EDGE + R.TIP && px <= p.x1 + R.EDGE + R.TIP) return fail(s, p, 1);
-    }
-    // front face of the object
-    if (px + .1 < p.x0 - R.EDGE + .1 && s.x + .1 >= p.x0 - R.EDGE + .1 && s.y < p.top) {
-      const under = p.k === 'shelf' ? p.top - .22 : 0;
-      if (p.top - s.y <= R.LEDGE) { s.y = p.top + .001; if (s.vy < 0) s.vy = 0; }
-      else if (s.y + 1.2 > under) { s.dead = true; s.vx = -1.1; if (s.vy > 0) s.vy = 0; return 'bonk'; }
+  const dt = R.DT;
+  let ca = Math.cos(s.ang), sa = Math.sin(s.ang);
+  const was = HULL.map(h => [s.cx + h[0] * ca + h[1] * sa, s.cy - h[0] * sa + h[1] * ca]);
+  s.vy -= R.g * dt; s.cx += s.vx * dt; s.cy += s.vy * dt; s.ang += s.w * dt; s.w *= 1 - .35 * dt;
+  s.ground = Math.max(0, s.ground - dt);
+  // a small nudge toward upright on the way down, so a well-timed flip can stick
+  if (!s.dead && !s.bonked && s.vy < 0 && !s.ground) { const a = wrap(s.ang); if (Math.abs(a) < .9) { s.w -= a * 55 * dt; s.w *= 1 - 7 * dt; } }
+  ca = Math.cos(s.ang); sa = Math.sin(s.ang);
+  let hit = 0, bonk = false, contact = false, floor = false, bounce = false, dx = 0, dy = 0;
+  const from = Math.max(0, s.plat - 1);
+  const push = (px, py, nx, ny, depth, i) => {
+    contact = true;
+    const v = impulse(s, px, py, nx, ny);
+    if (v > hit) hit = v;
+    if (Math.abs(nx * depth) > Math.abs(dx)) dx = nx * depth;
+    if (Math.abs(ny * depth) > Math.abs(dy)) dy = ny * depth;
+    if (ny > .7 && i >= 0) s.plat = i;
+    return v;
+  };
+  for (let k = 0; k < HULL.length; k++) {
+    const h = HULL[k], px = s.cx + h[0] * ca + h[1] * sa, py = s.cy - h[0] * sa + h[1] * ca;
+    if (py <= 0) { floor = true; push(px, 0, 0, 1, -py, -1); continue; }
+    for (let i = from; i < plats.length; i++) {
+      const p = plats[i], x0 = p.x0 - R.EDGE, x1 = p.x1 + R.EDGE;
+      if (x0 > s.cx + 1.2) break;
+      if (px < x0 || px > x1 || py > p.top || (p.k === 'shelf' && py < p.top - .3)) continue;
+      const o = was[k];
+      if (o[1] >= p.top - .02 || p.top - py < .12) {
+        const v = push(px, py, 0, 1, p.top - py, i);
+        if (p.bounce && !s.dead && s.bounced !== i && v > 3) bounce = i + 1;
+      } else if (o[0] <= x0 + .02) { if (push(px, py, -1, 0, px - x0, i) > 1.5) bonk = true; }
+      else if (o[0] >= x1 - .02) push(px, py, 1, 0, x1 - px, i);
+      else push(px, py, 0, 1, p.top - py, i);
     }
   }
-  if (s.y <= 0) { s.y = 0; s.air = false; s.dead = true; s.vx = s.vy = 0; return 'floor'; }
+  // furniture corners poking into the side or base, so it can teeter on an edge and fall off
+  for (let i = from; i < plats.length; i++) {
+    const p = plats[i];
+    if (p.x0 > s.cx + 1.6) break;
+    for (let e = 0; e < 2; e++) {
+      const qx = e ? p.x1 + R.EDGE : p.x0 - R.EDGE, rx = qx - s.cx, ry = p.top - s.cy;
+      const u = rx * ca - ry * sa, v = rx * sa + ry * ca;
+      if (Math.abs(u) >= .28 || v <= -.42 || v >= .4) continue;
+      const du = .28 - Math.abs(u), dl = v + .42, dh = .4 - v;
+      let nu = 0, nv = 0, depth;
+      if (du < dl && du < dh) { nu = u > 0 ? -1 : 1; depth = du; } else if (dl < dh) { nv = 1; depth = dl; } else { nv = -1; depth = dh; }
+      const nx = nu * ca + nv * sa, ny = -nu * sa + nv * ca;
+      push(qx, p.top, nx, ny, depth, i);
+    }
+  }
+  s.cx += dx * .5; s.cy += dy * .5;
+  if (contact) {
+    s.ground = .09; s.touch += dt; s.w *= 1 - 2.2 * dt; s.vx *= 1 - 1.2 * dt;
+    if (hit > 1.5) s.bonked = false;
+  }
+  if (floor && !s.dead) { s.dead = true; s.ground = 0; place(s); return 'floor'; }
+  if (bounce) { s.bounced = bounce - 1; s.plat = bounce - 1; s.vy = R.B; s.vx = R.VX; s.w = R.W1; s.jumps = 1; s.ground = 0; s.touch = 0; place(s); return 'bounce'; }
+  const slow = s.ground > 0 && Math.abs(s.vx) < .3 && Math.abs(s.vy) < .5 && Math.abs(s.w) < .6;
+  s.still = slow ? s.still + dt : 0;
+  place(s);
+  if (s.still > .14 || s.touch > 3) {
+    s.air = false; s.vx = s.vy = s.w = 0; s.jumps = 0; s.bonked = false;
+    if (s.dead) return null;
+    return plats[s.plat] && plats[s.plat].k === 'goal' ? 'goal' : 'land';
+  }
+  if (bonk && !s.bonked) { s.bonked = true; s.impact = hit; return 'bonk'; }
+  if (hit > 1.6) { s.impact = hit; return 'hit'; }
   return null;
 }
-function fail(s, p, dir) { s.dead = true; s.y = p.top; s.vy = 2.2; s.vx = dir * 1.3; return 'tip'; }
 
-/* ---- move search (used by the generator, the guide and the tests) ---- */
+/* ---- move search (used by the generator and the tests) ---- */
 const K0 = 3, K1 = 70; // second tap measured in 1/60 s after the move starts
 function simMove(plats, start, k) {
   const s = Object.assign({}, start);
@@ -67,7 +119,7 @@ function simMove(plats, start, k) {
   for (let n = 0; n < 600; n++) {
     if (n === tapAt) jump(s);
     const e = step(s, plats);
-    if (e) return { e, plat: s.plat, x: s.x, y: s.y, n };
+    if (e && e !== 'hit' && e !== 'bonk') return { e, plat: s.plat, x: s.x, y: s.y, n };
   }
   return { e: 'floor', plat: -1, x: s.x, y: 0, n: 600 };
 }
@@ -101,7 +153,7 @@ function plan(plats, start) {
   const w = fwd || best(m.wins);
   return w ? { k: (w.k0 + w.k1) >> 1, win: width(w), k0: w.k0, k1: w.k1 } : (m.one ? { k: null, win: 99 } : null);
 }
-const bounceState = (plats, i, x) => { const s = restState(plats, i, x); s.air = true; s.jumps = 1; s.vy = R.B; s.vx = R.VX; s.bounced = i; spin(s); return s; };
+const bounceState = (plats, i, x) => { const s = restState(plats, i, x); s.air = true; s.jumps = 1; s.cy += .04; s.vy = R.B; s.vx = R.VX; s.w = R.W1; s.bounced = i; return place(s); };
 // Every spot you can stand on plats[i] must have a way forward.
 function checkPlatform(plats, i, minWin, dx) {
   const p = plats[i], a = p.x0 + R.IN, b = p.x1 - R.IN, n = Math.max(1, Math.ceil((b - a) / (dx || .2)));
@@ -155,14 +207,14 @@ function genLevel(L) {
       const gap = L <= 3 ? .45 + rnd() * .35 : .4 + rnd() * (.8 + d * 1.1);
       const x0 = prev.x1 + gap;
       const cand = { k, x0: r2(x0), x1: r2(x0 + w), top: r2(top), bounce: K.bounce ? 1 : 0 };
-      if (checkPlatform([prev, cand], 0, minWin)) made = cand;
+      if (checkPlatform([prev, cand], 0, minWin, .4)) made = cand;
     }
     if (!made) { // dependable fallback: a roomy table close to the previous height
       const base = clamp(prev.top, 1.1, 2);
       for (let t = 0; t < 24 && !made; t++) {
         const gap = .5 + (t % 4) * .2, w = goal ? 2.4 : 2.4 + (t >> 2) * .15, x0 = prev.x1 + gap;
         const cand = { k: goal ? 'goal' : 'table', x0: r2(x0), x1: r2(x0 + w), top: r2(base - (t % 3) * .2), bounce: 0 };
-        if (checkPlatform([prev, cand], 0, Math.min(minWin, 6))) made = cand;
+        if (checkPlatform([prev, cand], 0, Math.min(minWin, 6), .4)) made = cand;
       }
     }
     if (!made) { // the previous object left no way on: replace it
@@ -180,7 +232,7 @@ function genLevel(L) {
     const s = Object.assign({}, st); jump(s);
     const at = m.k == null ? 40 : m.k * 2 + 38;
     let ok = true;
-    for (let n = 0; n < at; n++) { if (m.k != null && n === m.k * 2) jump(s); if (step(s, plats)) { ok = false; break; } }
+    for (let n = 0; n < at; n++) { if (m.k != null && n === m.k * 2) jump(s); const e = step(s, plats); if (e && e !== 'hit') { ok = false; break; } }
     if (ok) coins.push({ x: r2(s.x), y: r2(s.y + .6) });
   }
   const last = plats[plats.length - 1];
@@ -532,7 +584,7 @@ function mount(el, ctx) {
   const sfx = n => ctx.sfx(n);
   const save = ctx.save;
   const root = mk('div', 'g-bottle-flip'); el.appendChild(root);
-  const set = Object.assign({ guide: true, checkpoint: false, sharp: true }, save.get('set', {}));
+  const set = Object.assign({ checkpoint: false, sharp: true }, save.get('set', {}));
   const coinsHave = () => Math.max(0, save.get('coins', 0) | 0);
   const owned = () => { const o = save.get('owned', ['spring']); return Array.isArray(o) ? o : ['spring']; };
   const lookNow = () => LOOKS.find(l => l.id === save.get('look', 'spring') && owned().includes(l.id)) || LOOKS[0];
@@ -540,7 +592,7 @@ function mount(el, ctx) {
   let map = null, how = null, mapWrap = null, shop = null, panel = null, dead = false;
   let canvas = null, ren = null, hud = null, msg = null, fill = null, hudL = null, hudC = null;
   let level = null, st = null, plats = null, coins = [], got = 0, falls = 0, mode = 'idle', ck = null;
-  let raf = 0, last = 0, acc = 0, time = 0, failT = 0, settle = 9, settleAmp = 0, squashV = 0, slosh = 0, sloshV = 0, yaw = .5, topple = 0, toppleDir = 1;
+  let raf = 0, last = 0, acc = 0, time = 0, failT = 0, settle = 9, squashV = 0, slosh = 0, sloshV = 0, yaw = .5;
   let cam = { x: 0, y: 2 }, bits = [], airSteps = 0, slow = 0, frames = 0, autoLow = false, hint = true;
   let W = 0, H = 0;
 
@@ -598,7 +650,6 @@ function mount(el, ctx) {
         });
         r.append(t, b); card.appendChild(r);
       };
-      row('Landing guide', 'Dots showing where a tap would take you', 'guide', 'On', 'Off');
       row('After a fall', 'Where you try again', 'checkpoint', 'Last spot', 'Start');
       row('Graphics', 'Use Smooth on slow phones', 'sharp', 'Sharp', 'Smooth');
       const d = mk('div', 'btns'); d.appendChild(button('btn primary', 'Done', closePanel)); card.appendChild(d);
@@ -640,7 +691,7 @@ function mount(el, ctx) {
   function spawn() {
     if (set.checkpoint && ck) st = restState(plats, ck.plat, ck.x);
     else { st = restState(plats, 0, 0); coins.forEach(c => c.got = false); got = 0; ck = null; }
-    mode = 'play'; settle = 9; settleAmp = 0; slosh = 0; sloshV = 1.5; yaw = .5; topple = 0; bits = []; acc = 0; airSteps = 0;
+    mode = 'play'; settle = 9; combo = 0; slosh = 0; sloshV = 1.5; yaw = .5; bits = []; acc = 0; airSteps = 0;
     if (set.checkpoint && ck) { cam.x = st.x; cam.y = st.y; }
     paintHud();
   }
@@ -660,7 +711,7 @@ function mount(el, ctx) {
     if (panel || dead) return;
     if (mode === 'fail') { if (failT > .22) retry(); return; }
     if (mode !== 'play') return;
-    const second = st.air;
+    const second = !grounded(st);
     if (jump(st)) {
       sfx(second ? 'whoosh' : 'flip'); settle = 9; sloshV += second ? 5 : -5; squashV = second ? .6 : 1.2;
       if (!second) { airSteps = 0; for (let i = 0; i < 5; i++) puff(st.x, st.y, [1, 1, 1]); }
@@ -675,21 +726,28 @@ function mount(el, ctx) {
   function stepGame() {
     if (!st.air) return;
     airSteps++;
-    const x = st.x, e = step(st, plats);
+    const e = step(st, plats);
     for (const c of coins) if (!c.got && !st.dead && Math.abs(c.x - st.x) < .5 && Math.abs(c.y - (st.y + .6)) < .72) { c.got = true; got++; sfx('pop'); paintHud(); for (let i = 0; i < 8; i++) puff(c.x, c.y, [1, .85, .2]); }
     if (!e) return;
-    if (e === 'land' || e === 'goal') {
-      settle = 0; settleAmp = st.tilt; squashV = -2.2; sloshV += st.x >= x ? 6 : -6; sfx('place');
-      ck = { plat: st.plat, x: st.x };
-      for (let i = 0; i < 7; i++) puff(st.x, st.y, [1, 1, 1]);
-      if (hint) { if (st.plat > 1) { hint = false; say(''); } else say('Tap to jump'); }
+    if (e === 'hit' || e === 'bonk') {
+      const hard = clamp((st.impact - 1.6) / 9, 0, 1);
+      settle = 0; squashV = -1 - hard * 3; sloshV += 3 + hard * 7;
+      if (hard > .15 || e === 'bonk') { sfx(e === 'bonk' ? 'bad' : 'place'); for (let i = 0; i < 6; i++) puff(st.x, st.y + .1, [1, 1, 1]); }
+    } else if (e === 'land' || e === 'goal') {
+      settle = 0;
+      const a = Math.abs(wrap(st.ang)), up = a < .2, cap = a > PI - .3;
+      combo = up ? combo + 1 : 0;
+      if (cap) { got += 5; sfx('win'); say('Cap landing! +5'); }
+      else if (up && combo > 1) { got += 1; sfx('good'); say(combo + ' in a row on its feet'); }
+      else { sfx('tap'); say(''); }
+      paintHud();
+      ck = { plat: st.plat, x: clamp(st.x, plats[st.plat].x0 + R.IN, plats[st.plat].x1 - R.IN) };
+      if (hint) { if (st.plat > 1) hint = false; else say('Tap to jump'); }
       if (e === 'goal') win();
-    } else if (e === 'bounce') { squashV = -3.2; sfx('pop'); sloshV += 4; for (let i = 0; i < 7; i++) puff(st.x, st.y, [1, 1, 1]); }
-    else {
-      if (e === 'tip') { toppleDir = st.vx > 0 ? 1 : -1; sfx('bad'); }
-      if (e === 'bonk') { sfx('bad'); squashV = -1.5; }
+    } else if (e === 'bounce') { squashV = -4; sfx('pop'); sloshV += 7; for (let i = 0; i < 9; i++) puff(st.x, st.y, [1, 1, 1]); }
+    else if (e === 'floor') {
       if (mode === 'play') { mode = 'fail'; failT = 0; falls++; paintHud(); say('Tap to retry'); }
-      if (e === 'floor') { sfx('place'); topple = Math.max(topple, .01); for (let i = 0; i < 10; i++) puff(st.x, 0, lookNow().water); }
+      sfx('bad'); squashV = -3; for (let i = 0; i < 14; i++) puff(st.x, 0, lookNow().water);
     }
   }
   function win() {
@@ -729,22 +787,7 @@ function mount(el, ctx) {
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
     wake();
   }
-  const dots = [];
-  function guide() {
-    dots.length = 0;
-    if (!set.guide || mode !== 'play' || (st.air && st.jumps >= 2)) return;
-    const s = Object.assign({}, st); jump(s);
-    for (let n = 1; n < 240; n++) {
-      const e = step(s, plats);
-      if (e) {
-        if (e === 'land' || e === 'goal' || e === 'bounce') dots.push([s.x, s.y + .03, .13, .35, 1, .55, .75]);
-        else dots.push([s.x, Math.max(.05, s.y), .11, 1, .35, .3, .7]);
-        break;
-      }
-      if (n % 9 === 0) dots.push([s.x, s.y + .08, .045, 1, 1, 1, .8]);
-      if (!st.air && n > 80) break;
-    }
-  }
+  let combo = 0;
   function frame(now) {
     raf = 0;
     if (dead || mode === 'map') return;
@@ -757,19 +800,16 @@ function mount(el, ctx) {
     }
     if (mode === 'fail') {
       failT += dt;
-      if (topple > 0) topple = Math.min(1, topple + dt * 5);
-      if (failT > 1.5 && !panel) retry();
+      if (failT > 1.8 && !panel) retry();
     }
     // wobble, squash, water
     settle += dt;
     squashV = squashV * Math.exp(-dt * 9);
-    const squash = 1 + clamp(squashV * .07 * Math.cos(settle * 26), -.2, .12);
-    const wob = settle < 1 ? settleAmp * Math.exp(-settle * 11) * Math.cos(settle * 20) + (settle < .8 ? .09 * Math.exp(-settle * 5) * Math.sin(settle * 24) : 0) : 0;
-    sloshV += (-95 * slosh - 5.5 * sloshV) * dt; slosh = clamp(slosh + sloshV * dt, -.7, .7);
+    const squash = 1 + clamp(squashV * .045 * Math.cos(settle * 26), -.12, .08);
+    sloshV += (-80 * slosh - 3.5 * sloshV) * dt; slosh = clamp(slosh + sloshV * dt, -.7, .7);
     for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.life -= dt; if (b.life <= 0) { bits.splice(i, 1); continue; } b.vy -= b.g * dt; b.x += b.vx * dt; b.y = Math.max(.02, b.y + b.vy * dt); b.z += b.vz * dt; }
-    let ang = st.ang + wob, by = st.y;
-    if (st.dead && !st.air) { const t = Math.max(topple, .01), side = wrap(st.ang) >= 0 ? 1 : -1, a0 = wrap(st.ang); ang = a0 + (side * PI / 2 - a0) * t; by = st.y + .29 * t - BCY * (1 - Math.abs(Math.cos(ang))) * t; }
-    if (st.air && !st.dead) yaw += dt * 2.2;
+    const ang = st.ang, by = st.y, bx = st.x;
+    if (st.air && !st.ground) yaw += dt * 1.6;
     // camera
     const rest = plats[st.plat] ? plats[st.plat].top : st.y;
     const ty = mode === 'fail' ? cam.y : clamp(rest * .6 + st.y * .4, .6, 5);
@@ -783,11 +823,10 @@ function mount(el, ctx) {
     const eye = [at[0] - Math.sin(az) * Math.cos(el2) * dist, at[1] + Math.sin(el2) * dist, Math.cos(az) * Math.cos(el2) * dist];
     let floorY = 0;
     for (const p of plats) if (st.x >= p.x0 - R.EDGE && st.x <= p.x1 + R.EDGE && st.y >= p.top - .05) floorY = p.top;
-    guide();
-    ren.draw({ eye, at, fov, bx: st.x, by, ang, yaw: st.air ? Math.sin(yaw) * .6 : .5, squash, slosh, floorY, coins, dots, bits, time });
+    ren.draw({ eye, at, fov, bx, by, ang, yaw: st.air ? Math.sin(yaw) * .6 : .5, squash, slosh, floorY, coins, dots: [], bits, time });
     paintProg();
     // stop drawing once everything is still
-    const moving = st.air || bits.length || mode === 'fail' || settle < 1.1 || Math.abs(slosh) > .01 || Math.abs(sloshV) > .08 || Math.abs(st.x - cam.x) > .005 || Math.abs(ty - cam.y) > .005;
+    const moving = st.air || bits.length || mode === 'fail' || settle < 1.5 || Math.abs(slosh) > .01 || Math.abs(sloshV) > .08 || Math.abs(st.x - cam.x) > .005 || Math.abs(ty - cam.y) > .005;
     if (moving) raf = requestAnimationFrame(frame);
   }
 
@@ -802,7 +841,7 @@ function mount(el, ctx) {
   ctx.onResize(() => { if (!dead && mode !== 'map') resize(); });
 
   showMap();
-  how = UI.howTo(root, { title: 'How to play', key: 'bottle-flip-3d', steps: ['Tap to jump the bottle forward with a flip.', 'Tap again in the air for a second flip. The later you tap, the further you go.', 'Land on your base on the furniture. Beds and sofas bounce you.', 'Reach the gold stand. Fewer falls earn more stars.'] });
+  how = UI.howTo(root, { title: 'How to play', key: 'bottle-flip-3d', steps: ['Tap to jump the bottle forward with a flip.', 'Tap again in the air for a second flip. The later you tap, the further you go.', 'Tipping over is fine. Just never hit the floor. Beds and sofas bounce you.', 'Landing on your base, or even your cap, wins bonus coins.', 'Reach the gold stand. Fewer falls earn more stars.'] });
 
   return {
     destroy() {

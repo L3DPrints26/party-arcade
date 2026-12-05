@@ -48,16 +48,10 @@
   };
   const coverCache = {};
   A.coverHTML = g => coverCache[g.id] || (coverCache[g.id] = (() => { try { return g.cover(); } catch (e) { console.error(e); return ''; } })());
-  // Covers are shown as images: the browser draws each one once, instead of keeping hundreds of live SVG shapes and filters.
-  const coverURL = {};
+  // Tiles use small ready-made pictures, so the browser never has to draw the vector art while scrolling.
   A.fillCover = (el, g) => {
-    if (!(g.id in coverURL)) {
-      let s = A.coverHTML(g).trim();
-      if (s && !/<svg[^>]*\sxmlns=/.test(s)) s = s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-      coverURL[g.id] = s ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s) : '';
-    }
     el.textContent = '';
-    if (coverURL[g.id]) el.append(h('img', { src: coverURL[g.id], alt: '', draggable: 'false', decoding: 'async', onerror: () => { el.innerHTML = A.coverHTML(g); } }));
+    el.append(h('img', { src: 'previews/thumbs/' + g.id + '.jpg', alt: '', draggable: 'false', decoding: 'async', onerror: () => { el.innerHTML = A.coverHTML(g); } }));
   };
   function lum(hex){
     let c = String(hex).replace('#', ''); if (c.length === 3) c = c.replace(/./g, '$&$&');

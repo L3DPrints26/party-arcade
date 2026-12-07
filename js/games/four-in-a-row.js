@@ -117,16 +117,18 @@ const CSS = `
 .g-four-in-a-row .board>*{position:absolute;left:0}
 .g-four-in-a-row .back,.g-four-in-a-row .front{top:0}
 .g-four-in-a-row .front{pointer-events:none}
-.g-four-in-a-row .back{border-radius:18px;box-shadow:0 10px 22px rgba(0,0,0,.45)}
+.g-four-in-a-row .back{border-radius:14px;box-shadow:0 10px 22px rgba(0,0,0,.45)}
 .g-four-in-a-row .discs{inset:0;pointer-events:none}
 .g-four-in-a-row .disc{position:absolute;border-radius:50%;pointer-events:none;will-change:transform}
-.g-four-in-a-row .disc::after{content:"";position:absolute;inset:14%;border-radius:50%;border:2px solid rgba(255,255,255,.22);box-shadow:inset 0 2px 5px rgba(0,0,0,.28),0 1px 1px rgba(255,255,255,.12)}
-.g-four-in-a-row .ring{position:absolute;box-sizing:border-box;border-radius:50%;border:4px solid #fff;box-shadow:0 0 12px rgba(255,255,255,.9),inset 0 0 8px rgba(255,255,255,.7);pointer-events:none;animation:g4ring .6s ease-out 3}
+.g-four-in-a-row .disc::after{content:"";position:absolute;inset:17%;border-radius:50%;border:3px solid rgba(0,0,0,.18)}
+.g-four-in-a-row .disc.last::before{content:"";position:absolute;left:40%;top:40%;width:20%;height:20%;border-radius:50%;background:#fff;z-index:1}
+.g-four-in-a-row .foot{top:auto;bottom:0;width:9%;background:#123a8f;border-radius:4px 4px 10px 10px}
+.g-four-in-a-row .ring{position:absolute;box-sizing:border-box;border-radius:50%;border:5px solid #fff;pointer-events:none;animation:g4ring .6s ease-out 3}
 .g-four-in-a-row .ghost{opacity:0;transition:opacity .12s;pointer-events:none}
 .g-four-in-a-row .ghost.show{opacity:.7}
 .g-four-in-a-row .land{position:absolute;box-sizing:border-box;border-radius:50%;border:3px dashed rgba(255,255,255,.75);pointer-events:none;display:none}
 .g-four-in-a-row .hit{top:0;height:100%;cursor:pointer;border-radius:12px}
-.g-four-in-a-row .hit.hov{background:linear-gradient(rgba(255,255,255,0),rgba(255,255,255,.08))}
+.g-four-in-a-row .hit.hov{background:rgba(255,255,255,.07)}
 @keyframes g4ring{0%{transform:scale(1.18);opacity:.4}60%{transform:scale(1);opacity:1}}
 @keyframes g4shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .g-four-in-a-row .shake{animation:g4shake .25s ease}
@@ -140,25 +142,15 @@ const CSS = `
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
-function rgb(h) { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map(x => x + x).join(''); const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
-function cdist(a, b) { const x = rgb(a), y = rgb(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); }
-function pick(players, fixed, bg) {
-  const cols = players.map(p => p && p.color);
-  if (cols.some(c => typeof c !== 'string' || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c))) return fixed.slice();
-  for (let i = 0; i < cols.length; i++) for (let j = i + 1; j < cols.length; j++) if (cdist(cols[i], cols[j]) < 110) return fixed.slice();
-  if (cols.some(c => cdist(c, bg) < 100)) return fixed.slice();
-  return cols;
-}
-function shade(h, t) { const c = rgb(h).map(v => Math.round(t >= 0 ? v + (255 - v) * t : v * (1 + t))); return 'rgb(' + c.join(',') + ')'; }
-
 function mount(host, ctx) {
   const size = SIZES[ctx.opts && ctx.opts.size] ? ctx.opts.size : '7x6', preview = !ctx.opts || ctx.opts.preview !== false;
   setSize(size);
   const cols = COLS, rows = ROWS, cells = N;
-  const col = pick(ctx.players.slice(0, 2), ['#ef4444', '#facc15'], '#1d4ed8').map(c => c.length === 4 ? '#' + c[1] + c[1] + c[2] + c[2] + c[3] + c[3] : c);
+  // the real set is always red against yellow in a blue frame
+  const col = ['#d92d20', '#f7c815'], NAMES = ['red', 'yellow'];
   const root = mk('div', 'g-four-in-a-row', null, host);
   const bar = mk('div', 'f4-bar', null, root);
-  const discBg = p => 'radial-gradient(circle at 35% 30%,' + shade(col[p], .55) + ',' + col[p] + ' 52%,' + shade(col[p], -.4) + ')';
+  const discBg = p => col[p];
   const chips = [0, 1].map(i => {
     const c = mk('div', 'f4-chip', null, bar), d = mk('span', 'dot', null, c);
     d.style.background = discBg(i);
@@ -174,21 +166,20 @@ function mount(host, ctx) {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const hx = PAD + 50 + c * 100, hy = PAD + 50 + r * 100;
     holes += 'M' + (hx + 42) + ' ' + hy + 'a42 42 0 1 0 -84 0a42 42 0 1 0 84 0z';
-    rims += '<circle cx="' + hx + '" cy="' + hy + '" r="42" fill="none" stroke="rgba(0,0,20,.5)" stroke-width="3"/><circle cx="' + hx + '" cy="' + hy + '" r="45" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="2"/>';
+    rims += '<circle cx="' + hx + '" cy="' + hy + '" r="42" fill="none" stroke="#123a8f" stroke-width="6"/>';
   }
   const outer = 'M30 0H' + (W - 30) + 'A30 30 0 0 1 ' + W + ' 30V' + (H - 30) + 'A30 30 0 0 1 ' + (W - 30) + ' ' + H + 'H30A30 30 0 0 1 0 ' + (H - 30) + 'V30A30 30 0 0 1 30 0Z';
   const back = document.createElementNS(NSV, 'svg'); back.setAttribute('class', 'back'); back.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  back.innerHTML = '<path d="' + outer + '" fill="#050c22"/>';
+  back.innerHTML = '<path d="' + outer + '" fill="#0a1128"/>';
   board.appendChild(back);
   const discsL = mk('div', 'discs', null, board);
   const ghost = mk('div', 'disc ghost', null, board);
   const front = document.createElementNS(NSV, 'svg'); front.setAttribute('class', 'front'); front.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  front.innerHTML = '<defs><linearGradient id="g4f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8bff"/><stop offset=".5" stop-color="#1f56e0"/><stop offset="1" stop-color="#112a73"/></linearGradient>' +
-    '<linearGradient id="g4h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".25" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient></defs>' +
-    '<path fill-rule="evenodd" d="' + outer + holes + '" fill="url(#g4f)"/><path fill-rule="evenodd" d="' + outer + holes + '" fill="url(#g4h)"/>' +
-    '<path d="' + outer + '" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2"/>' + rims;
+  front.innerHTML = '<path fill-rule="evenodd" d="' + outer + holes + '" fill="#1c55cc"/>' +
+    '<path d="' + outer + '" fill="none" stroke="#123a8f" stroke-width="8"/>' + rims;
   board.appendChild(front);
   const land = mk('div', 'land', null, board);
+  const feet = [mk('div', 'foot', null, board), mk('div', 'foot', null, board)];
   const hits = [];
   for (let c = 0; c < cols; c++) { const h = mk('div', 'hit', null, board); hits.push(h); }
 
@@ -204,8 +195,9 @@ function mount(host, ctx) {
     const side = ctx.size.h < 480 && ctx.size.w > ctx.size.h * 1.4;
     root.classList.toggle('side', side);
     const w = ctx.size.w, h = ctx.size.h;
-    k = Math.max(.2, Math.min((w - (side ? 220 : 12)) / W, (h - (side ? 8 : 100)) / (H + 100), 1.15));
-    board.style.width = W * k + 'px'; board.style.height = (H + 100) * k + 'px';
+    k = Math.max(.2, Math.min((w - (side ? 220 : 12)) / W, (h - (side ? 8 : 100)) / (H + 128), 1.15));
+    board.style.width = W * k + 'px'; board.style.height = (H + 128) * k + 'px';
+    feet.forEach((f, i) => { f.style.height = 34 * k + 'px'; f.style.left = i ? '85%' : '6%'; });
     for (const s of [back, front]) { s.style.width = W * k + 'px'; s.style.height = H * k + 'px'; s.style.top = 100 * k + 'px'; }
     for (const [i, d] of discs) placeDisc(d, Math.floor(i / cols), i % cols);
     rings.forEach(([i, e]) => placeRing(e, i));
@@ -236,9 +228,11 @@ function mount(host, ctx) {
   function paint(s) {
     R = G.result(s);
     chips.forEach((c, i) => c.classList.toggle('on', !R && s.turn === i));
+    let note = '';
+    if (s.last >= 0 && ctx.me >= 0 && s.b[s.last] !== ctx.me) note = ctx.name(s.b[s.last]) + ' played column ' + (s.last % cols + 1) + '. ';
     if (R) msg.textContent = R.text;
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? 'Your turn' : ctx.name(s.turn) + "'s turn";
-    else msg.textContent = ctx.name(s.turn) + "'s turn";
+    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? note + 'Your turn' : ctx.name(s.turn) + "'s turn";
+    else msg.textContent = ctx.name(s.turn) + "'s turn (" + NAMES[s.turn] + ')';
   }
   function onState(s) {
     setSize(size);
@@ -264,6 +258,7 @@ function mount(host, ctx) {
         later(() => ctx.sfx('place'), landMs);
       }
     }
+    for (const [i, d] of discs) d.classList.toggle('last', i === s.last);
     if (s.win) {
       const go = () => { if (rings.length) return; s.win.forEach(i => { const e = mk('div', 'ring', null, board); placeRing(e, i); rings.push([i, e]); }); ctx.sfx('good'); };
       if (animate) later(go, landMs + 250); else go();

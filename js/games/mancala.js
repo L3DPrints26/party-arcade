@@ -201,6 +201,12 @@ function mount(host, ctx) {
       bg.addColorStop(0, '#5b3318'); bg.addColorStop(.6, '#3a1e0a'); bg.addColorStop(1, '#1d0d03');
       pitPath(q, idx); q.fillStyle = bg; q.fill(); q.lineWidth = 3 * K; q.strokeStyle = 'rgba(0,0,0,.65)'; q.stroke();
     }
+    q.fillStyle = 'rgba(255,232,200,.9)'; q.font = '700 ' + Math.max(11, Math.round(21 * K)) + 'px system-ui,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle';
+    for (let side = 0; side < 2; side++) {
+      const mine = side === persp, who = ctx.me >= 0 && mine ? 'YOUR SIDE' : (ctx.name(side) + "'s side").toUpperCase();
+      const p = toXY(UW / 2, mine ? UH - 24 : 24);
+      q.save(); q.translate(p[0], p[1]); if (portrait) q.rotate(mine ? -Math.PI / 2 : Math.PI / 2); q.fillText(who + (mine ? '  \u2192' : ''), 0, 0); q.restore();
+    }
     board = o;
   }
   function makeStone(col) {
@@ -235,8 +241,13 @@ function mount(host, ctx) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(board, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const R = cur && cur.over;
     if (hints && cur && !R && !busy && ctx.isMine(cur.turn)) {
-      g.strokeStyle = 'rgba(94,234,212,.85)'; g.lineWidth = Math.max(1.5, 3 * K);
-      for (let k = 0; k < 6; k++) { const idx = cur.turn * 7 + k; if (!cur.pits[idx]) continue; pitPath(g, idx, 2); g.stroke(); if (hot === idx) { g.fillStyle = 'rgba(94,234,212,.2)'; g.fill(); } }
+      g.strokeStyle = '#ffe6b0'; g.lineWidth = Math.max(1.5, 3 * K);
+      for (let k = 0; k < 6; k++) { const idx = cur.turn * 7 + k; if (!cur.pits[idx]) continue; pitPath(g, idx, 2); g.stroke(); if (hot === idx) { g.fillStyle = 'rgba(255,230,176,.2)'; g.fill(); } }
+    }
+    if (!busy && cur && cur.mv && !R) {
+      g.setLineDash([9 * K, 7 * K]); g.strokeStyle = '#ff9d5c'; g.lineWidth = Math.max(2, 4 * K);
+      pitPath(g, cur.mv.p * 7 + cur.mv.k, 6); g.stroke(); g.setLineDash([]);
+      pitPath(g, cur.mv.path[cur.mv.path.length - 1], 6); g.stroke();
     }
     if (flash.length) { g.strokeStyle = '#ffe08a'; g.lineWidth = Math.max(2, 5 * K); for (const idx of flash) { pitPath(g, idx, 3); g.stroke(); } }
     for (let idx = 0; idx < 14; idx++) {
@@ -332,9 +343,12 @@ function mount(host, ctx) {
     const R = G.result(s);
     chips.forEach((c, i) => c.el.classList.toggle('on', !R && s.turn === i));
     const again = !R && s.mv && s.mv.extra;
+    let note = '';
+    if (s.mv && ctx.me >= 0 && s.mv.p !== ctx.me) note = ctx.name(s.mv.p) + (s.mv.cap ? ' captured ' + s.mv.cap.amt + ' stones. ' : ' moved ' + s.mv.path.length + (s.mv.path.length === 1 ? ' stone. ' : ' stones. '));
+    else if (s.mv && s.mv.cap) note = 'Captured ' + s.mv.cap.amt + ' stones. ';
     if (R) msg.textContent = R.text;
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? (again ? 'Extra turn. Go again' : 'Your turn') : ctx.name(s.turn) + (again ? ' gets an extra turn' : "'s turn");
-    else msg.textContent = ctx.name(s.turn) + (again ? ' gets an extra turn' : "'s turn");
+    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? (again ? 'Last stone in your store. Go again' : note + 'Your turn') : ctx.name(s.turn) + (again ? ' gets another turn' : "'s turn");
+    else msg.textContent = note + ctx.name(s.turn) + (again ? ' goes again' : "'s turn");
   }
   function scores() { chips.forEach((c, i) => { c.sc.textContent = String(pits[i * 7 + 6].length); }); }
   function process() {
@@ -399,7 +413,7 @@ function cover() {
 const G = {
   id: 'mancala', title: 'Mancala', tagline: 'Sow the seeds. Take the lead.',
   how: 'Pick one of your pits and sow its stones one by one, counter-clockwise, into the next pits and your own store. End in your store to move again. End in an empty pit on your side to capture the stones across from it. The game ends when a side is empty. Most stones in the store wins.',
-  colors: ['#14b8a6', '#052e2b'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  colors: ['#a8662f', '#3a1e0a'], kind: 'turn', pace: 2600, cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   options: [
     { id: 'seeds', label: 'Seeds per pit', hint: 'More seeds make longer, wilder turns.', type: 'select', choices: [{ v: 3, label: '3' }, { v: 4, label: '4' }, { v: 5, label: '5' }, { v: 6, label: '6' }], default: 4 },
     { id: 'capture', label: 'Capture rule', hint: 'Ending in your own empty pit takes the stones across from it.', type: 'toggle', default: true },

@@ -3,11 +3,11 @@
 // Fleet Duel: hide a fleet on a 10x10 sea, then trade shots until one fleet is sunk.
 const SZ = 10, NC = 100;
 const SETS = {
-  classic: [['Flagship', 5], ['Cruiser', 4], ['Frigate', 3], ['Submarine', 3], ['Scout', 2]],
+  classic: [['Carrier', 5], ['Battleship', 4], ['Cruiser', 3], ['Submarine', 3], ['Destroyer', 2]],
   mini: [['Corvette', 3], ['Cutter', 3], ['Launch', 2], ['Skiff', 2], ['Dinghy', 2]]
 };
 const rint = n => Math.floor(Math.random() * n);
-const coord = c => String.fromCharCode(65 + (c % SZ)) + (((c / SZ) | 0) + 1);
+const coord = c => String.fromCharCode(65 + ((c / SZ) | 0)) + ((c % SZ) + 1);
 function cellsOf(l, x, y, r) { const o = []; for (let k = 0; k < l; k++) o.push(r ? (y + k) * SZ + x : y * SZ + x + k); return o; }
 function fits(l, x, y, r) { return Number.isInteger(x) && Number.isInteger(y) && (r === 0 || r === 1) && x >= 0 && y >= 0 && (r ? y + l <= SZ && x < SZ : x + l <= SZ && y < SZ); }
 function validFleet(setName, f) {
@@ -132,33 +132,31 @@ const CSS = `
 .g-fleet-battle{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;height:100%;padding:8px;box-sizing:border-box;color:#e6f0fa;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden}
 .g-fleet-battle .bar{display:flex;gap:8px;width:100%;max-width:560px}
 .g-fleet-battle .chip{flex:1;min-width:0;padding:7px 11px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);opacity:.7;transition:all .2s ease}
-.g-fleet-battle .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:#5ec8ff;box-shadow:0 0 16px -4px #5ec8ff}
+.g-fleet-battle .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.55)}
 .g-fleet-battle .chip .nm{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .g-fleet-battle .pips{display:flex;gap:3px;margin-top:4px}
-.g-fleet-battle .pips i{height:6px;border-radius:3px;background:linear-gradient(#9fd8ff,#4a97d6);box-shadow:0 0 4px rgba(94,200,255,.5)}
-.g-fleet-battle .pips i.x{background:#2b3a4e;box-shadow:none}
+.g-fleet-battle .pips i{height:6px;border-radius:3px;background:#a9b2bd}
+.g-fleet-battle .pips i.x{background:#c62f1f}
 .g-fleet-battle .msg{font-size:15px;font-weight:600;text-align:center;min-height:20px}
 .g-fleet-battle .boards{display:flex;gap:10px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
 .g-fleet-battle .bw{display:flex;flex-direction:column;align-items:center;gap:3px}
 .g-fleet-battle .lab{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#8fb0cc}
-.g-fleet-battle svg.sea{display:block;border-radius:14px;box-shadow:0 10px 24px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.12);touch-action:none}
+.g-fleet-battle svg.sea{display:block;border-radius:10px;box-shadow:0 3px 0 #1d242c,0 12px 22px rgba(0,0,0,.5);touch-action:none}
 .g-fleet-battle .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%}
 .g-fleet-battle button.b{min-height:44px;min-width:44px;padding:0 16px;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.09);color:#fff;font-size:15px;font-weight:600;cursor:pointer}
 .g-fleet-battle button.b:disabled{opacity:.35;cursor:default}
-.g-fleet-battle button.go{background:linear-gradient(#34a8ff,#1366c4);border-color:#5ec8ff}
-.g-fleet-battle button.fire{background:linear-gradient(#ff7a59,#d4381b);border-color:#ff9a7e}
+.g-fleet-battle button.go{background:#1f6fbf;border-color:#5b9bd8}
+.g-fleet-battle button.fire{background:#c62f1f;border-color:#e06a5c}
 .g-fleet-battle .tray{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .g-fleet-battle .tr{padding:5px 7px;border-radius:10px;border:2px solid transparent;background:rgba(255,255,255,.06);line-height:0;cursor:grab;touch-action:none}
 .g-fleet-battle .tr.sel{border-color:#5ec8ff;background:rgba(94,200,255,.14)}
 .g-fleet-battle .tr.done{opacity:.4}
-.g-fleet-battle .stats{font-size:12px;color:#8fb0cc;text-align:center}
 .g-fleet-battle .fx{transform-box:fill-box;transform-origin:center}
 .g-fleet-battle .ring{animation:fbring .9s ease-out both}
 .g-fleet-battle .drop{animation:fbdrop .7s ease-out both}
 .g-fleet-battle .burst{animation:fbburst .6s ease-out both}
 .g-fleet-battle .spark{animation:fbspark .6s ease-out both}
 .g-fleet-battle .smoke{animation:fbsmoke 1.6s ease-out both}
-.g-fleet-battle .flame{transform-box:fill-box;transform-origin:center;animation:fbflame .5s ease-in-out 6 alternate}
 .g-fleet-battle .wreck{filter:brightness(.45) saturate(.3);transform:translateY(3px)}
 .g-fleet-battle .sinking{animation:fbsink 1.1s ease-in both}
 .g-fleet-battle .shake{animation:fbshake .25s ease}
@@ -177,54 +175,46 @@ if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
 const NS = 'http://www.w3.org/2000/svg';
 const DEFS = '<svg width="0" height="0" style="position:absolute"><defs>' +
-  '<linearGradient id="fbSea" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b86b8"/><stop offset=".55" stop-color="#0c5a8f"/><stop offset="1" stop-color="#06304f"/></linearGradient>' +
-  '<radialGradient id="fbLight" cx=".25" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient>' +
-  '<linearGradient id="fbHull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9b6c6"/><stop offset=".5" stop-color="#6c7b8e"/><stop offset="1" stop-color="#3f4b5b"/></linearGradient>' +
-  '<linearGradient id="fbDeck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8d2de"/><stop offset="1" stop-color="#8794a6"/></linearGradient>' +
   '<radialGradient id="fbHit" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6c2"/><stop offset=".35" stop-color="#ffb02e"/><stop offset=".75" stop-color="#e5391a"/><stop offset="1" stop-color="#e5391a" stop-opacity="0"/></radialGradient>' +
-  '<radialGradient id="fbSmoke" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#555" stop-opacity=".9"/><stop offset="1" stop-color="#222" stop-opacity="0"/></radialGradient>' +
-  '<filter id="fbGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs></svg>';
+  '<radialGradient id="fbSmoke" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#555" stop-opacity=".9"/><stop offset="1" stop-color="#222" stop-opacity="0"/></radialGradient></defs></svg>';
 function hull(l, idx, cls) {
   const L = 32 * l - 6;
-  let o = '<g class="' + (cls || '') + '"><path d="M4 2H' + (L - 16) + 'Q' + (L - 4) + ' 3 ' + L + ' 11Q' + (L - 4) + ' 19 ' + (L - 16) + ' 20H4Q0 20 0 16V6Q0 2 4 2Z" fill="url(#fbHull)" stroke="rgba(0,0,0,.5)"/>' +
-    '<rect x="5" y="6" width="' + (L - 22) + '" height="10" rx="4" fill="url(#fbDeck)" stroke="rgba(0,0,0,.25)" stroke-width=".8"/><rect x="6" y="3.2" width="' + (L - 24) + '" height="1.6" rx=".8" fill="#fff" opacity=".4"/>';
-  if (l >= 3) o += '<circle cx="14" cy="11" r="3.6" fill="#6f7c8d" stroke="rgba(0,0,0,.4)" stroke-width=".7"/><circle cx="' + (L - 30) + '" cy="11" r="3.6" fill="#6f7c8d" stroke="rgba(0,0,0,.4)" stroke-width=".7"/>';
-  o += '<rect x="' + (L * .4) + '" y="7" width="' + Math.min(18, L * .26) + '" height="8" rx="2.2" fill="#e8eef5" stroke="rgba(0,0,0,.4)" stroke-width=".8"/><rect x="' + (L * .4 + 3) + '" y="9" width="5" height="4" rx="1" fill="#2d3a4d"/>';
-  if (l >= 4) o += '<ellipse cx="' + (L * .62) + '" cy="11" rx="3" ry="3.6" fill="#b4403a" stroke="rgba(0,0,0,.4)" stroke-width=".7"/>';
+  let o = '<g class="' + (cls || '') + '"><path d="M7 2H' + (L - 14) + 'Q' + (L - 2) + ' 4 ' + L + ' 11Q' + (L - 2) + ' 18 ' + (L - 14) + ' 20H7Q0 19 0 11Q0 3 7 2Z" fill="#9aa3ad" stroke="#454d57" stroke-width="1.5"/>';
+  if (l === 5) o += '<path d="M10 11H' + (L - 18) + '" stroke="#e8ebee" stroke-width="2" stroke-dasharray="7 5"/><rect x="' + (L * .55) + '" y="2" width="26" height="6" fill="#6b737d"/>';
+  else if (idx === 3 && l === 3) o += '<rect x="' + (L * .38) + '" y="5" width="22" height="12" rx="6" fill="#6b737d"/>';
+  else o += '<rect x="' + (L * .36) + '" y="6" width="' + (L * .24) + '" height="10" fill="#6b737d"/>';
+  for (let i = 0; i < l; i++) o += '<circle cx="' + (13 + i * 32) + '" cy="11" r="3" fill="#3b424b"/>';
   return o + '</g>';
 }
 function shipSvg(l, idx, x, y, r, cls) {
   return '<g transform="' + (r ? 'translate(' + (x * 32 + 27) + ' ' + (y * 32 + 3) + ') rotate(90)' : 'translate(' + (x * 32 + 3) + ' ' + (y * 32 + 5) + ')') + '">' + hull(l, idx, cls) + '</g>';
 }
-function wavePath(y, a) { let d = 'M-80 ' + y; for (let i = 0; i < 12; i++) d += 'q20 ' + (i % 2 ? a : -a) + ' 40 0'; return d; }
 
 function makeBoard(parent) {
   const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'sea'); svg.setAttribute('viewBox', '-16 -16 336 336');
-  let o = '<defs><clipPath id="fbclip' + Math.random().toString(36).slice(2, 6) + '"/></defs><rect x="-16" y="-16" width="336" height="336" fill="#071f35"/><rect width="320" height="320" fill="url(#fbSea)"/>';
-  o += '<g class="waves"><path d="' + wavePath(30, 5) + '" stroke="#fff" stroke-opacity=".13" stroke-width="2" fill="none"/><path d="' + wavePath(140, 5) + '" stroke="#fff" stroke-opacity=".1" stroke-width="2" fill="none"/><path d="' + wavePath(250, 5) + '" stroke="#fff" stroke-opacity=".12" stroke-width="2" fill="none"/></g>';
-  o += '<g class="waves b"><path d="' + wavePath(85, 4) + '" stroke="#fff" stroke-opacity=".09" stroke-width="2" fill="none"/><path d="' + wavePath(195, 4) + '" stroke="#fff" stroke-opacity=".11" stroke-width="2" fill="none"/><path d="' + wavePath(295, 4) + '" stroke="#fff" stroke-opacity=".09" stroke-width="2" fill="none"/></g>';
-  o += '<rect width="320" height="320" fill="url(#fbLight)"/>';
+  let o = '<rect x="-16" y="-16" width="336" height="336" fill="#39434f"/><rect width="320" height="320" fill="#2a74b0"/>';
   let g = '';
   for (let i = 0; i <= SZ; i++) g += 'M' + i * 32 + ' 0V320M0 ' + i * 32 + 'H320';
-  o += '<path d="' + g + '" stroke="#fff" stroke-opacity=".2" stroke-width="1" fill="none"/>';
+  o += '<path d="' + g + '" stroke="#bfe0f7" stroke-opacity=".55" stroke-width="1" fill="none"/>';
+  for (let c = 0; c < NC; c++) o += '<circle cx="' + ((c % SZ) * 32 + 16) + '" cy="' + (((c / SZ) | 0) * 32 + 16) + '" r="3" fill="#13476f"/>';
   let lb = '';
-  for (let i = 0; i < SZ; i++) lb += '<text x="' + (i * 32 + 16) + '" y="-5" text-anchor="middle" font-size="10" fill="#9ec3de" font-family="system-ui,sans-serif">' + String.fromCharCode(65 + i) + '</text><text x="-8" y="' + (i * 32 + 20) + '" text-anchor="middle" font-size="10" fill="#9ec3de" font-family="system-ui,sans-serif">' + (i + 1) + '</text>';
+  for (let i = 0; i < SZ; i++) lb += '<text x="' + (i * 32 + 16) + '" y="-4" text-anchor="middle" font-size="12" font-weight="700" fill="#e8edf3" font-family="system-ui,sans-serif">' + (i + 1) + '</text><text x="-8" y="' + (i * 32 + 20) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#e8edf3" font-family="system-ui,sans-serif">' + String.fromCharCode(65 + i) + '</text>';
   o += lb + '<g class="ships"></g><g class="marks"></g><g class="ghost"></g><g class="fxl"></g><g class="aiml"></g><rect class="hit" width="320" height="320" fill="transparent"/>';
   svg.innerHTML = o; parent.appendChild(svg);
   const q = c => svg.querySelector('.' + c);
   return { svg, ships: q('ships'), marks: q('marks'), ghost: q('ghost'), fx: q('fxl'), aim: q('aiml'), hit: q('hit') };
 }
 function cellXY(c) { return [(c % SZ) * 32 + 16, ((c / SZ) | 0) * 32 + 16]; }
-function markSvg(v) { return v === 1 ? '<circle r="6" fill="rgba(255,255,255,.28)" stroke="rgba(255,255,255,.8)" stroke-width="1.5"/><circle r="2" fill="#fff" opacity=".8"/>' : '<g class="flame"><circle r="11" fill="url(#fbHit)"/></g><circle r="3.2" fill="#fff6c2"/>'; }
+function markSvg(v) { const c = v === 1 ? ['#f2f4f6', '#98a2ad'] : ['#d92d20', '#7d130c']; return '<ellipse cx="1.5" cy="3" rx="8" ry="7" fill="rgba(0,0,0,.35)"/><circle r="8" fill="' + c[0] + '" stroke="' + c[1] + '" stroke-width="2"/><circle cx="-2.5" cy="-2.5" r="2.2" fill="#fff" opacity=".6"/>'; }
 
 function mount(host, ctx) {
   const me = ctx.me, opp = me === 0 ? 1 : 0;
   const root = mk('div', 'g-fleet-battle', null, host); root.insertAdjacentHTML('afterbegin', DEFS);
   const bar = mk('div', 'bar', null, root);
-  const chips = [0, 1].map(i => { const c = mk('div', 'chip', null, bar); mk('div', 'nm', ctx.name(i) + (ctx.me === i ? ' (you)' : ''), c); mk('div', 'pips', null, c); return c; });
-  const msg = mk('div', 'msg', '', root), boardsEl = mk('div', 'boards', null, root), acts = mk('div', 'acts', null, root), tray = mk('div', 'tray', null, root), stats = mk('div', 'stats', '', root);
+  const chips = [0, 1].map(i => { const c = mk('div', 'chip', null, bar); mk('div', 'nm', ctx.name(i) + (ctx.me === i && ctx.name(i) !== 'You' ? ' (you)' : ''), c); mk('div', 'pips', null, c); return c; });
+  const msg = mk('div', 'msg', '', root), boardsEl = mk('div', 'boards', null, root), acts = mk('div', 'acts', null, root), tray = mk('div', 'tray', null, root);
   const wE = mk('div', 'bw', null, boardsEl), wM = mk('div', 'bw', null, boardsEl);
-  const labE = mk('div', 'lab', 'Enemy waters', wE), E = makeBoard(wE), labM = mk('div', 'lab', 'Your fleet', wM), M = makeBoard(wM);
+  const labE = mk('div', 'lab', 'Their ocean: fire here', wE), E = makeBoard(wE), labM = mk('div', 'lab', 'Your ships', wM), M = makeBoard(wM);
   let cur = null, prevSh = null, dead = false, aim = -1, fleet = null, selI = 0, selR = 0, drag = null, ghostInfo = null, setKey = 'classic', lastN = -1, firstSeen = true;
   const timers = [];
   const later = (fn, ms) => { const t = setTimeout(() => { if (!dead) fn(); }, ms); timers.push(t); };
@@ -233,7 +223,7 @@ function mount(host, ctx) {
     let e, m;
     if (cur && cur.ph !== 'place') {
       if (w >= 700) { e = m = Math.max(200, Math.min((w - 20) / 2, h - 170)); }
-      else { m = Math.max(110, Math.min(170, h - 480)); e = Math.max(190, Math.min(w, h - m - 230)); }
+      else { m = Math.max(120, Math.min(230, h - 500)); e = Math.max(190, Math.min(w, h - m - 190)); }
     } else { e = 0; m = Math.max(220, Math.min(w, h - 300, 460)); }
     return [Math.round(e), Math.round(m)];
   };
@@ -259,6 +249,7 @@ function mount(host, ctx) {
   // ---- drawing ----
   function drawShips(b, list) { b.ships.innerHTML = list.map(s => shipSvg(s.l, s.i, s.x, s.y, s.r, s.sunk ? (s.fresh ? 'sinking' : 'wreck') : '') ).join(''); }
   function drawMarks(b, sh) { let h = ''; for (let c = 0; c < NC; c++) if (sh[c]) { const [x, y] = cellXY(c); h += '<g transform="translate(' + x + ' ' + y + ')">' + markSvg(sh[c]) + '</g>'; } b.marks.innerHTML = h; }
+  function ring(b, c) { const [x, y] = cellXY(c); b.marks.insertAdjacentHTML('beforeend', '<rect x="' + (x - 15) + '" y="' + (y - 15) + '" width="30" height="30" fill="none" stroke="#ffd54a" stroke-width="3"/>'); }
   function shipList(s, q, hideUnsunk, freshSet) {
     const set = SETS[s.set], out = [];
     (s.fl[q] || []).forEach((a, i) => { if (!a) return; const sunk = !!s.sunk[q][i]; if (hideUnsunk && !sunk) return; out.push({ i, l: set[i][1], x: a[0], y: a[1], r: a[2], sunk, fresh: sunk && freshSet && freshSet.has(i) }); });
@@ -360,13 +351,14 @@ function mount(host, ctx) {
     const R = G.result(s), L = s.last;
     let t = '';
     if (L) {
-      const who = L.p === me ? 'You' : ctx.name(L.p), sp = L.p === me ? '' : 's';
-      t = L.r === 's' ? who + ' sank the ' + SETS[s.set][L.i][0] + ' (' + coord(L.c) + '). ' : L.r === 'h' ? who + ' hit' + sp + ' at ' + coord(L.c) + '. ' : who + ' missed' + (L.p === me ? '' : '') + ' at ' + coord(L.c) + '. ';
+      const mine = L.p === me, who = mine ? 'You' : ctx.name(L.p), at = coord(L.c);
+      if (L.r === 's') t = who + ' sank ' + (mine ? 'their ' : 'your ') + SETS[s.set][L.i][0] + ' at ' + at + '. ';
+      else if (L.r === 'h') t = at + ': hit' + (mine ? '' : ' on your ' + SETS[s.set][L.i][0]) + '. ';
+      else t = at + ': miss. ';
     }
     if (R) return R.text;
     if (s.ph === 'place') return '';
-    const my = ctx.isMine(s.turn);
-    return t + (my ? 'Your turn: ' + s.shots + (s.shots === 1 ? ' shot' : ' shots') + ' left' : ctx.name(s.turn) + ' is aiming');
+    return t + (ctx.isMine(s.turn) ? (s.salvo ? 'Your turn: ' + s.shots + (s.shots === 1 ? ' shot' : ' shots') + ' left' : 'Your turn') : ctx.name(s.turn) + ' is aiming');
   }
   function renderPlay(s, prev) {
     const sunkNow = (q, p2) => { const o = new Set(); s.sunk[q].forEach((v, i) => { if (v && !(p2 && p2.sunk && p2.sunk[q][i])) o.add(i); }); return o; };
@@ -374,6 +366,7 @@ function mount(host, ctx) {
     const freshE = animate ? sunkNow(opp, prev) : null, freshM = animate ? sunkNow(me, prev) : null;
     drawShips(M, shipList(s, me, false, freshM)); drawMarks(M, s.sh[me]);
     drawShips(E, shipList(s, opp, s.ph !== 'over', freshE)); drawMarks(E, s.sh[opp]);
+    if (s.last) ring(s.last.p === me ? E : M, s.last.c);
     if (animate && s.last) {
       const L = s.last, b = L.p === me ? E : M, c = L.c;
       if (L.r === 'm') { splash(b, c); ctx.sfx(L.p === me ? 'pop' : 'tick'); }
@@ -393,13 +386,11 @@ function mount(host, ctx) {
       boardsEl.style.justifyContent = 'center';
       if (!s.rd[me]) { if (!fleet) fleet = SETS[setKey].map(() => null); drawPlace(); placeUI(); }
       else { acts.textContent = ''; tray.textContent = ''; msg.textContent = 'Fleet locked in. Waiting for ' + ctx.name(opp); M.ghost.innerHTML = ''; drawShips(M, shipList(s, me, false)); }
-      stats.textContent = '';
     } else {
       M.ghost.innerHTML = '';
       if (!prev || prev.ph === 'place') aim = -1;
       renderPlay(s, prev); playUI(s); if (aim >= 0 && s.sh[opp][aim]) aim = -1; drawAim();
       msg.textContent = status(s);
-      const st = s.st; stats.textContent = 'Your shots ' + st[me][0] + ', hits ' + st[me][1] + '   |   Their shots ' + st[opp][0] + ', hits ' + st[opp][1];
     }
     if (s.ph === 'place' && !s.rd[me]) msg.textContent = fleet && fleet.every(Boolean) ? 'Fleet ready. Tap Ready when you like it' : 'Place your fleet: drag ships, tap a ship to turn it';
   }
@@ -410,32 +401,20 @@ function mount(host, ctx) {
 }
 
 function cover() {
-  const ship = (x, y, rot, l, s) => '<g transform="translate(' + x + ' ' + y + ') rotate(' + rot + ') scale(' + s + ')"><ellipse cx="' + l / 2 + '" cy="30" rx="' + (l / 2 + 16) + '" ry="9" fill="#000" opacity=".3" filter="url(#bl)"/>' +
-    '<path d="M' + (l - 40) + ' 10Q' + (l + 20) + ' 14 ' + (l + 20) + ' 26Q' + (l + 20) + ' 38 ' + (l - 40) + ' 42" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="2"/>' +
-    '<path d="M6 8H' + (l - 24) + 'Q' + (l + 2) + ' 12 ' + l + ' 26Q' + (l + 2) + ' 40 ' + (l - 24) + ' 44H6Q0 44 0 38V14Q0 8 6 8Z" fill="url(#h)" stroke="rgba(0,0,0,.5)" stroke-width="2"/>' +
-    '<rect x="10" y="16" width="' + (l - 44) + '" height="20" rx="8" fill="url(#d)" stroke="rgba(0,0,0,.3)"/><rect x="' + (l * .42) + '" y="17" width="' + l * .24 + '" height="18" rx="5" fill="#eef3f8" stroke="rgba(0,0,0,.4)" stroke-width="1.5"/><rect x="' + (l * .46) + '" y="22" width="12" height="8" rx="2" fill="#2d3a4d"/>' +
-    '<circle cx="' + (l * .2) + '" cy="26" r="8" fill="#6f7c8d" stroke="rgba(0,0,0,.45)" stroke-width="1.5"/><circle cx="' + (l * .8 - 14) + '" cy="26" r="8" fill="#6f7c8d" stroke="rgba(0,0,0,.45)" stroke-width="1.5"/><rect x="12" y="10" width="' + (l - 48) + '" height="3" rx="1.5" fill="#fff" opacity=".4"/></g>';
-  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>' +
-    '<linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2aa3d6"/><stop offset=".5" stop-color="#0c5c92"/><stop offset="1" stop-color="#031c36"/></linearGradient>' +
-    '<radialGradient id="l" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient>' +
-    '<linearGradient id="h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c5d3"/><stop offset=".5" stop-color="#72829a"/><stop offset="1" stop-color="#3a4656"/></linearGradient>' +
-    '<linearGradient id="d" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6dee8"/><stop offset="1" stop-color="#8996a8"/></linearGradient>' +
-    '<radialGradient id="f" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6c2"/><stop offset=".4" stop-color="#ffb02e"/><stop offset=".8" stop-color="#e5391a"/><stop offset="1" stop-color="#e5391a" stop-opacity="0"/></radialGradient>' +
-    '<filter id="bl"><feGaussianBlur stdDeviation="5"/></filter></defs><rect width="512" height="512" fill="url(#s)"/>';
-  let w = ''; for (let i = 0; i < 8; i++) w += '<path d="M-20 ' + (40 + i * 66) + ' q32 -14 64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0 t64 0" stroke="#fff" stroke-opacity="' + (.07 + (i % 3) * .03) + '" stroke-width="3" fill="none"/>';
-  o += w + '<rect width="512" height="512" fill="url(#l)"/>';
-  let g = ''; for (let i = 1; i < 8; i++) g += 'M' + i * 64 + ' 0V512M0 ' + i * 64 + 'H512';
-  o += '<path d="' + g + '" stroke="#fff" stroke-opacity=".12" stroke-width="2" fill="none"/>';
-  o += ship(60, 120, -8, 200, 1) + ship(250, 250, 12, 170, .9) + ship(70, 360, 4, 130, .85);
-  o += '<g transform="translate(400 150)"><circle r="62" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3"/><circle r="40" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3"/><circle r="22" fill="#fff" opacity=".85"/><circle r="30" fill="url(#f)" opacity=".9"/></g>' +
-    '<g transform="translate(330 380)"><circle r="46" fill="url(#f)"/><circle r="22" fill="#fff6c2"/><g stroke="#ffd36b" stroke-width="5" stroke-linecap="round"><path d="M0 -60V-44M0 60V44M-60 0H-44M60 0H44M42 -42L32 -32M-42 42L-32 32M42 42L32 32M-42 -42L-32 -32"/></g></g>' +
-    '<g transform="translate(330 380)" fill="none" stroke="#ffd36b" stroke-width="4" opacity=".9"><circle r="76"/><path d="M-96 0H-60M60 0H96M0 -96V-60M0 60V96"/></g></svg>';
-  return o;
+  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#39434f"/><rect x="40" y="40" width="432" height="432" fill="#2a74b0"/>';
+  let g = ''; for (let i = 0; i <= 6; i++) g += 'M' + (40 + i * 72) + ' 40V472M40 ' + (40 + i * 72) + 'H472';
+  o += '<path d="' + g + '" stroke="#bfe0f7" stroke-opacity=".55" stroke-width="3"/>';
+  const at = (c, r) => [76 + c * 72, 76 + r * 72];
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) { const p = at(c, r); o += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="7" fill="#13476f"/>'; }
+  const ship = (x, y, l, rot) => { const L = l * 72 - 14; let s = '<g transform="translate(' + x + ' ' + y + ') rotate(' + rot + ')"><path d="M-14 -24H' + (L - 70) + 'Q' + (L - 36) + ' -20 ' + (L - 30) + ' 0Q' + (L - 36) + ' 20 ' + (L - 70) + ' 24H-14Q-30 22 -30 0Q-30 -22 -14 -24Z" fill="#9aa3ad" stroke="#454d57" stroke-width="5"/>'; for (let i = 0; i < l; i++) s += '<circle cx="' + i * 72 + '" cy="0" r="8" fill="#3b424b"/>'; return s + '</g>'; };
+  o += ship(76, 148, 4, 0) + ship(364, 220, 3, 90) + ship(148, 364, 2, 0);
+  const peg = (c, r, hit) => { const p = at(c, r); return '<ellipse cx="' + (p[0] + 3) + '" cy="' + (p[1] + 7) + '" rx="21" ry="18" fill="#000" opacity=".3"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="20" fill="' + (hit ? '#d92d20' : '#f2f4f6') + '" stroke="' + (hit ? '#7d130c' : '#98a2ad') + '" stroke-width="5"/><circle cx="' + (p[0] - 6) + '" cy="' + (p[1] - 6) + '" r="5" fill="#fff" opacity=".6"/>'; };
+  return o + peg(1, 1, true) + peg(2, 1, true) + peg(4, 3, true) + peg(0, 3, false) + peg(5, 0, false) + peg(2, 2, false) + peg(3, 5, false) + '</svg>';
 }
 
 const G = {
   id: 'fleet-battle', title: 'Fleet Duel', tagline: 'Hide your fleet. Sink theirs.',
-  how: 'Place five ships on your sea, then take turns firing at hidden squares on the enemy grid. A red flare is a hit, a white splash is a miss. Sink every enemy ship before yours go down. Salvo mode gives you one shot per ship you have left.',
+  how: 'Place five ships on your sea, then take turns firing at hidden squares on the enemy grid. A red peg is a hit and a white peg is a miss. Sink every enemy ship before yours go down. Salvo mode gives you one shot per ship you have left.',
   colors: ['#1e88c9', '#06223d'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'party'],
   options: [
     { id: 'salvo', label: 'Salvo', hint: 'Fire as many shots per turn as you have ships left.', type: 'toggle', default: false },

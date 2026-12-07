@@ -97,18 +97,18 @@ const CSS = `
 .g-reversi .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
 .g-reversi .sc{margin-left:auto;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 .g-reversi .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
-.g-reversi .board{box-sizing:border-box;position:relative;flex:none;border-radius:18px;background:linear-gradient(145deg,#3b2a1a,#1e140b);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.18)}
-.g-reversi .felt{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;height:100%;border-radius:8px;overflow:hidden;background:radial-gradient(circle at 50% 35%,#2a9a5f,#136b3b 70%,#0d4f2c);box-shadow:inset 0 3px 12px rgba(0,0,0,.55)}
-.g-reversi .rv-cell{position:relative;min-width:0;min-height:0;border:1px solid rgba(0,0,0,.28);perspective:420px;cursor:default}
+.g-reversi .board{box-sizing:border-box;position:relative;flex:none;border-radius:8px;background:#1c1c1e;box-shadow:0 3px 0 #000,0 14px 26px rgba(0,0,0,.5)}
+.g-reversi .felt{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;height:100%;background:#1e7a46;box-shadow:0 0 0 2px #0a2e1a}
+.g-reversi .star{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#0a2e1a;pointer-events:none}
+.g-reversi .rv-cell{position:relative;min-width:0;min-height:0;border:1px solid #0f4a29;perspective:420px;cursor:default}
 .g-reversi .rv-cell.can{cursor:pointer}
-.g-reversi .rv-cell.can::before{content:"";position:absolute;left:35%;top:35%;width:30%;height:30%;border-radius:50%;background:var(--hint,#fff);opacity:.4;box-shadow:0 0 6px var(--hint,#fff)}
-.g-reversi .rv-cell.last::after{content:"";position:absolute;inset:6%;border-radius:50%;border:2px solid rgba(255,214,102,.9);box-shadow:0 0 8px rgba(255,214,102,.6);pointer-events:none;z-index:3}
-.g-reversi .sh{position:absolute;left:12%;top:16%;width:76%;height:76%;border-radius:50%;background:radial-gradient(circle,rgba(0,0,0,.55) 55%,rgba(0,0,0,0) 72%)}
+.g-reversi .rv-cell.can::before{content:"";position:absolute;left:37%;top:37%;width:26%;height:26%;border-radius:50%;background:var(--hint,#fff);opacity:.35}
+.g-reversi .rv-cell.last::after{content:"";position:absolute;left:41%;top:41%;width:18%;height:18%;border-radius:50%;background:#e8382b;pointer-events:none;z-index:3}
+.g-reversi .sh{position:absolute;left:11%;top:14%;width:78%;height:78%;border-radius:50%;background:rgba(0,0,0,.35)}
 .g-reversi .disc{position:absolute;left:10%;top:10%;width:80%;height:80%;transform-style:preserve-3d;will-change:transform}
 .g-reversi .face{position:absolute;inset:0;border-radius:50%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.g-reversi .f0{background:radial-gradient(circle at 35% 28%,#5a5f6e,#1b1d24 55%,#050608);box-shadow:inset 0 -2px 4px rgba(0,0,0,.6),inset 0 2px 3px rgba(255,255,255,.18)}
-.g-reversi .f1{transform:rotateY(180deg);background:radial-gradient(circle at 35% 28%,#fff,#e8e4da 55%,#a9a498);box-shadow:inset 0 -2px 4px rgba(0,0,0,.28),inset 0 2px 3px rgba(255,255,255,.9)}
-.g-reversi .face::after{content:"";position:absolute;inset:16%;border-radius:50%;border:1.5px solid rgba(128,128,128,.25)}
+.g-reversi .f0{background:#17181b;box-shadow:inset 0 -3px 0 #000,inset 0 2px 1px #4a4c53}
+.g-reversi .f1{transform:rotateY(180deg);background:#f4f2ec;box-shadow:inset 0 -3px 0 #bdb9ad,inset 0 2px 1px #fff}
 @keyframes rvshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .g-reversi .shake{animation:rvshake .25s ease}
 /* short, wide screens (phone sideways): players and status on the left, board on the right */
@@ -125,7 +125,7 @@ function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (
 function mount(host, ctx) {
   const root = mk('div', 'g-reversi', null, host);
   const bar = mk('div', 'rv-bar', null, root);
-  const sw = ['radial-gradient(circle at 35% 28%,#5a5f6e,#1b1d24 55%,#050608)', 'radial-gradient(circle at 35% 28%,#fff,#e8e4da 55%,#a9a498)'];
+  const sw = ['#17181b', '#f4f2ec'];
   const chips = [0, 1].map(i => {
     const c = mk('div', 'rv-chip', null, bar), d = mk('span', 'dot', null, c);
     d.style.background = sw[i];
@@ -147,6 +147,7 @@ function mount(host, ctx) {
       ctx.sfx('tap'); ctx.send({ i });
     });
   }
+  for (const [x, y] of [[25, 25], [75, 25], [25, 75], [75, 75]]) { const d = mk('i', 'star', null, felt); d.style.left = x + '%'; d.style.top = y + '%'; }
   const later = (fn, ms) => { timers.push(setTimeout(() => { if (!dead) fn(); }, ms)); };
   function layout() {
     const side = ctx.size.h < 480 && ctx.size.w > ctx.size.h * 1.4;
@@ -208,10 +209,14 @@ function mount(host, ctx) {
     const hint = s.turn === 0 ? '#ffffff' : '#ffffff';
     cells.forEach((cl, i) => { const on = legal.has(i) && hints; cl.classList.toggle('can', on); if (on) cl.style.setProperty('--hint', s.turn === 0 ? '#0b0c10' : hint); });
     chips.forEach((ch, i) => ch.c.classList.toggle('on', !R && s.turn === i));
+    const flips = n => n + (n === 1 ? ' disc' : ' discs');
+    const side = ctx.me >= 0 ? '' : ' (' + (s.turn ? 'white' : 'black') + ')';
+    let note = '';
+    if (s.last >= 0 && ctx.me >= 0 && s.b[s.last] !== ctx.me) note = ctx.name(s.b[s.last]) + ' flipped ' + flips(s.fl.length) + '. ';
     if (R) msg.textContent = R.text;
-    else if (s.pass >= 0) msg.textContent = (ctx.me === s.pass ? 'You have' : ctx.name(s.pass) + ' has') + ' no move and pass' + (ctx.me === s.pass ? '' : 'es');
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? 'Your turn' : ctx.name(s.turn) + "'s turn";
-    else msg.textContent = ctx.name(s.turn) + "'s turn";
+    else if (s.pass >= 0) msg.textContent = (ctx.me === s.pass ? 'You have no move, so you pass' : ctx.name(s.pass) + ' has no move and passes') + (ctx.me === s.turn ? '. Go again' : '');
+    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? note + 'Your turn' : ctx.name(s.turn) + "'s turn";
+    else msg.textContent = ctx.name(s.turn) + "'s turn" + side;
     if (R && animate) later(() => ctx.sfx('good'), 900);
   }
   layout();

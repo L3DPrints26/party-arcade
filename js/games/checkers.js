@@ -114,26 +114,29 @@ const CSS = `
 .g-checkers .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
 .g-checkers .sc{margin-left:auto;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}
 .g-checkers .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
-.g-checkers .board{box-sizing:border-box;position:relative;flex:none;border-radius:16px;background:linear-gradient(145deg,#8a5a2e,#4a2c12);box-shadow:0 18px 34px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.25)}
-.g-checkers .ck-grid{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));gap:0;width:100%;height:100%;border-radius:4px;overflow:hidden;box-shadow:0 0 0 2px rgba(0,0,0,.45),inset 0 0 12px rgba(0,0,0,.4)}
+.g-checkers .board{box-sizing:border-box;position:relative;flex:none;border-radius:8px;background:#5b3418;box-shadow:0 3px 0 #38200e,0 14px 26px rgba(0,0,0,.5)}
+.g-checkers .ck-grid{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));gap:0;width:100%;height:100%;overflow:hidden;box-shadow:0 0 0 2px #2c180a}
 .g-checkers .sq{position:relative}
-.g-checkers .sq.l{background:linear-gradient(135deg,#f0d9ae,#e3c48f)}
-.g-checkers .sq.d{background:repeating-linear-gradient(100deg,rgba(0,0,0,.05) 0 3px,rgba(0,0,0,0) 3px 9px),linear-gradient(135deg,#8c5a32,#6a3f1f);cursor:default}
-.g-checkers .sq.sel{box-shadow:inset 0 0 0 3px rgba(255,214,102,.9)}
+.g-checkers .sq.l{background:#ead3a6}
+.g-checkers .sq.d{background:#87532f}
+.g-checkers .sq.mv{background:#b08a2e}
+.g-checkers .sq.sel{background:#c9a23a}
 .g-checkers .sq.dest{cursor:pointer}
-.g-checkers .sq.dest::after{content:"";position:absolute;left:34%;top:34%;width:32%;height:32%;border-radius:50%;background:rgba(255,226,140,.85);box-shadow:0 0 10px rgba(255,214,102,.8)}
-.g-checkers .sq.dest.cap::after{left:18%;top:18%;width:64%;height:64%;background:transparent;border:3px solid rgba(255,120,90,.95);box-shadow:0 0 10px rgba(255,100,80,.7)}
-.g-checkers .sq.mv{box-shadow:inset 0 0 0 2px rgba(255,214,102,.45)}
+.g-checkers .sq.dest::after{content:"";position:absolute;left:35%;top:35%;width:30%;height:30%;border-radius:50%;background:#ffe27a}
+.g-checkers .sq.dest.cap::after{left:14%;top:14%;width:72%;height:72%;box-sizing:border-box;background:transparent;border:4px solid #ffe27a}
 .g-checkers .pcs{position:absolute;inset:0;pointer-events:none}
 .g-checkers .pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%}
-.g-checkers .pc i{position:absolute;inset:11%;border-radius:50%;display:block;box-shadow:0 4px 6px rgba(0,0,0,.55),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4);transition:transform .15s ease,box-shadow .15s ease}
-.g-checkers .pc.p0 i{background:radial-gradient(circle at 36% 30%,#ff8f80,#d23a2e 50%,#8c1710)}
-.g-checkers .pc.p1 i{background:radial-gradient(circle at 36% 30%,#6b6e78,#2a2b31 52%,#0b0b0e)}
-.g-checkers .pc i::before{content:"";position:absolute;inset:14%;border-radius:50%;border:2px solid rgba(255,255,255,.22);box-shadow:inset 0 2px 3px rgba(0,0,0,.35)}
-.g-checkers .pc i::after{content:"";position:absolute;inset:30%;border-radius:50%;border:1.5px solid rgba(255,255,255,.14)}
-.g-checkers .pc svg{position:absolute;left:28%;top:28%;width:44%;height:44%;z-index:2;}
-.g-checkers .pc.able i{box-shadow:0 0 0 2px rgba(255,214,102,.75),0 0 12px 2px rgba(255,214,102,.5),0 4px 6px rgba(0,0,0,.55),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4)}
-.g-checkers .pc.sel i{transform:scale(1.1) translateY(-4%);box-shadow:0 0 0 3px #ffd666,0 10px 12px rgba(0,0,0,.5),inset 0 -3px 4px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4)}
+.g-checkers .pc i,.g-checkers .pc.k::before{content:"";position:absolute;inset:11%;border-radius:50%;display:block;background:var(--top);box-shadow:0 3px 0 var(--edge),0 5px 6px rgba(0,0,0,.45),inset 0 0 0 2px var(--edge);transition:transform .15s ease}
+.g-checkers .pc.p0{--top:#c42b22;--edge:#7c140f;--ring:#e4635a}
+.g-checkers .pc.p1{--top:#26262a;--edge:#050506;--ring:#5c5d66}
+.g-checkers .pc i::before{content:"";position:absolute;inset:15%;border-radius:50%;border:2px solid var(--ring)}
+.g-checkers .pc i::after{content:"";position:absolute;inset:30%;border-radius:50%;border:2px solid var(--ring)}
+.g-checkers .pc.k::before{transform:translateY(7%)}
+.g-checkers .pc.k i{transform:translateY(-9%)}
+.g-checkers .pc.k i::after{display:none}
+.g-checkers .pc svg{position:absolute;left:29%;top:20%;width:42%;height:42%;z-index:2}
+.g-checkers .pc.able i{box-shadow:0 0 0 3px #ffe27a,0 3px 0 3px var(--edge)}
+.g-checkers .pc.sel i{transform:translateY(-12%) scale(1.08);box-shadow:0 0 0 3px #ffe27a,0 9px 8px rgba(0,0,0,.5)}
 @keyframes ckshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .g-checkers .shake{animation:ckshake .25s ease}
 /* short, wide screens (phone sideways): players and status on the left, board on the right */
@@ -151,7 +154,7 @@ const CROWN = '<svg viewBox="0 0 24 24"><path d="M3 18 2 7l5.5 4.5L12 4l4.5 7.5L
 function mount(host, ctx) {
   const root = mk('div', 'g-checkers', null, host);
   const bar = mk('div', 'ck-bar', null, root);
-  const sw = ['radial-gradient(circle at 36% 30%,#ff8f80,#d23a2e 50%,#8c1710)', 'radial-gradient(circle at 36% 30%,#6b6e78,#2a2b31 52%,#0b0b0e)'];
+  const sw = ['#c42b22', '#26262a'];
   const chips = [0, 1].map(i => {
     const c = mk('div', 'ck-chip', null, bar), d = mk('span', 'dot', null, c);
     d.style.background = sw[i];
@@ -192,10 +195,10 @@ function mount(host, ctx) {
     const e = mk('div', 'pc p' + (v & 1), null, pl);
     mk('i', null, null, e);
     e.style.transform = tr(i);
-    e.dataset.v = v; if (v >= 2) e.insertAdjacentHTML('beforeend', CROWN);
+    e.dataset.v = v; if (v >= 2) { e.classList.add('k'); e.insertAdjacentHTML('beforeend', CROWN); }
     pcs.set(i, e); return e;
   }
-  function crown(e, v) { e.dataset.v = v; if (v >= 2 && !e.querySelector('svg')) { e.insertAdjacentHTML('beforeend', CROWN); const s = e.querySelector('svg'); if (s.animate) s.animate([{ transform: 'scale(0) rotate(-40deg)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 400 }); } }
+  function crown(e, v) { e.dataset.v = v; e.classList.toggle('k', v >= 2); if (v >= 2 && !e.querySelector('svg')) { e.insertAdjacentHTML('beforeend', CROWN); const s = e.querySelector('svg'); if (s.animate) s.animate([{ transform: 'scale(0) rotate(-40deg)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 400 }); } }
   function hop(e, from, to, big) {
     e.style.transform = tl(to[0], to[1]);
     if (!e.animate) return;
@@ -211,6 +214,7 @@ function mount(host, ctx) {
     if (sel >= 0 && L.some(m => m.f === sel && m.t === i)) { const f = sel; sel = -1; ctx.sfx('tap'); ctx.send({ f, t: i }); return; }
     if (L.some(m => m.f === i)) { sel = i; ctx.sfx('tap'); paintSel(); return; }
     ctx.sfx('bad'); shake(sqs[i]);
+    if (L.length && L[0].cap >= 0 && cur.force !== false && cur.b[i] >= 0 && (cur.b[i] & 1) === cur.turn) msg.textContent = 'You have to jump. Pick a ringed piece';
     if (cur.chain < 0) { sel = -1; paintSel(); }
   }
   function paintSel() {
@@ -250,14 +254,16 @@ function mount(host, ctx) {
     if (s.chain >= 0 && L.length) sel = s.chain; else if (!L.some(m => m.f === sel)) sel = -1;
     const c0 = s.b.filter(v => v >= 0 && (v & 1) === 0).length, c1 = s.b.filter(v => v >= 0 && (v & 1) === 1).length;
     chips[0].sc.textContent = c0; chips[1].sc.textContent = c1;
-    sqs.forEach((q, i) => q.classList.toggle('mv', !!s.last && (i === s.last.f || i === s.last.t)));
+    sqs.forEach((q, i) => q.classList.toggle('mv', !!s.path && s.path.indexOf(i) >= 0));
     chips.forEach((ch, i) => ch.c.classList.toggle('on', !R && s.turn === i));
     const mineNow = ctx.me >= 0 ? s.turn === ctx.me : true;
     const must = s.force !== false && L.length && L[0].cap >= 0;
+    let note = '';
+    if (s.last && ctx.me >= 0 && s.last.p !== ctx.me) note = ctx.name(s.last.p) + (s.last.cap >= 0 ? (s.path.length > 2 ? ' jumped ' + (s.path.length - 1) + ' of your pieces' : ' jumped your piece') : ' moved') + (s.last.k ? ' and made a king' : '') + '. ';
     if (R) msg.textContent = R.text;
-    else if (s.chain >= 0) msg.textContent = (ctx.me === s.turn ? 'Keep jumping' : ctx.name(s.turn) + ' must keep jumping');
-    else if (ctx.me >= 0) msg.textContent = mineNow ? (must ? 'Your turn, you must capture' : 'Your turn') : ctx.name(s.turn) + "'s turn";
-    else msg.textContent = ctx.name(s.turn) + "'s turn" + (must ? ', must capture' : '');
+    else if (s.chain >= 0) msg.textContent = (mineNow ? 'Keep jumping with the same piece' : ctx.name(s.turn) + ' has another jump');
+    else if (ctx.me >= 0) msg.textContent = mineNow ? note + (must ? 'Your turn: you have to jump' : 'Your turn') : ctx.name(s.turn) + "'s turn";
+    else msg.textContent = ctx.name(s.turn) + "'s turn (" + (s.turn ? 'black' : 'red') + ')' + (must ? ': has to jump' : '');
     later(paintSel, 0);
     if (R && animate) later(() => ctx.sfx('good'), 500);
   }
@@ -308,7 +314,7 @@ const G = {
   init(players, opts) {
     const b = Array(64).fill(-1);
     for (let i = 0; i < 64; i++) { const r = i >> 3, c = i & 7; if ((r + c) % 2 === 1) { if (r < 3) b[i] = 1; else if (r > 4) b[i] = 0; } }
-    return { b, force: !opts || opts.force !== false, turn: 0, chain: -1, n: 0, quiet: 0, last: null, over: false, win: -1, nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
+    return { b, force: !opts || opts.force !== false, turn: 0, chain: -1, n: 0, quiet: 0, last: null, path: null, over: false, win: -1, nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
   },
   action(s, p, a) {
     if (!a || s.over || p !== s.turn) return null;
@@ -316,8 +322,9 @@ const G = {
     const m = legal(s.b, s.turn, s.chain).find(x => x.f === a.f && x.t === a.t);
     if (!m) return null;
     const wasMan = s.b[m.f] < 2;
+    if (s.chain >= 0 && s.path) s.path.push(m.t); else s.path = [m.f, m.t];
     const r = doMove(s.b, p, m);
-    s.n++; s.last = { f: m.f, t: m.t, cap: m.cap, k: r.promoted };
+    s.n++; s.last = { p, f: m.f, t: m.t, cap: m.cap, k: r.promoted };
     s.quiet = (m.cap >= 0 || wasMan) ? 0 : s.quiet + 1;
     s.turn = r.turn; s.chain = r.chain;
     if (!legal(s.b, s.turn, s.chain).length) { s.over = true; s.win = p; }

@@ -253,17 +253,13 @@ function mount(host, ctx) {
       q.strokeStyle = rnd() < .5 ? 'rgba(110,60,15,' + (.04 + rnd() * .09) + ')' : 'rgba(255,225,160,' + (.05 + rnd() * .08) + ')'; q.lineWidth = .6 + rnd() * 1.6;
       q.beginPath(); for (let x = 0; x <= W; x += 6) { const y = y0 + Math.sin(x * f + ph) * amp + (x / W) * (rnd() * .4); x ? q.lineTo(x, y) : q.moveTo(x, y); } q.stroke();
     }
-    for (let i = 0; i < 4; i++) { const kx = rnd() * W, ky = rnd() * W; const kg = q.createRadialGradient(kx, ky, 1, kx, ky, 10 + rnd() * 14); kg.addColorStop(0, 'rgba(100,50,10,.25)'); kg.addColorStop(1, 'rgba(100,50,10,0)'); q.fillStyle = kg; q.beginPath(); q.ellipse(kx, ky, 28, 12, 0, 0, 7); q.fill(); }
     // grid
     q.strokeStyle = 'rgba(55,30,8,.85)'; q.lineWidth = Math.max(1, S * .045);
     q.beginPath(); for (let i = 0; i < N; i++) { q.moveTo(M + i * S, M); q.lineTo(M + i * S, M + (N - 1) * S); q.moveTo(M, M + i * S); q.lineTo(M + (N - 1) * S, M + i * S); } q.stroke();
     q.lineWidth = Math.max(2, S * .09); q.strokeRect(M, M, (N - 1) * S, (N - 1) * S);
     q.fillStyle = 'rgba(40,20,5,.9)'; const a = N === 9 ? 2 : 3, b = N - 1 - a, m = (N - 1) / 2;
     [[a, a], [a, b], [m, m], [b, a], [b, b]].forEach(([x, y]) => { q.beginPath(); q.arc(M + x * S, M + y * S, S * .13, 0, 7); q.fill(); });
-    // bevel
-    const bv = q.createLinearGradient(0, 0, W, W); bv.addColorStop(0, 'rgba(255,255,255,.35)'); bv.addColorStop(.1, 'rgba(255,255,255,0)'); bv.addColorStop(.9, 'rgba(0,0,0,0)'); bv.addColorStop(1, 'rgba(0,0,0,.32)');
-    q.strokeStyle = bv; q.lineWidth = 5; q.strokeRect(2.5, 2.5, W - 5, W - 5);
-    const vg = q.createRadialGradient(W / 2, W / 2, W * .3, W / 2, W / 2, W * .75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(60,30,0,.28)'); q.fillStyle = vg; q.fillRect(0, 0, W, W);
+    q.strokeStyle = 'rgba(80,45,10,.5)'; q.lineWidth = 4; q.strokeRect(2, 2, W - 4, W - 4);
     wood = o;
   }
   const px = c => M + (c % N) * S, py = c => M + ((c / N) | 0) * S;
@@ -298,9 +294,9 @@ function mount(host, ctx) {
     if (cur.last >= 0) { const c = cur.last; g.strokeStyle = '#ff4d4d'; g.lineWidth = Math.max(2, S * .09); g.beginPath(); g.arc(px(c), py(c), S * .2, 0, 7); g.stroke(); g.fillStyle = '#ff4d4d'; g.beginPath(); g.arc(px(c), py(c), S * .06, 0, 7); g.fill(); }
     if (cur.win) {
       const a = cur.win[0], b = cur.win[cur.win.length - 1], age = now - winT, k = age < 1200 ? .5 + .5 * Math.sin(age / 120) : 1;
-      g.lineCap = 'round'; g.strokeStyle = 'rgba(255,214,100,.35)'; g.lineWidth = S * .42;
-      g.beginPath(); g.moveTo(px(a), py(a)); g.lineTo(px(b), py(b)); g.stroke(); g.strokeStyle = '#ffd664'; g.lineWidth = S * .16; g.stroke();
-      cur.win.forEach(c => { g.strokeStyle = 'rgba(255,230,140,' + (.5 + .5 * k) + ')'; g.lineWidth = 2.5; g.beginPath(); g.arc(px(c), py(c), S * (.5 + .08 * k), 0, 7); g.stroke(); });
+      g.lineCap = 'round'; g.strokeStyle = '#d32f1e'; g.lineWidth = S * .16;
+      g.beginPath(); g.moveTo(px(a), py(a)); g.lineTo(px(b), py(b)); g.stroke();
+      cur.win.forEach(c => { g.lineWidth = 3; g.beginPath(); g.arc(px(c), py(c), S * (.46 + .08 * k), 0, 7); g.stroke(); });
       if (age < 1200) anim = true;
     }
     const sel = pending >= 0 ? pending : hover;
@@ -318,9 +314,10 @@ function mount(host, ctx) {
     const R = G.result(s);
     chips.forEach((c, i) => c.classList.toggle('on', !R && s.turn === i));
     msg.classList.remove('warn');
+    const side = s.turn ? 'white' : 'black';
     if (R) msg.textContent = R.text;
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? 'Your turn' : ctx.name(s.turn) + "'s turn";
-    else msg.textContent = ctx.name(s.turn) + "'s turn";
+    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? (s.n ? ctx.name(1 - ctx.me) + ' played the marked stone. Your turn' : 'Your turn (' + side + ')') : ctx.name(s.turn) + "'s turn";
+    else msg.textContent = ctx.name(s.turn) + "'s turn (" + side + ')';
     if (!R && pending < 0 && confirmTap && matchMedia('(pointer: coarse)').matches && s.n < 4 && ctx.isMine(s.turn)) msg.textContent += ': tap a spot twice';
     ruleEl.textContent = s.rule === 'std' ? 'Standard rules: black may not make an overline or a double three' : 'Freestyle: five or more in a row wins';
   }

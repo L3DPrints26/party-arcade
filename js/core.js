@@ -137,8 +137,8 @@
   A.promptName = promptName;
 
   /* ---------- full screen layer ---------- */
-  A.setLayer = el => { const l = $('#layer'); l.textContent = ''; l.removeAttribute('style'); l.append(el); $('#hub').style.visibility = 'hidden'; };
-  A.closeLayer = () => { $('#layer').textContent = ''; $('#hub').style.visibility = ''; };
+  A.setLayer = el => { const l = $('#layer'); l.textContent = ''; l.removeAttribute('style'); l.append(el); $('#hub').style.visibility = 'hidden'; document.documentElement.style.overflow = 'hidden'; };
+  A.closeLayer = () => { $('#layer').textContent = ''; $('#hub').style.visibility = ''; document.documentElement.style.overflow = ''; };
   const lats = new Set();
   A.latBadge = () => { const e = h('span', { class: 'lat hidden' }); lats.add(e); return e; };
   A.showLatency = ms => lats.forEach(e => {
@@ -349,6 +349,7 @@
       if (g.kind === 'solo') {
         if (defs.length) { mode = 'solo'; renderSetup(); } else btn('solo', 'Play', () => playSolo(g, opts));
       } else {
+        if (g.campaign) btn('campaign', 'Play ' + (g.campaignLabel || 'levels'), () => playSolo(Object.assign({}, g, { kind: 'solo', mount: g.campaign }), opts));
         if (g.modes.includes('party')) btn('party', 'Play online in a party', () => { m.close(true); history.replaceState(null, '', '#/'); A.party.host(g.id); });
         if (g.modes.includes('ai')) btn('ai', 'Play vs computer', () => choose('ai'));
         if (g.modes.includes('local')) btn('local', 'Pass and play', () => (pl.min === pl.max && !defs.length) ? playLocal(g, n, opts) : choose('local'));

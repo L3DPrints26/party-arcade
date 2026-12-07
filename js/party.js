@@ -1,17 +1,14 @@
-/* Party Arcade: online parties (PeerJS star topology, host authoritative) and lobby UI. */
+/* Party Arcade: online parties (host authoritative, through js/relay.js) and lobby UI. */
 (function(){
   'use strict';
   const A = window.Arcade, h = A.h, $ = s => document.querySelector(s);
-  const CFG = { config: { sdpSemantics: 'unified-plan', iceServers: [
-    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-    { urls: 'stun:stun.cloudflare.com:3478' }] } };
   const P = A.party = {};
   let S = null, joinKeys = null;
 
   const newId = () => Math.random().toString(36).slice(2, 10);
   const tx = (c, m) => { try { if (c && c.open) c.send(m); } catch (e) { console.warn(e); } };
   const errText = e => e && /network|server-error|socket/.test(e.type) ? 'Could not reach the connection service. Check your internet and try again.'
-    : e && e.type === 'webrtc' ? 'Could not set up a direct connection. Try a different network.' : 'Connection problem. Please try again.';
+    : 'Connection problem. Please try again.';
   const partyGames = () => A.games.filter(g => g.modes.includes('party'));
   const nextColor = ms => A.PALETTE.find(c => !ms.some(m => m.color === c)) || A.PALETTE[ms.length % A.PALETTE.length];
   const humans = () => S.members.filter(m => !m.bot && !m.away);
@@ -41,7 +38,7 @@
   };
   function openHostPeer(){
     const st = S, code = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
-    const peer = new Peer('pa-' + code, CFG); st.peer = peer; st.code = code;
+    const peer = A.Relay('pa-' + code); st.peer = peer; st.code = code;
     const to = setTimeout(() => { if (S === st && !st.open) fail('No connection', 'Could not reach the connection service. Check your internet and try again.'); }, 12000);
     peer.on('open', () => {
       clearTimeout(to); st.open = true;
@@ -169,13 +166,12 @@
   /* ================= GUEST ================= */
   function dial(){
     const st = S, code = st.code;
-    const peer = new Peer(CFG); st.peer = peer;
-    const to = setTimeout(() => dialFail(st.found ? 'Found the party, but this network blocks a direct link. Put both devices on the same Wi-Fi or hotspot.' : 'Could not connect. Check your internet and try again.'), 14000);
+    const peer = A.Relay(); st.peer = peer;
+    const to = setTimeout(() => dialFail('Could not connect. Check your internet and try again.'), 14000);
     peer.on('open', () => {
       if (S !== st) return;
       const conn = peer.connect('pa-' + code, { reliable: true, serialization: 'json', metadata: { cid: st.cid, ch: 'main' } });
       st.conn = conn;
-      setTimeout(() => { st.found = true; }, 2500); // no "peer-unavailable" by now means the code exists
       conn.on('open', () => { clearTimeout(to); st.lastPong = Date.now(); tx(conn, { t: 'hello', name: A.profile.name }); });
       conn.on('data', onGuestMsg);
       const gone = () => { if (S === st && st.conn === conn && !st.leaving) { clearTimeout(to); st.joined ? reconnect() : dialFail('Lost the connection. Please try again.'); } };

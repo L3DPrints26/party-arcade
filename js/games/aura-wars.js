@@ -1,8 +1,8 @@
-// Aura Wars: an Auralux-style swarm strategy game. Planets make lights; drag from a planet to send them.
+// Aura Wars: an Auralux-style swarm strategy game. Planets make lights; circle them and send them.
 (function () {
 'use strict';
 const W = 900, H = 1200, DT = 1 / 30;
-const CLAIM = 30, HP = 30, UP = [0, 40, 60], RATE = [0, .9, 1.6, 2.4], SPEED = 95, HIT = 9, TOTAL = 360;
+const CLAIM = 30, HP = 30, UP = [0, 40, 60], RATE = [0, .9, 1.6, 2.4], SPEED = 95, HIT = 9, CEILING = 1500;
 const WORLDS = 12;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sunR = s => (s.l >= 3 ? 52 : s.l === 2 ? 44 : 36) + (s.f ? 14 : 0);
@@ -176,7 +176,7 @@ function route(S, walls, u, gx, gy) {
 const AGGRO = 90, LEASH = 190, BOUNCE = .45;
 function create(n, active, cfg) {
   const seats = Math.max(2, active.length), m = layout(seats, cfg.neutrals, cfg.seed, cfg.pattern);
-  const S = { t: 0, n, suns: m.suns, u: [], live: Array(n).fill(false), cap: Math.floor(TOTAL / seats), rate: cfg.rate || 1, boost: cfg.boost || [], limit: cfg.limit || 420, w: null, bot: Array(n).fill(0), seen: Array(n).fill(0), alarm: null, fx: [], fxn: 0, seed: cfg.seed, k: 0 };
+  const S = { t: 0, n, suns: m.suns, u: [], live: Array(n).fill(false), rate: cfg.rate || 1, boost: cfg.boost || [], limit: cfg.limit || 420, w: null, bot: Array(n).fill(0), seen: Array(n).fill(0), alarm: null, fx: [], fxn: 0, seed: cfg.seed, k: 0 };
   active.forEach((p, i) => { S.suns[m.homes[i]].o = p; });
   decorate(S, cfg.things || [], seats, cfg.seed, cfg.hard || 0);
   active.forEach((p, i) => {
@@ -189,7 +189,7 @@ function create(n, active, cfg) {
 function jitter(S) { S.k = (S.k + 1) % 100000; const a = S.k * 2.39996, r = 8 + (S.k * 37 % 46); return [Math.cos(a) * r, Math.sin(a) * r]; }
 // where a light circling planet s belongs at time t: three tilted ellipses, like an atom
 function orbitPoint(s, id, t) {
-  const ring = id % 3, rot = ring * Math.PI / 3 + .5, a = sunR(s) + 30 + (id % 4) * 3, b = a * .38;
+  const ring = id % 3, rot = ring * Math.PI / 3 + .5, a = sunR(s) + 26 + (id % 9) * 3.5, b = a * .38;
   const th = id * 2.39996 + t * (ring === 1 ? -1.05 : 1.05), x = Math.cos(th) * a, y = Math.sin(th) * b;
   return [s.x + x * Math.cos(rot) - y * Math.sin(rot), s.y + x * Math.sin(rot) + y * Math.cos(rot)];
 }
@@ -259,19 +259,21 @@ function advance(S, dt) {
   S.suns.forEach((s, i) => {
     if (s.o < 0) return;
     s.p = (s.p || 0) + dt * RATE[s.l] * (s.f ? 1.8 : 1) * S.rate * (1 + (S.boost[s.o] || 0));
-    while (s.p >= 1) { s.p -= 1; if (have[s.o] < S.cap) { spawn(S, s.o, i); have[s.o]++; } }
+    while (s.p >= 1) { s.p -= 1; if (have[s.o] < CEILING) { spawn(S, s.o, i); have[s.o]++; } }
   });
   const walls = wallsOf(S), flip = X.flip && Math.floor(S.t / X.flip) % 2 ? -1 : 1;
   const blast = X.pulsars.filter(p => Math.floor((S.t + p[4]) / p[3]) !== Math.floor((S.t - dt + p[4]) / p[3]));
   const around = new Map();
-  for (const u of S.u) { const key = (u[0] / AGGRO | 0) + 64 * (u[1] / AGGRO | 0); let g = around.get(key); if (!g) around.set(key, g = []); g.push(u); }
+  for (const u of S.u) { const key = (u[0] / AGGRO | 0) + 64 * (u[1] / AGGRO | 0); let g = around.get(key); if (!g) around.set(key, g = { m: 0, a: [] }); g.m |= 1 << u[2]; g.a.push(u); }
   // the closest enemy an idle light can see
   const spotted = u => {
     const cx = u[0] / AGGRO | 0, cy = u[1] / AGGRO | 0;
     let best = null, near = AGGRO * AGGRO;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const g = around.get(cx + i + 64 * (cy + j));
-      if (g) for (const v of g) if (v[2] !== u[2]) { const d = (v[0] - u[0]) ** 2 + (v[1] - u[1]) ** 2; if (d < near) { near = d; best = v; } }
+      if (!g || !(g.m & ~(1 << u[2]))) continue;
+      const step = 1 + (g.a.length >> 5);
+      for (let k = u[10] % step; k < g.a.length; k += step) { const v = g.a[k]; if (v[2] !== u[2]) { const d = (v[0] - u[0]) ** 2 + (v[1] - u[1]) ** 2; if (d < near) { near = d; best = v; } } }
     }
     return best;
   };
@@ -346,13 +348,13 @@ function advance(S, dt) {
       }
     }
     const key = (u[0] / cell | 0) + 64 * (u[1] / cell | 0);
-    let g = grid.get(key); if (!g) grid.set(key, g = []); g.push(u);
+    let g = grid.get(key); if (!g) { grid.set(key, g = []); g.m = 0; } g.m |= 1 << u[2]; g.push(u);
   }
   // two enemy lights that touch both disappear
   for (const [key, g] of grid) for (const u of g) {
     if (dead.has(u)) continue;
     outer: for (const off of [0, 1, 63, 64, 65]) {
-      const o = grid.get(key + off); if (!o) continue;
+      const o = grid.get(key + off); if (!o || !(o.m & ~(1 << u[2]))) continue;
       for (const v of o) if (v[2] !== u[2] && !dead.has(v) && Math.abs(u[0] - v[0]) < HIT && Math.abs(u[1] - v[1]) < HIT) { dead.add(u); dead.add(v); burst(S, u); break outer; }
     }
   }
@@ -411,7 +413,7 @@ function think(S, p, diff) {
   }
   // full up, or far ahead: throw everything at the weakest enemy planet
   const theirs = S.u.length - mine.length;
-  if (level >= 2 && (mine.length > S.cap * .8 || mine.length > theirs * 1.8 + 30)) {
+  if (level >= 2 && (mine.length > 170 || mine.length > theirs * 1.8 + 30)) {
     let weak = null, w = 1e9;
     for (const s of S.suns) if (s.o >= 0 && s.o !== p) { const v = s.h + s.l * 15 + Math.hypot(s.x - mine[0][0], s.y - mine[0][1]) * .04; if (v < w) { w = v; weak = s; } }
     if (!weak) { const u = S.u.find(x => x[2] !== p); if (u) weak = { x: u[0], y: u[1] }; }
@@ -528,13 +530,13 @@ Arcade.css(`
 // shared view: draws snapshots and turns drags and taps into orders
 function view(el, opt) {
   const root = document.createElement('div'); root.className = 'g-aura-wars';
-  const cv = document.createElement('canvas'), top = document.createElement('div'), left = document.createElement('div'), score = document.createElement('div'), tip = document.createElement('div'), allBtn = document.createElement('button');
-  top.className = 'top'; score.className = 'score'; tip.className = 'tip'; allBtn.className = 'all'; allBtn.type = 'button'; allBtn.textContent = 'Select all';
-  tip.textContent = 'Drag from your planet to where you want to go. Tap your planet twice to upgrade it.';
-  top.append(left, score); root.append(cv, top, tip, allBtn); el.append(root);
+  const cv = document.createElement('canvas'), top = document.createElement('div'), left = document.createElement('div'), tip = document.createElement('div'), allBtn = document.createElement('button');
+  top.className = 'top'; tip.className = 'tip'; allBtn.className = 'all'; allBtn.type = 'button'; allBtn.textContent = 'Select all';
+  tip.textContent = 'Drag to draw a circle round your lights, then tap where they go. Tap your planet twice to upgrade it.';
+  top.append(left); root.append(cv, top, tip, allBtn); el.append(root);
   const g = cv.getContext('2d'), back = document.createElement('canvas'), TAU = Math.PI * 2;
   let snap = null, at = 0, w = 0, h = 0, dpr = 1, sc = 1, ox = 0, oy = 0, flip = false, wide = false;
-  let sel = null, drag = null, raf = 0, dead = false, labelled = '', lastFx = 0, sparks = [], marks = [], rings = [], prev = [];
+  let sel = null, drag = null, raf = 0, dead = false, lastTap = { t: 0, x: 0, y: 0 }, lastFx = 0, sparks = [], marks = [], rings = [], prev = [];
   const me = () => opt.me();
   const col = p => p < 0 ? '#8b93a8' : opt.colors[p];
   const rgb = c => { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
@@ -546,7 +548,7 @@ function view(el, opt) {
   function planetArt(c, seed, glow) {
     return paint(320, (x, m) => {
       const r = 80, R = rng(seed);
-      if (glow) { x.fillStyle = radial(x, m, m, r * .8, m, [[0, tone(c, 0, .55)], [.35, tone(c, 0, .18)], [1, tone(c, 0, 0)]]); x.fillRect(0, 0, 320, 320); }
+      if (glow) { x.fillStyle = radial(x, m, m, r * .8, m, [[0, tone(c, 0, .35)], [.35, tone(c, 0, .1)], [1, tone(c, 0, 0)]]); x.fillRect(0, 0, 320, 320); }
       x.save(); x.beginPath(); x.arc(m, m, r, 0, TAU); x.clip();
       x.fillStyle = radial(x, m - r * .45, m - r * .5, 4, r * 1.75, [[0, tone(c, .65)], [.3, tone(c, .05)], [.72, tone(c, -.55)], [1, tone(c, -.82)]]);
       x.fillRect(m - r, m - r, r * 2, r * 2);
@@ -563,9 +565,13 @@ function view(el, opt) {
   }
   const planetSprites = {};
   const planetSprite = (p, i) => { const key = p + ':' + i % 4; return planetSprites[key] || (planetSprites[key] = planetArt(p < 0 ? '#59607a' : opt.colors[p], 11 + i % 4 * 7 + p, p >= 0)); };
-  const lights = opt.colors.map(c => paint(40, (x, m) => {
-    x.fillStyle = radial(x, m, m, 0, m, [[0, '#ffffff'], [.16, tone(c, .55)], [.34, tone(c, 0, .95)], [.55, tone(c, 0, .28)], [1, tone(c, 0, 0)]]);
-    x.fillRect(0, 0, 40, 40);
+  const lights = opt.colors.map(c => paint(24, (x, m) => {
+    x.fillStyle = c; x.beginPath(); x.arc(m, m, 7, 0, TAU); x.fill();
+  }));
+  // a very faint halo: one is barely visible, hundreds on top of each other shine
+  const halos = opt.colors.map(c => paint(48, (x, m) => {
+    x.fillStyle = radial(x, m, m, 0, m, [[0, tone(c, .25, .085)], [1, tone(c, 0, 0)]]);
+    x.fillRect(0, 0, 48, 48);
   }));
 
   function backdrop() {
@@ -604,24 +610,16 @@ function view(el, opt) {
     const c = { planets: [], area: { x, y, r: 70 } };
     return size(c) ? c : null;
   }
-  // what sending to planet i will do
-  function verb(i) {
-    const s = snap.suns[i];
-    if (s[2] < 0) return 'Claim';
-    if (s[2] !== me()) return 'Attack';
-    if (s[4] < HP) return 'Repair';
-    return s[3] < 3 ? 'Upgrade' : 'Gather';
-  }
+  const circleOf = d => ({ x: (d.x + d.cx) / 2, y: (d.y + d.cy) / 2, r: Math.hypot(d.cx - d.x, d.cy - d.y) / 2 });
   function send(choice, to, x, y) {
-    const n = size(choice);
-    if (!n) return false;
+    if (!size(choice)) return false;
     const a = { k: 'go', from: choice.planets, x: 0, y: 0, r: 0, tx: Math.round(x), ty: Math.round(y) };
-    if (choice.area) { a.x = Math.round(choice.area.x); a.y = Math.round(choice.area.y); a.r = choice.area.r; }
+    if (choice.area) { a.x = Math.round(choice.area.x); a.y = Math.round(choice.area.y); a.r = Math.round(choice.area.r); }
     if (choice.all) { a.x = W / 2; a.y = H / 2; a.r = 3000; }
     if (to >= 0) { a.to = to; a.tx = snap.suns[to][0]; a.ty = snap.suns[to][1]; }
     const starts = choice.planets.filter(i => i !== to).map(i => [snap.suns[i][0], snap.suns[i][1]]);
     if (choice.area) starts.push([choice.area.x, choice.area.y]);
-    marks.push({ to, x: a.tx, y: a.ty, starts, t: performance.now(), text: (to >= 0 ? verb(to) : 'Move') + ' · ' + n });
+    marks.push({ to, x: a.tx, y: a.ty, starts, t: performance.now() });
     opt.send(a); opt.sfx('whoosh'); tip.textContent = '';
     return true;
   }
@@ -629,37 +627,39 @@ function view(el, opt) {
     if (e.target !== cv || !snap || me() < 0 || e.button > 0) return;
     e.preventDefault();
     const p = pos(e);
-    drag = { id: e.pointerId, x: p[0], y: p[1], cx: p[0], cy: p[1], px: e.clientX, py: e.clientY, moved: false, from: startOf(p[0], p[1]), over: planetAt(p[0], p[1]) };
+    drag = { id: e.pointerId, x: p[0], y: p[1], cx: p[0], cy: p[1], px: e.clientX, py: e.clientY, moved: false };
     try { cv.setPointerCapture(e.pointerId); } catch (x) {}
   });
   root.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     const p = pos(e); drag.cx = p[0]; drag.cy = p[1];
-    if (Math.hypot(e.clientX - drag.px, e.clientY - drag.py) > 14) drag.moved = true;
-    const i = planetAt(p[0], p[1]);
-    // sweeping over more of your planets brings their lights along
-    if (drag.moved && drag.over >= 0 && drag.over !== i && drag.from && mineAt(drag.over) && drag.from.planets.indexOf(drag.over) < 0) drag.from.planets.push(drag.over);
-    drag.over = i;
+    if (Math.hypot(e.clientX - drag.px, e.clientY - drag.py) > 12) drag.moved = true;
   });
   const release = e => {
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag; drag = null;
     if (e.type === 'pointercancel' || !snap) return;
-    const to = planetAt(d.cx, d.cy);
     if (d.moved) {
-      let from = d.from;
-      if (from && to >= 0) from = { planets: from.planets.filter(i => i !== to || from.planets.length === 1), area: from.area };
-      if (from && send(from, to, d.cx, d.cy)) sel = null;
-      else tip.textContent = 'Start the drag on your planet or on your lights.';
+      // a circle: everything of yours inside it, including whole planets it covers
+      const q = circleOf(d), inside = [];
+      snap.suns.forEach((s, i) => { if (Math.hypot(s[0] - q.x, s[1] - q.y) < q.r && mineAt(i)) inside.push(i); });
+      const c = { planets: inside, area: q };
+      sel = size(c) ? c : null;
+      if (sel) { opt.sfx('tap'); tip.textContent = ''; }
       return;
     }
-    // a tap: pick lights first, then tap where they go
+    const to = planetAt(d.cx, d.cy), now = performance.now();
+    const twice = now - lastTap.t < 330 && Math.hypot(d.x - lastTap.x, d.y - lastTap.y) < 50;
+    lastTap = { t: now, x: d.x, y: d.y };
     if (sel) {
-      // second tap on the same planet pushes its own lights in
-      if (to >= 0 && sel.planets.length === 1 && sel.planets[0] === to && !sel.area) { send(sel, to, d.cx, d.cy); sel = null; return; }
+      // the same planet tapped again pushes its own lights in
+      if (to >= 0 && !sel.area && !sel.all && sel.planets.length === 1 && sel.planets[0] === to) { send(sel, to, d.cx, d.cy); sel = null; return; }
       if (send(sel, to, d.cx, d.cy)) { sel = null; return; }
+      sel = null;
     }
-    sel = d.from;
+    // double tap anywhere sends everything there
+    if (twice) { send({ planets: [], area: null, all: true }, to, d.cx, d.cy); return; }
+    sel = to >= 0 && mineAt(to) ? { planets: [to], area: null } : null;
     if (sel) opt.sfx('tap');
   };
   root.addEventListener('pointerup', release); root.addEventListener('pointercancel', release);
@@ -689,15 +689,6 @@ function view(el, opt) {
     g.strokeStyle = color; g.lineWidth = 3.5; g.lineCap = 'round';
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + now / 600; g.beginPath(); g.arc(p[0], p[1], R, a - .38, a + .38); g.stroke(); }
     g.lineCap = 'butt';
-  }
-  function pill(text, x, y, color, bar) {
-    g.font = '800 11px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const tw = Math.max(g.measureText(text).width + 14, bar === undefined ? 0 : 46), th = bar === undefined ? 17 : 23;
-    x = clamp(x, tw / 2 + 2, w - tw / 2 - 2); y = clamp(y, 46, h - th - 2);
-    g.fillStyle = 'rgba(6,8,16,.82)'; g.beginPath(); if (g.roundRect) g.roundRect(x - tw / 2, y, tw, th, 8); else g.rect(x - tw / 2, y, tw, th); g.fill();
-    g.fillStyle = color; g.fillText(text, x, y + 9);
-    if (bar !== undefined) { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x - tw / 2 + 7, y + 17, tw - 14, 3); g.fillStyle = color; g.fillRect(x - tw / 2 + 7, y + 17, (tw - 14) * clamp(bar, 0, 1), 3); }
-    g.textBaseline = 'alphabetic';
   }
   function things() {
     const X = snap.x, t = snap.t;
@@ -779,16 +770,14 @@ function view(el, opt) {
     });
 
     // lights: a short tail along the way they are going, then the glowing head
-    const dot = Math.max(11, 30 * sc), counts = Array(snap.n).fill(0), heads = [];
+    const dot = Math.max(6, 15 * sc), halo = dot * 4, heads = [];
     for (let k = 0; k < u.length; k += 6) {
-      counts[u[k + 4]]++;
       if (see && u[k + 4] !== me() && !see(u[k], u[k + 1])) continue;
       heads.push(k);
     }
-    g.globalCompositeOperation = 'lighter';
-    g.lineCap = 'round'; g.lineWidth = Math.max(1.5, 4.5 * sc);
+    g.lineCap = 'round'; g.lineWidth = Math.max(1, 3 * sc);
     for (let c = 0; c < snap.n; c++) {
-      g.strokeStyle = tone(col(c), 0, .45); g.beginPath();
+      g.strokeStyle = tone(col(c), 0, .35); g.beginPath();
       for (const k of heads) {
         if (u[k + 4] !== c || (!u[k + 2] && !u[k + 3])) continue;
         const x = u[k] + u[k + 2] * late, y = u[k + 1] + u[k + 3] * late, a = toScreen(x, y), b = toScreen(x - u[k + 2] * .11, y - u[k + 3] * .11);
@@ -797,6 +786,8 @@ function view(el, opt) {
       g.stroke();
     }
     for (const k of heads) { const p = toScreen(u[k] + u[k + 2] * late, u[k + 1] + u[k + 3] * late); g.drawImage(lights[u[k + 4]], p[0] - dot / 2, p[1] - dot / 2, dot, dot); }
+    g.globalCompositeOperation = 'lighter';
+    for (const k of heads) { const p = toScreen(u[k] + u[k + 2] * late, u[k + 1] + u[k + 3] * late); g.drawImage(halos[u[k + 4]], p[0] - halo / 2, p[1] - halo / 2, halo, halo); }
     // two lights that hit each other flash
     for (const f of snap.fx) if (f[3] > lastFx) { lastFx = f[3]; if (!see || see(f[0], f[1])) sparks.push({ x: f[0], y: f[1], c: f[2], t: now }); }
     sparks = sparks.filter(s => now - s.t < 260);
@@ -809,45 +800,33 @@ function view(el, opt) {
     g.lineCap = 'butt'; g.globalCompositeOperation = 'source-over';
 
     // chosen lights get a white dot
-    const choice = drag && drag.from && drag.moved ? drag.from : sel;
-    let picked = 0;
+    const choice = drag && drag.moved ? { planets: [], area: circleOf(drag) } : sel;
     if (choice) {
       g.fillStyle = '#fff';
-      for (const k of heads) if (inChoice(choice, u, k)) { picked++; const p = toScreen(u[k] + u[k + 2] * late, u[k + 1] + u[k + 3] * late); g.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3); }
+      for (const k of heads) if (inChoice(choice, u, k)) { const p = toScreen(u[k] + u[k + 2] * late, u[k + 1] + u[k + 3] * late); g.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3); }
       for (const i of choice.planets) { const s = snap.suns[i]; ringAt(s[0], s[1], radius(s) + 40, '#fff', 2, [9, 7], -now / 40); }
-      if (choice.area) ringAt(choice.area.x, choice.area.y, choice.area.r, '#fff', 1.5, [6, 6], -now / 40);
+      if (choice.area && !(drag && drag.moved)) ringAt(choice.area.x, choice.area.y, choice.area.r, 'rgba(255,255,255,.6)', 1.5, [6, 6], -now / 40);
     }
 
-    // level and upgrade progress under every planet
+    // level dots under each planet, and a ring that fills as you feed it
     snap.suns.forEach((s, i) => {
-      if (hidden[i]) return;
-      const p = toScreen(s[0], s[1]), y = p[1] + (radius(s) + (s[2] < 0 ? 8 : 36)) * sc, o = s[2];
-      if (o < 0) { if (s[4] > 0) pill(s[4] + '/' + claimCost({ f: s[7] }), p[0], y, col(s[6])); return; }
-      if (s[4] < HP) pill('Health ' + s[4] + '/' + HP, p[0], y, '#ffb25c', s[4] / HP);
-      else if (s[3] >= 3) pill('Level 3 · max', p[0], y, tone(col(o), .45));
-      else if (o === me()) pill('Level ' + s[3] + ' · ' + s[5] + '/' + UP[s[3]], p[0], y, tone(col(o), .45), s[5] / UP[s[3]]);
-      else pill('Level ' + s[3], p[0], y, tone(col(o), .45));
-      // your lights on the way here
+      if (hidden[i] || s[2] < 0) return;
+      const p = toScreen(s[0], s[1]), o = s[2], rad = radius(s), c = tone(col(o), .35), r = (rad + 9) * sc;
+      const arc = (f, color, width) => { g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round'; g.beginPath(); g.arc(p[0], p[1], r, -1.571, -1.571 + TAU * clamp(f, .001, 1)); g.stroke(); g.lineCap = 'butt'; };
+      if (s[4] < HP) { arc(1, 'rgba(255,255,255,.12)', 3); arc(s[4] / HP, '#ff9a3d', 3); }
+      else if (s[3] < 3 && s[5] > 0) { arc(1, 'rgba(255,255,255,.12)', 3); arc(s[5] / UP[s[3]], c, 3); }
+      const y = p[1] + (rad + 34) * sc, gap = Math.max(9, 17 * sc), dr = Math.max(2.5, 5 * sc);
+      for (let k = 0; k < 3; k++) {
+        g.beginPath(); g.arc(p[0] + (k - 1) * gap, y, dr, 0, TAU);
+        if (k < s[3]) { g.fillStyle = c; g.fill(); } else { g.strokeStyle = o === me() ? c : 'rgba(255,255,255,.25)'; g.lineWidth = 1.5; g.stroke(); }
+      }
     });
-    if (me() >= 0) snap.suns.forEach((s, i) => {
-      const n = s[8][me()];
-      if (!n) return;
-      const p = toScreen(s[0], s[1]);
-      lockOn(s[0], s[1], radius(s) + 22, col(me()), now);
-      pill(n + ' coming', p[0], p[1] - radius(s) * sc - 34, '#fff');
-    });
+    if (me() >= 0) snap.suns.forEach((s, i) => { if (s[8][me()]) lockOn(s[0], s[1], radius(s) + 22, col(me()), now); });
 
-    // the drag arrow and what it will do
-    if (drag && drag.moved && drag.from) {
-      const to = planetAt(drag.cx, drag.cy), tx = to >= 0 ? snap.suns[to][0] : drag.cx, ty = to >= 0 ? snap.suns[to][1] : drag.cy;
-      for (const i of drag.from.planets) if (i !== to) arrow(snap.suns[i][0], snap.suns[i][1], tx, ty, '#fff', .95);
-      if (drag.from.area) arrow(drag.from.area.x, drag.from.area.y, tx, ty, '#fff', .95);
-      const p = toScreen(tx, ty);
-      if (to >= 0) { lockOn(tx, ty, radius(snap.suns[to]) + 30, '#fff', now * 2); glow(tx, ty, radius(snap.suns[to]) + 45, '#ffffff', .18); }
-      pill((to >= 0 ? verb(to) : 'Move here') + ' · ' + picked, p[0], p[1] - (to >= 0 ? radius(snap.suns[to]) * sc + 50 : 40), '#fff');
-    } else if (sel && picked) {
-      const first = sel.planets.length ? snap.suns[sel.planets[0]] : null, p = first ? toScreen(first[0], first[1]) : sel.area ? toScreen(sel.area.x, sel.area.y) : null;
-      if (p) pill(picked + ' picked', p[0], p[1] - (first ? radius(first) * sc + 54 : 40), '#fff');
+    // the circle being drawn
+    if (drag && drag.moved) {
+      const q = circleOf(drag);
+      disc(q.x, q.y, q.r, 'rgba(255,255,255,.07)'); ringAt(q.x, q.y, q.r, '#fff', 2, [8, 6], -now / 40);
     }
     // orders just given
     marks = marks.filter(m => now - m.t < 900);
@@ -856,22 +835,12 @@ function view(el, opt) {
       for (const a of m.starts) arrow(a[0], a[1], x, y, col(me()), 1 - k);
       if (to) { ringAt(x, y, radius(to) + 20 + (1 - Math.min(1, k * 4)) * 60, '#fff', 3); glow(x, y, radius(to) + 60, col(me()), +(.5 * (1 - k)).toFixed(2)); }
       else { line(x - 14, y - 14, x + 14, y + 14, '#fff', 2); line(x - 14, y + 14, x + 14, y - 14, '#fff', 2); }
-      const p = toScreen(x, y); g.globalAlpha = 1 - k * k; pill(m.text, p[0], p[1] + (to ? radius(to) * sc + 24 : 16), '#fff'); g.globalAlpha = 1;
     }
     // capture and level up bursts
     rings = rings.filter(r => now - r.t < 700);
     for (const r of rings) { const k = (now - r.t) / 700, s = snap.suns[r.i]; ringAt(s[0], s[1], radius(s) + k * 110, tone(r.color, .3, +(1 - k).toFixed(2)), 5 * (1 - k) + 1); }
 
     if (sel && !sel.all && !size(sel)) sel = null;
-    const text = counts.join(',');
-    if (text !== labelled) {
-      labelled = text; score.textContent = '';
-      for (let p = 0; p < snap.n; p++) {
-        if (!snap.live[p] && !counts[p]) continue;
-        const e = document.createElement('span'), i = document.createElement('i'); i.style.background = opt.colors[p];
-        e.append(i, document.createTextNode((p === me() ? 'You ' : opt.name(p) + ' ') + (snap.x.fog && me() >= 0 && p !== me() ? '?' : counts[p]))); score.append(e);
-      }
-    }
   }
   resize(); raf = requestAnimationFrame(draw);
   return {
@@ -973,7 +942,7 @@ function campaign(el, ctx) {
     v.root.append(o);
   }
   universes();
-  how = Arcade.ui.howTo(el, { title: 'How to play', key: 'aura-wars-2', steps: ['Drag from your planet to where you want its lights to go. Drag across several planets to bring them all.', 'Tap your planet twice to push its lights in and upgrade it. The bar under it shows how many it still needs.', 'Send lights into a grey planet to claim it, or into an enemy planet to break it.', 'Two enemy lights that touch both disappear. Leave a planet empty and the rivals may hit it.'] });
+  how = Arcade.ui.howTo(el, { title: 'How to play', key: 'aura-wars-3', steps: ['Drag to draw a circle round some lights, then tap where they should go. Double tap sends everything.', 'Tap your planet twice to push its lights in and upgrade it. The dots under it are its level, the ring is how close the next one is.', 'Send lights into a grey planet to claim it, or into an enemy planet to break it.', 'Two enemy lights that touch both disappear. Leave a planet empty and the rivals may hit it.'] });
   ctx.onResize(() => { if (v) v.resize(); });
   return { destroy() { stop(); if (how) how.close(); pick.remove(); }, start, state: () => S };
 }
@@ -991,7 +960,7 @@ Arcade.register({
   id: 'aura-wars',
   title: 'Aura Wars',
   tagline: 'Swarm of lights. Take every planet.',
-  how: 'Drag from your planet to where its lights should go. Tap your planet twice to upgrade it. Claim grey planets and wipe out the other colors.',
+  how: 'Draw a circle round your lights, then tap where they go. Tap your planet twice to upgrade it. Claim grey planets and wipe out the other colors.',
   colors: ['#2b8fd6', '#0a1020'],
   cat: 'arcade',
   kind: 'realtime',
@@ -1025,6 +994,6 @@ Arcade.register({
     if (s.w === null) return null;
     return { winner: s.w < 0 ? null : s.w, draw: s.w < 0, text: s.w < 0 ? 'Nobody came out ahead' : 'Planets taken in ' + Math.round(s.t) + ' seconds' };
   },
-  sim: { orbitPoint, create, order, advance, think, snapshot, layout, worldInfo, worldState, wallsOf, preview, segDist, UNIVERSES, WORLDS, TOTAL }
+  sim: { orbitPoint, create, order, advance, think, snapshot, layout, worldInfo, worldState, wallsOf, preview, segDist, UNIVERSES, WORLDS, CEILING }
 });
 })();

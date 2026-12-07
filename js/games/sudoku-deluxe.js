@@ -14,7 +14,7 @@ for (let c = 0; c < 81; c++) {
 const POP = new Uint8Array(512); for (let i = 1; i < 512; i++) POP[i] = POP[i >> 1] + (i & 1);
 const BIT = d => 1 << (d - 1);
 const digitsOf = m => { const o = []; for (let d = 1; d <= 9; d++) if (m & BIT(d)) o.push(d); return o; };
-const nm = c => 'R' + (rowOf(c) + 1) + 'C' + (colOf(c) + 1);
+const nm = c => 'row ' + (rowOf(c) + 1) + ' column ' + (colOf(c) + 1);
 const TECH = ['', 'Naked single', 'Hidden single', 'Locked candidates', 'Subset', 'Fish', 'Wing'];
 const TIERS = ['Easy', 'Medium', 'Hard', 'Expert', 'Fiendish'];
 const TIER_RANK = [1, 2, 3, 4, 6];
@@ -208,58 +208,50 @@ function explain(s, st) {
 /* ---------------- UI ---------------- */
 function fmt(t) { t = Math.max(0, t | 0); return ((t / 60) | 0) + ':' + String(t % 60).padStart(2, '0'); }
 const CSS = `
-.g-sudoku-deluxe{position:absolute;inset:0;color:var(--text);font-family:var(--font);user-select:none;-webkit-user-select:none}
-.g-sudoku-deluxe .sd-map{position:absolute;inset:0;display:flex;flex-direction:column}
-.g-sudoku-deluxe .sd-host{position:relative;flex:1;min-height:0}
-.g-sudoku-deluxe .sd-daily{flex:none;margin:10px 14px 0;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 30%,var(--surface-2)),var(--surface-2));border:1px solid var(--line-2);z-index:2}
-.g-sudoku-deluxe .sd-daily b{display:block;font-size:15px;letter-spacing:-.02em}.g-sudoku-deluxe .sd-daily small{color:var(--muted);font-size:12.5px}
-.g-sudoku-deluxe .sd-game{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:8px;padding:8px 8px calc(10px + var(--bot));overflow:hidden}
-.g-sudoku-deluxe.playing .sd-game{display:flex}.g-sudoku-deluxe.playing.maps .sd-map{display:none}
-.g-sudoku-deluxe .sd-top{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px}
-.g-sudoku-deluxe .sd-top .mid{text-align:center;line-height:1.15}.g-sudoku-deluxe .sd-top .mid b{font-size:15px;font-weight:800;letter-spacing:-.02em}.g-sudoku-deluxe .sd-top .mid small{display:block;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
-.g-sudoku-deluxe .sd-body{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;flex:1;min-height:0}
-.g-sudoku-deluxe.wide .sd-body{flex-direction:row;justify-content:center;align-items:center;gap:24px}
-.g-sudoku-deluxe .sd-side{display:flex;flex-direction:column;gap:8px;align-items:center}
-.g-sudoku-deluxe .sd-board{display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(9,1fr);background:#0a1030;border:3px solid color-mix(in srgb,var(--accent) 55%,#8fa0e0);border-radius:12px;overflow:hidden;box-shadow:0 18px 44px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.04) inset;flex:none}
-.g-sudoku-deluxe .c{position:relative;display:grid;place-items:center;border-right:1px solid rgba(160,180,255,.13);border-bottom:1px solid rgba(160,180,255,.13);background:linear-gradient(180deg,#141d45,#10183b);cursor:pointer;transition:background .12s}
-.g-sudoku-deluxe .c.r3{border-right:2px solid color-mix(in srgb,var(--accent) 55%,#8fa0e0)}.g-sudoku-deluxe .c.b3{border-bottom:2px solid color-mix(in srgb,var(--accent) 55%,#8fa0e0)}
-.g-sudoku-deluxe .c.rc{border-right:0}.g-sudoku-deluxe .c.bc{border-bottom:0}
-.g-sudoku-deluxe .c.pe{background:linear-gradient(180deg,#1b2658,#161f4b)}
-.g-sudoku-deluxe .c.sm{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 34%,#1b2658),color-mix(in srgb,var(--accent) 24%,#161f4b))}
-.g-sudoku-deluxe .c.sel{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 70%,#fff 8%),color-mix(in srgb,var(--accent) 55%,#10183b));z-index:1;box-shadow:0 0 0 2px #fff inset}
-.g-sudoku-deluxe .c .v{font-size:var(--fs);font-weight:500;color:#cdd7ff;font-variant-numeric:tabular-nums;line-height:1}
-.g-sudoku-deluxe .c.g .v{color:#fff;font-weight:800}
-.g-sudoku-deluxe .c.bad .v{color:#ff7b8a}.g-sudoku-deluxe .c.bad{background:linear-gradient(180deg,#4a1830,#3a1226)}
-.g-sudoku-deluxe .c.sel.bad{background:linear-gradient(180deg,#a02a48,#7c2038)}
-.g-sudoku-deluxe .c.hl{box-shadow:0 0 0 2px var(--warn) inset;}.g-sudoku-deluxe .c.tg{box-shadow:0 0 0 3px var(--good) inset}
-.g-sudoku-deluxe .n{position:absolute;inset:1px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);font-size:var(--nfs);color:#9fb0ee;line-height:1;pointer-events:none}
-.g-sudoku-deluxe .n i{font-style:normal;display:grid;place-items:center}.g-sudoku-deluxe .n i.m{color:var(--warn);font-weight:800}
-.g-sudoku-deluxe .c.pop .v{animation:sdpop .22s var(--ease)}@keyframes sdpop{0%{transform:scale(.4)}70%{transform:scale(1.18)}100%{transform:scale(1)}}
-.g-sudoku-deluxe .sd-msg{min-height:44px;width:100%;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line-2);font-size:13.5px;line-height:1.35;color:#d6dcf6}
-.g-sudoku-deluxe .sd-msg .btn{flex:none;min-height:36px;padding:0 14px}.g-sudoku-deluxe .sd-msg span{flex:1}
-.g-sudoku-deluxe .sd-tools{display:flex;gap:6px;width:100%}
-.g-sudoku-deluxe .tl{flex:1;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);color:var(--text);font-size:11px;font-weight:650}
-.g-sudoku-deluxe .tl svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.g-sudoku-deluxe .tl.on{background:var(--accent);color:var(--on-accent);border-color:transparent}.g-sudoku-deluxe .tl[disabled]{opacity:.4}
-.g-sudoku-deluxe .sd-pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%}
-.g-sudoku-deluxe .pd{min-height:50px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(180deg,var(--surface-3),var(--surface-2));border:1px solid var(--line-2);color:#fff;font-size:22px;font-weight:700;line-height:1;box-shadow:var(--shadow-1);transition:transform .1s}
-.g-sudoku-deluxe .pd:active{transform:scale(.94)}.g-sudoku-deluxe .pd small{font-size:10px;font-weight:600;color:var(--muted);margin-top:3px}.g-sudoku-deluxe .pd.done{opacity:.28}
-.g-sudoku-deluxe.wide .sd-pad{grid-template-columns:repeat(3,1fr);width:210px}.g-sudoku-deluxe.wide .sd-tools{width:210px;flex-wrap:wrap}.g-sudoku-deluxe.wide .tl{flex:1 1 30%}.g-sudoku-deluxe.wide .sd-msg{width:210px;flex-direction:column;align-items:stretch}
-.g-sudoku-deluxe .sd-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(4,7,18,.82);animation:fade .25s var(--ease)}
-.g-sudoku-deluxe .sd-card{width:100%;max-width:360px;padding:26px 20px 20px;border-radius:26px;text-align:center;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 18%,var(--surface-2)),var(--surface));border:1px solid var(--line-2);box-shadow:0 30px 70px rgba(0,0,0,.5)}
-.g-sudoku-deluxe .sd-card h3{font-size:26px;font-weight:800;letter-spacing:-.03em;margin:0 0 4px}.g-sudoku-deluxe .sd-card p{margin:0 0 12px;color:var(--muted);font-size:14px}
-.g-sudoku-deluxe .stars{display:flex;justify-content:center;gap:8px;margin:10px 0 14px}.g-sudoku-deluxe .stars svg{width:46px;height:46px;fill:rgba(160,180,255,.2);transform:scale(.6);opacity:0}
-.g-sudoku-deluxe .stars svg.f{fill:var(--warn);filter:drop-shadow(0 0 8px rgba(255,200,87,.6));animation:sdst .5s var(--ease) forwards;animation-delay:calc(var(--i)*.18s)}.g-sudoku-deluxe .stars svg:not(.f){opacity:1;transform:scale(1)}
-@keyframes sdst{0%{transform:scale(.2) rotate(-40deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
-.g-sudoku-deluxe .stat{display:flex;justify-content:space-around;margin:0 0 16px;font-variant-numeric:tabular-nums}.g-sudoku-deluxe .stat b{display:block;font-size:20px}.g-sudoku-deluxe .stat small{color:var(--muted);font-size:12px}
-.g-sudoku-deluxe .sd-card .row{display:grid;gap:8px}
+.g-sudoku-deluxe{position:absolute;inset:0;background:#f4f5f7;color:#1d2433;font-family:var(--font);user-select:none;-webkit-user-select:none}
 .g-sudoku-deluxe .sd-home{position:absolute;inset:0;overflow-y:auto;padding:16px 14px 24px}.g-sudoku-deluxe .sd-home>div{max-width:430px;margin:0 auto;display:grid;gap:10px}
-.g-sudoku-deluxe .sd-home h2{margin:0;font-size:26px;font-weight:800;letter-spacing:-.03em;text-align:center}.g-sudoku-deluxe .sd-home .tier{display:flex;justify-content:space-between;align-items:center;min-height:48px}.g-sudoku-deluxe .sd-home .tier small{color:var(--muted);font-weight:500}
-.g-sudoku-deluxe .sd-home .tier.primary small{color:inherit}.g-sudoku-deluxe .sd-set{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g-sudoku-deluxe .sd-set .btn{font-size:13px;padding:0 6px}
-.g-sudoku-deluxe .sd-back{flex:none;margin:8px 14px 0}.g-sudoku-deluxe .sd-map{display:none}.g-sudoku-deluxe.maps .sd-map{display:flex}.g-sudoku-deluxe.maps .sd-home,.g-sudoku-deluxe.playing .sd-home{display:none}
-.g-sudoku-deluxe .gen{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px;z-index:14;background:var(--bg)}
+.g-sudoku-deluxe .sd-home h2{margin:0;font-size:28px;font-weight:800;text-align:center}
+.g-sudoku-deluxe button{font-family:inherit;cursor:pointer}
+.g-sudoku-deluxe .hb{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:52px;padding:0 16px;border-radius:10px;border:1px solid #c9ced9;background:#fff;color:#1d2433;font-size:16px;font-weight:700}
+.g-sudoku-deluxe .hb small{color:#6a7386;font-weight:500}.g-sudoku-deluxe .hb.primary{background:#2457c5;border-color:#2457c5;color:#fff;justify-content:center}.g-sudoku-deluxe .hb.primary small{color:#dbe5ff}
+.g-sudoku-deluxe .sd-set{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g-sudoku-deluxe .sd-set .hb{justify-content:center;min-height:44px;font-size:13px;font-weight:600;padding:0 6px}
+.g-sudoku-deluxe .sd-game{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:10px;padding:8px 8px calc(10px + var(--bot));overflow:hidden}
+.g-sudoku-deluxe.playing .sd-game{display:flex}.g-sudoku-deluxe.playing .sd-home{display:none}
+.g-sudoku-deluxe .sd-top{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:560px;gap:6px}
+.g-sudoku-deluxe .sd-top button{min-height:40px;min-width:62px;border:0;background:transparent;color:#2457c5;font-weight:700;font-size:15px}
+.g-sudoku-deluxe .sd-top .mid{text-align:center;line-height:1.25}.g-sudoku-deluxe .sd-top .mid b{font-size:16px}.g-sudoku-deluxe .sd-top .mid small{display:block;color:#6a7386;font-size:13px;font-variant-numeric:tabular-nums}
+.g-sudoku-deluxe .sd-body{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;flex:1;min-height:0}
+.g-sudoku-deluxe.wide .sd-body{flex-direction:row;justify-content:center;align-items:center;gap:24px}
+.g-sudoku-deluxe .sd-side{display:flex;flex-direction:column;gap:10px;align-items:center;max-width:560px}
+.g-sudoku-deluxe .sd-board{display:grid;grid-template-columns:repeat(9,1fr);grid-template-rows:repeat(9,1fr);background:#fff;border:2px solid #1d2433;flex:none;box-sizing:content-box}
+.g-sudoku-deluxe .c{position:relative;display:grid;place-items:center;border-right:1px solid #c3c9d6;border-bottom:1px solid #c3c9d6;background:#fff;cursor:pointer;min-width:0;min-height:0}
+.g-sudoku-deluxe .c.r3{border-right:2px solid #1d2433}.g-sudoku-deluxe .c.b3{border-bottom:2px solid #1d2433}
+.g-sudoku-deluxe .c.rc{border-right:0}.g-sudoku-deluxe .c.bc{border-bottom:0}
+.g-sudoku-deluxe .c.pe{background:#e6ebf5}.g-sudoku-deluxe .c.sm{background:#c4d4f5}.g-sudoku-deluxe .c.sel{background:#aac4ff}
+.g-sudoku-deluxe .c .v{font-size:var(--fs);font-weight:400;color:#2457c5;font-variant-numeric:tabular-nums;line-height:1}
+.g-sudoku-deluxe .c.g .v{color:#111827;font-weight:700}
+.g-sudoku-deluxe .c.bad .v{color:#d0262e}.g-sudoku-deluxe .c.bad{background:#fbdcdd}.g-sudoku-deluxe .c.sel.bad{background:#f6b9bc}
+.g-sudoku-deluxe .c.hl{box-shadow:0 0 0 2px #e39b00 inset}.g-sudoku-deluxe .c.tg{box-shadow:0 0 0 3px #15803d inset}
+.g-sudoku-deluxe .n{position:absolute;inset:1px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);font-size:var(--nfs);color:#566078;line-height:1;pointer-events:none}
+.g-sudoku-deluxe .n i{font-style:normal;display:grid;place-items:center}.g-sudoku-deluxe .n i.m{color:#15803d;font-weight:800}
+.g-sudoku-deluxe .c.pop .v{animation:sdpop .18s}@keyframes sdpop{0%{transform:scale(.5)}100%{transform:scale(1)}}
+.g-sudoku-deluxe .sd-msg{width:100%;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:#fff3cf;font-size:13.5px;line-height:1.35}
+.g-sudoku-deluxe .sd-msg:empty{display:none}.g-sudoku-deluxe .sd-msg span{flex:1}.g-sudoku-deluxe .sd-msg button{flex:none;min-height:36px;padding:0 14px;border:0;border-radius:8px;background:#2457c5;color:#fff;font-weight:700}
+.g-sudoku-deluxe .sd-tools{display:flex;gap:6px;width:100%}
+.g-sudoku-deluxe .tl{flex:1;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;border-radius:10px;background:transparent;color:#42506b;font-size:11px;font-weight:600}
+.g-sudoku-deluxe .tl svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.g-sudoku-deluxe .tl.on{background:#2457c5;color:#fff}.g-sudoku-deluxe .tl[disabled]{opacity:.35}
+.g-sudoku-deluxe .sd-pad{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;width:100%}
+.g-sudoku-deluxe .pd{min-width:0;padding:0;min-height:58px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff;border:1px solid #c9ced9;color:#2457c5;font-size:28px;line-height:1}
+.g-sudoku-deluxe .pd:active{background:#dbe5ff}.g-sudoku-deluxe .pd small{font-size:10px;color:#8a93a6;margin-top:3px}.g-sudoku-deluxe .pd.done{visibility:hidden}
+.g-sudoku-deluxe.wide .sd-pad{grid-template-columns:repeat(3,1fr);width:210px}.g-sudoku-deluxe.wide .sd-tools{width:210px;flex-wrap:wrap}.g-sudoku-deluxe.wide .tl{flex:1 1 30%}.g-sudoku-deluxe.wide .sd-msg{width:210px;box-sizing:border-box;flex-direction:column;align-items:stretch}
+.g-sudoku-deluxe .sd-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(20,26,40,.6)}
+.g-sudoku-deluxe .sd-card{width:100%;max-width:340px;padding:22px 18px 18px;border-radius:16px;text-align:center;background:#fff}
+.g-sudoku-deluxe .sd-card h3{font-size:26px;margin:0 0 4px}.g-sudoku-deluxe .sd-card p{margin:0 0 14px;color:#6a7386;font-size:14px}
+.g-sudoku-deluxe .stat{display:flex;justify-content:space-around;margin:0 0 16px;font-variant-numeric:tabular-nums}.g-sudoku-deluxe .stat b{display:block;font-size:20px}.g-sudoku-deluxe .stat small{color:#6a7386;font-size:12px}
+.g-sudoku-deluxe .sd-card .row{display:grid;gap:8px}.g-sudoku-deluxe .sd-card .hb{justify-content:center}
+.g-sudoku-deluxe .gen{position:absolute;inset:0;display:grid;place-items:center;color:#6a7386;font-size:14px;z-index:14;background:#f4f5f7}
 `;
-const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
 const IC = {
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>', redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>',
   erase: '<path d="M7 21h10"/><path d="M5 14l8-9 6 6-6 7H9z"/>', pen: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
@@ -273,38 +265,29 @@ function mount(el, ctx) {
   const opt = k => save.get('opt.' + k, true);
   const SETTINGS = [['mistakes', 'Check mistakes'], ['peers', 'Highlight rows'], ['autonotes', 'Auto-clear notes'], ['timer', 'Show timer']];
   const root = mk('div', 'g-sudoku-deluxe'); el.append(root);
-  const map = mk('div', 'sd-map'), host = mk('div', 'sd-host'), game = mk('div', 'sd-game');
-  const dailyCard = mk('div', 'sd-daily'), home = mk('div', 'sd-home'), bHome = mk('button', 'btn sm sd-back', 'Back'); map.append(bHome, host); root.append(home, map, game);
+  const game = mk('div', 'sd-game'), home = mk('div', 'sd-home'); root.append(home, game);
   let genTimer = 0;
-  let ls = null, S = null, timer = null, alive = true, how = null, size = { w: ctx.size.w, h: ctx.size.h };
+  let S = null, timer = null, alive = true, how = null, size = { w: ctx.size.w, h: ctx.size.h };
   const cache = save.get('pz', {});
   const getPuzzle = (key, fn) => { if (cache[key]) return cache[key]; const p = fn(); cache[key] = { puz: p.puz, sol: p.sol, tier: p.tier }; save.set('pz', cache); return cache[key]; };
-
-  function paintDaily() {
-    const key = dateKey(), d = save.get('daily.' + key, null), st = save.get('daily.streak', { n: 0, last: 0 });
-    dailyCard.textContent = '';
-    const t = mk('div'); const b = mk('b', '', 'Daily puzzle'); const sm = mk('small', '', TIERS[DAILY_TIER[new Date().getDay()]] + (d ? '  ·  solved in ' + fmt(d.time) : '') + (st.n ? '  ·  streak ' + st.n : ''));
-    t.append(b, sm); const btn = mk('button', 'btn primary sm', d ? 'Replay' : 'Play'); btn.onclick = () => startDaily();
-    dailyCard.append(t, btn);
-  }
-  ls = A.ui.levelSelect(host, { count: 200, save, cols: 5, title: 'Challenges', onPick: l => startLevel(l) });
-  bHome.onclick = () => { root.classList.remove('maps'); paintHome(); };
+  const btn = (cls, label, note) => { const b = mk('button', cls); b.append(mk('span', '', label)); if (note) b.append(mk('small', '', note)); return b; };
   function paintHome() {
-    paintDaily(); home.textContent = ''; const box = mk('div'); home.append(box);
-    const best = save.get('free.best', {}), cur = save.get('freeplay', null), last = save.get('free.tier', 0);
+    home.textContent = ''; const box = mk('div'); home.append(box);
+    const best = save.get('free.best', {}), cur = save.get('freeplay', null);
     box.append(mk('h2', '', 'Sudoku'));
-    if (cur) { const b = mk('button', 'btn primary lg', 'Continue ' + TIERS[cur.tier] + '  ·  ' + fmt(cur.time)); b.onclick = () => resumeFree(cur); box.append(b); }
-    TIERS.forEach((t, i) => { const b = mk('button', 'btn tier' + (!cur && i === last ? ' primary' : '')); b.append(mk('span', '', 'New ' + t + ' puzzle'), mk('small', '', best[i] ? 'Best ' + fmt(best[i]) : '')); b.onclick = () => startFree(i); box.append(b); });
-    box.append(dailyCard);
-    const ch = mk('button', 'btn', 'Challenges'); ch.onclick = () => { root.classList.add('maps'); ls.refresh(); }; box.append(ch);
+    if (cur) { const b = btn('hb primary', 'Continue ' + TIERS[cur.tier] + '  ·  ' + fmt(cur.time)); b.onclick = () => resumeFree(cur); box.append(b); }
+    TIERS.forEach((t, i) => { const b = btn('hb tier', t, best[i] ? 'Best ' + fmt(best[i]) : 'New puzzle'); b.onclick = () => startFree(i); box.append(b); });
+    const key = dateKey(), d = save.get('daily.' + key, null), st = save.get('daily.streak', { n: 0, last: 0 });
+    const day = btn('hb', 'Daily puzzle', TIERS[DAILY_TIER[new Date().getDay()]] + (d ? ', solved in ' + fmt(d.time) : '') + (st.n ? ', streak ' + st.n : ''));
+    day.onclick = () => startDaily(); box.append(day);
     const set = mk('div', 'sd-set');
-    SETTINGS.forEach(([k, l]) => { const b = mk('button', 'btn sm ghost', l + ': ' + (opt(k) ? 'on' : 'off')); b.onclick = () => { save.set('opt.' + k, !opt(k)); ctx.sfx('tap'); b.textContent = l + ': ' + (opt(k) ? 'on' : 'off'); }; set.append(b); });
+    SETTINGS.forEach(([k, l]) => { const b = mk('button', 'hb', l + ': ' + (opt(k) ? 'on' : 'off')); b.onclick = () => { save.set('opt.' + k, !opt(k)); ctx.sfx('tap'); b.textContent = l + ': ' + (opt(k) ? 'on' : 'off'); }; set.append(b); });
     box.append(set);
   }
 
   /* ---- game screen DOM ---- */
   const top = mk('div', 'sd-top'), body = mk('div', 'sd-body'), boardEl = mk('div', 'sd-board'), side = mk('div', 'sd-side');
-  const bBack = mk('button', 'btn ghost sm', 'Back'), bHelp = mk('button', 'btn ghost sm', 'Help'), mid = mk('div', 'mid');
+  const bBack = mk('button', '', 'Back'), bHelp = mk('button', '', 'Help'), mid = mk('div', 'mid');
   const tTitle = mk('b'), tSub = mk('small'); mid.append(tTitle, tSub); top.append(bBack, mid, bHelp);
   const msg = mk('div', 'sd-msg'), tools = mk('div', 'sd-tools'), pad = mk('div', 'sd-pad');
   side.append(msg, tools, pad); body.append(boardEl, side); game.append(top, body);
@@ -316,21 +299,18 @@ function mount(el, ctx) {
     boardEl.append(e); cells.push({ e, v, n, nd: [...n.children] });
   }
   const tl = {};
-  [['undo', 'Undo', () => undo()], ['redo', 'Redo', () => redo()], ['erase', 'Erase', () => erase()], ['pen', 'Notes', () => { S.notes = !S.notes; paint(); }], ['fill', 'Fill', () => autoNotes()], ['hint', 'Hint', () => hint()]].forEach(([k, l, f]) => {
+  [['undo', 'Undo', () => undo()], ['redo', 'Redo', () => redo()], ['erase', 'Erase', () => erase()], ['pen', 'Notes', () => { S.notes = !S.notes; paint(); }], ['fill', 'Auto notes', () => autoNotes()], ['hint', 'Hint', () => hint()]].forEach(([k, l, f]) => {
     const b = mk('button', 'tl'); b.innerHTML = svg(k) + '<span>' + l + '</span>'; b.onclick = () => { ctx.sfx('tap'); f(); }; tools.append(b); tl[k] = b;
   });
   const padB = [];
   for (let d = 1; d <= 9; d++) { const b = mk('button', 'pd'); b.append(document.createTextNode(String(d)), mk('small', '', '9')); b.onclick = () => enter(d); pad.append(b); padB.push(b); }
-  const bMist = mk('button', 'pd'); bMist.style.fontSize = '12px'; pad.append(bMist);
-  // quick toggle for mistake checking
-  bMist.onclick = () => { save.set('opt.mistakes', !save.get('opt.mistakes', true)); paint(); };
   bBack.onclick = () => { leave(); }; bHelp.onclick = () => { mkHow(); how.show(); };
-  const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'sudoku', title: 'How to play', steps: ['Fill every row, column and 3 by 3 box with the digits 1 to 9, each exactly once.', 'Tap a cell, then a number. Turn on Notes to pencil in small candidates.', 'Stuck? Hint explains the next logical technique and can apply it for you.', 'Finish fast with few hints for 3 stars. Fiendish puzzles need X-Wing or Swordfish style techniques.'] }); };
+  const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'sudoku', title: 'How to play', steps: ['Fill every row, column and 3 by 3 box with the digits 1 to 9, each exactly once.', 'Tap a cell, then a number. Turn on Notes to pencil in small candidates.', 'Stuck? Hint explains the next logical technique and can apply it for you.', 'Wrong digits turn red and count as mistakes. You can turn that off on the first screen.'] }); };
 
   function layout() {
     const wide = size.w > size.h * 1.15 && size.w > 640;
     root.classList.toggle('wide', wide);
-    let bs = wide ? Math.min(size.h - 90, size.w - 270) : Math.min(size.w - 16, size.h - 330);
+    let bs = wide ? Math.min(size.h - 90, size.w - 270) : Math.min(size.w - 16, size.h - 270);
     bs = Math.max(200, Math.min(bs, 560)) | 0; bs -= bs % 9;
     boardEl.style.width = boardEl.style.height = bs + 'px'; boardEl.style.setProperty('--fs', (bs / 9 * .56).toFixed(1) + 'px'); boardEl.style.setProperty('--nfs', (bs / 9 * .24).toFixed(1) + 'px');
     side.style.width = wide ? '' : '100%';
@@ -361,17 +341,16 @@ function mount(el, ctx) {
     }
     for (let d = 1; d <= 9; d++) { padB[d - 1].classList.toggle('done', count[d] >= 9); padB[d - 1].lastChild.textContent = Math.max(0, 9 - count[d]); }
     tl.pen.classList.toggle('on', S.notes); tl.undo.disabled = !S.us.length; tl.redo.disabled = !S.rs.length;
-    bMist.textContent = cm ? 'Checks on' : 'Checks off'; bMist.classList.toggle('done', !cm);
     tSub.textContent = subText();
     S.pop = -1;
   }
-  const subText = () => [opt('timer') ? fmt(S.time) : '', S.level && !S.daily && !S.free ? 'Par ' + fmt(PAR[S.tier]) : '', opt('mistakes') ? 'Misses ' + S.miss : ''].filter(Boolean).join('  ·  ');
+  const subText = () => [opt('mistakes') ? 'Mistakes: ' + S.miss : '', opt('timer') ? fmt(S.time) : ''].filter(Boolean).join('  ·  ');
   function showMsg(text, act) {
-    msg.textContent = ''; const s = mk('span', '', text || ''); msg.append(s);
-    if (act) { const b = mk('button', 'btn primary', act.label); b.onclick = act.fn; msg.append(b); }
-    if (!text) { s.textContent = 'Tap a cell, then a number.'; }
+    msg.textContent = ''; if (!text) return;
+    msg.append(mk('span', '', text[0].toUpperCase() + text.slice(1)));
+    if (act) { const b = mk('button', '', act.label); b.onclick = act.fn; msg.append(b); }
   }
-  function persist() { if (!S || S.done || S.daily) return; save.set(S.free ? 'freeplay' : 'play', { puz: S.puz, sol: S.sol, tier: S.tier, level: S.level, v: [...S.v].join(''), nt: [...S.nt], time: S.time | 0, miss: S.miss, hints: S.hints, he: [...S.he] }); }
+  function persist() { if (!S || S.done || S.daily) return; save.set('freeplay', { puz: S.puz, sol: S.sol, tier: S.tier, level: S.level, v: [...S.v].join(''), nt: [...S.nt], time: S.time | 0, miss: S.miss, hints: S.hints, he: [...S.he] }); }
   function select(c) { if (!S || S.done) return; S.sel = c; ctx.sfx('tap'); paint(); }
   function change(list) { // list of [cell, newV, newN]
     const rec = list.map(([c, v, n]) => [c, S.v[c], S.nt[c], v, n]);
@@ -416,35 +395,31 @@ function mount(el, ctx) {
   }
   function checkDone() {
     for (let c = 0; c < 81; c++) if (S.v[c] !== +S.sol[c]) { if (!S.v.includes(0)) showMsg('Not quite. Look for the red cells.'); return; }
-    S.done = true; ctx.sfx('win'); clearInterval(timer); if (!S.daily) save.set(S.free ? 'freeplay' : 'play', null);
-    let stars = S.time <= PAR[S.tier] ? 3 : S.time <= PAR[S.tier] * 2 ? 2 : 1;
-    if (S.hints >= 3) stars--; if (save.get('opt.mistakes', true) && S.miss >= 4) stars--; stars = Math.max(1, stars);
+    S.done = true; ctx.sfx('win'); clearInterval(timer);
     if (S.daily) {
       const key = S.level, st = save.get('daily.streak', { n: 0, last: 0 }), prevOk = st.last === dateKey(new Date(Date.now() - 864e5));
-      const old = save.get('daily.' + key, null); if (!old || S.time < old.time) save.set('daily.' + key, { time: S.time | 0, stars });
+      const old = save.get('daily.' + key, null); if (!old || S.time < old.time) save.set('daily.' + key, { time: S.time | 0 });
       if (st.last !== dateKey()) save.set('daily.streak', { n: prevOk ? st.n + 1 : 1, last: dateKey() });
-    } else if (S.free) { const b = save.get('free.best', {}); S.record = !b[S.tier] || S.time < b[S.tier]; if (S.record) { b[S.tier] = Math.max(1, S.time | 0); save.set('free.best', b); } }
-    else { ls.complete(S.level, stars); const b = save.get('best.t', {}); if (!b[S.level] || S.time < b[S.level]) { b[S.level] = S.time | 0; save.set('best.t', b); } }
-    setTimeout(() => alive && complete(stars), 450);
+    } else {
+      save.set('freeplay', null);
+      const b = save.get('free.best', {}); S.record = !b[S.tier] || S.time < b[S.tier]; if (S.record) { b[S.tier] = Math.max(1, S.time | 0); save.set('free.best', b); }
+    }
+    setTimeout(() => alive && S && complete(), 450);
   }
-  function complete(stars) {
+  function complete() {
     const ov = mk('div', 'sd-over'), card = mk('div', 'sd-card'); ov.append(card);
-    card.append(mk('h3', '', S.free ? 'Solved' : S.daily ? 'Daily solved' : 'Level ' + S.level + ' solved'), mk('p', '', TIERS[S.tier] + (S.free ? (S.record ? '  ·  new best time' : '  ·  best ' + fmt(save.get('free.best', {})[S.tier])) : S.daily ? '' : '  ·  3 stars under ' + fmt(PAR[S.tier]) + ', 2 under ' + fmt(PAR[S.tier] * 2))));
-    const st = mk('div', 'stars'); for (let i = 0; i < 3; i++) { const w = mk('span'); w.innerHTML = STAR; const s = w.firstChild; s.style.setProperty('--i', i); if (i < stars) s.classList.add('f'); st.append(s); } if (!S.free) card.append(st);
-    const stat = mk('div', 'stat'); [[fmt(S.time), 'Time'], [S.miss, 'Misses'], [S.hints, 'Hints']].forEach(([a, b]) => { const d = mk('div'); d.append(mk('b', '', a), mk('small', '', b)); stat.append(d); }); card.append(stat);
+    card.append(mk('h3', '', S.daily ? 'Daily solved' : 'Solved'), mk('p', '', TIERS[S.tier] + (S.daily ? '' : S.record ? '  ·  new best time' : '  ·  best ' + fmt(save.get('free.best', {})[S.tier]))));
+    const stat = mk('div', 'stat'); [[fmt(S.time), 'Time'], [S.miss, 'Mistakes'], [S.hints, 'Hints']].forEach(([a, b]) => { const d = mk('div'); d.append(mk('b', '', a), mk('small', '', b)); stat.append(d); }); card.append(stat);
     const row = mk('div', 'row');
-    if (S.free) { const t = S.tier, n = mk('button', 'btn primary lg', 'New puzzle'); n.onclick = () => { ov.remove(); startFree(t); }; row.append(n); }
-    if (!S.free && !S.daily && S.level < 200) { const n = mk('button', 'btn primary lg', 'Next level'); n.onclick = () => { ov.remove(); startLevel(S.level + 1); }; row.append(n); }
-    const m = mk('button', 'btn', S.daily || S.free ? 'Back' : 'Level map'); m.onclick = () => { ov.remove(); leave(); }; row.append(m);
-    const r = mk('button', 'btn ghost', 'Play again'); r.onclick = () => { ov.remove(); S.daily ? startDaily(true) : startLevel(S.level, true); }; row.append(r);
-    if (S.free) r.remove();
+    if (!S.daily) { const t = S.tier, n = mk('button', 'hb primary', 'New puzzle'); n.onclick = () => { ov.remove(); startFree(t); }; row.append(n); }
+    const m = mk('button', 'hb', 'Menu'); m.onclick = () => { ov.remove(); leave(); }; row.append(m);
     card.append(row); game.append(ov);
   }
   function begin(level, p, daily, resume, free) {
     const given = new Uint8Array(81), v = new Int8Array(81); for (let c = 0; c < 81; c++) { v[c] = +p.puz[c]; given[c] = v[c] ? 1 : 0; }
     S = { level, daily, free: !!free, tier: p.tier, puz: p.puz, sol: p.sol, v, given, nt: new Uint16Array(81), he: new Uint16Array(81), sel: -1, notes: false, us: [], rs: [], miss: 0, hints: 0, time: 0, done: false, hl: new Set(), tg: -1, pop: -1, hint: null };
     if (resume) { for (let c = 0; c < 81; c++) { S.v[c] = +resume.v[c]; S.nt[c] = resume.nt[c] | 0; S.he[c] = (resume.he || [])[c] | 0; } S.time = resume.time || 0; S.miss = resume.miss || 0; S.hints = resume.hints || 0; }
-    tTitle.textContent = free ? TIERS[p.tier] : (daily ? 'Daily puzzle' : 'Level ' + level) + '  ·  ' + TIERS[p.tier];
+    tTitle.textContent = (daily ? 'Daily  ·  ' : '') + TIERS[p.tier];
     root.classList.add('playing'); const g = game.querySelector('.gen'); if (g) g.remove(); mkHow();
     showMsg(''); paint(); layout();
     let last = Date.now(); clearInterval(timer);
@@ -470,17 +445,10 @@ function mount(el, ctx) {
     });
   }
   function resumeFree(pr) { loading(() => begin(0, { puz: pr.puz, sol: pr.sol, tier: pr.tier }, false, pr, true)); }
-  function startLevel(l, fresh) {
-    loading(() => {
-      const p = getPuzzle('L' + l, () => genLevel(l)), pr = save.get('play', null);
-      begin(l, { puz: p.puz, sol: p.sol, tier: p.tier }, false, !fresh && pr && pr.level === l ? pr : null);
-      if (l < 200 && !cache['L' + (l + 1)]) setTimeout(() => { if (alive) getPuzzle('L' + (l + 1), () => genLevel(l + 1)); }, 2500);
-    });
-  }
   function startDaily() {
     loading(() => { const d = new Date(), key = dateKey(d), p = getPuzzle('D' + key, () => genDaily(key, d.getDay())); begin(key, { puz: p.puz, sol: p.sol, tier: p.tier }, true, null); });
   }
-  function leave() { persist(); clearInterval(timer); clearTimeout(genTimer); S = null; root.classList.remove('playing'); const o = game.querySelector('.sd-over,.gen'); if (o) o.remove(); ls.refresh(); paintHome(); }
+  function leave() { persist(); clearInterval(timer); clearTimeout(genTimer); S = null; root.classList.remove('playing'); const o = game.querySelector('.sd-over,.gen'); if (o) o.remove(); paintHome(); }
   paintHome();
   const key = e => {
     if (!S || S.done) return;
@@ -491,22 +459,21 @@ function mount(el, ctx) {
     else if (e.key.startsWith('Arrow') && S.sel >= 0) { const d = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }[e.key], n = S.sel + d; if (n >= 0 && n < 81 && !(d === 1 && colOf(S.sel) === 8) && !(d === -1 && colOf(S.sel) === 0)) select(n); e.preventDefault(); }
   };
   addEventListener('keydown', key);
-  return { destroy() { clearTimeout(genTimer); alive = false; clearInterval(timer); persist(); removeEventListener('keydown', key); how && how.close(); ls && ls.destroy(); root.remove(); } };
+  return { destroy() { clearTimeout(genTimer); alive = false; clearInterval(timer); persist(); removeEventListener('keydown', key); how && how.close(); root.remove(); } };
 }
 
 const SPEC = {
-  id: 'sudoku-deluxe', title: 'Sudoku Deluxe', tagline: 'New puzzles, five levels, real logic', cat: 'puzzle', kind: 'solo',
-  how: 'Fill the grid so every row, column and box holds 1 to 9 once. Pick a difficulty from Easy to Fiendish for a new puzzle, or play the daily puzzle and 200 Challenges. Pencil marks, undo, and hints that name the technique.',
-  colors: ['#84cc16', '#14290a'], players: { min: 1, max: 1 }, modes: [],
+  id: 'sudoku-deluxe', title: 'Sudoku', tagline: 'Classic 9x9 in five difficulties', cat: 'puzzle', kind: 'solo',
+  how: 'Fill the grid so every row, column and box holds 1 to 9 once. Pick a difficulty from Easy to Fiendish for a new puzzle, or play the daily puzzle. Notes, undo and hints that explain the next step.',
+  colors: ['#2457c5', '#10265c'], players: { min: 1, max: 1 }, modes: [],
   cover() {
-    let cs = '', ns = '';
-    const g = [[5, 3, 0, 0, 7, 0, 0, 0, 0], [6, 0, 0, 1, 9, 5, 0, 0, 0], [0, 9, 8, 0, 0, 0, 0, 6, 0]];
-    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
-      const x = 56 + c * 44.4, y = 56 + r * 44.4, on = (r * 7 + c * 3) % 5 === 0, hi = (r === 4 || c === 4);
-      cs += `<rect x="${x + 2}" y="${y + 2}" width="40.4" height="40.4" rx="7" fill="${hi ? 'url(#hi)' : 'url(#cl)'}" stroke="rgba(255,255,255,.08)"/>`;
-      if (on) ns += `<circle cx="${x + 22.2}" cy="${y + 22.2}" r="${9 + ((r + c) % 3) * 2}" fill="${(r + c) % 2 ? '#d9f99d' : '#fff'}" opacity="${hi ? .95 : .55}"/>`;
-    }
-    return `<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#84cc16"/><stop offset="1" stop-color="#14290a"/></linearGradient><linearGradient id="cl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2f10"/><stop offset="1" stop-color="#0f1c08"/></linearGradient><linearGradient id="hi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4d7c0f"/><stop offset="1" stop-color="#2c4a0a"/></linearGradient><filter id="sh"><feDropShadow dx="0" dy="14" stdDeviation="14" flood-opacity=".5"/></filter></defs><rect width="512" height="512" fill="url(#bg)"/><circle cx="420" cy="80" r="190" fill="#fff" opacity=".07"/><g filter="url(#sh)"><rect x="40" y="40" width="432" height="432" rx="26" fill="#0a1306" stroke="#bef264" stroke-opacity=".5" stroke-width="3"/>${cs}</g>${ns}<path d="M190 40v432M334 40v432M40 190h432M40 334h432" stroke="#bef264" stroke-opacity=".6" stroke-width="3"/><rect x="40" y="40" width="432" height="216" rx="26" fill="#fff" opacity=".05"/></svg>`;
+    const g = ['53..7....', '6..195...', '.98....6.', '8...6...3', '4..8.3..1', '7...2...6', '.6....28.', '...419..5', '....8..79'];
+    let o = '<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="#2457c5"/><rect x="40" y="40" width="432" height="432" fill="#fff"/><rect x="232" y="232" width="48" height="48" fill="#aac4ff"/>';
+    for (let i = 0; i <= 9; i++) { const p = 40 + i * 48, w = i % 3 ? 1.5 : 5, c = i % 3 ? '#b6bdcc' : '#111827'; o += `<path d="M${p} 40v432M40 ${p}h432" stroke="${c}" stroke-width="${w}"/>`; }
+    // digits as strokes (covers carry no text)
+    const D = ['', 'M5 7l6-5v24', 'M3 8c0-8 15-8 15 0 0 6-15 11-15 18h16', 'M3 3h14l-8 9c13 0 12 15 1 15-4 0-6-2-7-4', 'M14 27V2L2 19h18', 'M17 2H5L4 13c6-4 14-2 14 6 0 9-11 10-15 5', 'M15 2C7 6 3 13 3 19c0 11 15 11 15 0 0-8-12-9-15-1', 'M2 2h16L7 27', 'M10 13C1 13 2 2 10 2s9 11 0 11c-10 0-10 14 0 14s10-14 0-14', 'M18 10c-3 8-15 7-15-1C3-1 18-1 18 10c0 6-4 13-12 17'];
+    g.forEach((row, r) => [...row].forEach((d, c) => { if (d !== '.') o += `<path transform="translate(${54 + c * 48} ${50 + r * 48})" d="${D[+d]}" fill="none" stroke="#111827" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`; }));
+    return o + '</svg>';
   },
   mount
 };

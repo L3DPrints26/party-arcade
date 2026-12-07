@@ -89,34 +89,39 @@ function aiMove(s, p, diff) {
 }
 
 // ---------- UI ----------
+const WORD = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
+const faces = (q, f) => q + ' ' + (q === 1 ? WORD[f] : f === 6 ? 'sixes' : WORD[f] + 's');
+function minQ(s, f) { const tot = s.cnt.reduce((a, b) => a + b, 0); for (let q = 1; q <= tot; q++) if (legal(s, q, f)) return q; return 0; }
 const CSS = `
-.g-liars-dice{display:flex;flex-direction:column;gap:8px;width:100%;height:100%;padding:8px;box-sizing:border-box;color:#eaf0f7;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation;max-width:520px;margin:0 auto}
-.g-liars-dice .hd{display:flex;justify-content:space-between;align-items:center;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#9fb4c9}
+.g-liars-dice{display:flex;flex-direction:column;gap:8px;width:100%;height:100%;padding:8px;box-sizing:border-box;color:#f4f1e8;background:#155e41;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation;max-width:520px;margin:0 auto}
+.g-liars-dice .hd{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#cfe5d8}
 .g-liars-dice .hd b{color:#fff}
 .g-liars-dice .opps{display:flex;gap:8px;justify-content:center}
-.g-liars-dice .opp{flex:1;min-width:0;max-width:160px;text-align:center;padding:8px 6px 6px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);transition:all .2s ease;position:relative}
-.g-liars-dice .opp.on{background:rgba(255,255,255,.12);border-color:var(--c);box-shadow:0 0 18px -4px var(--c)}
+.g-liars-dice .opp{flex:1;min-width:0;max-width:160px;text-align:center;padding:8px 6px 6px;border-radius:14px;background:#0e4630;border:3px solid transparent;position:relative}
+.g-liars-dice .opp.on{border-color:#ffd51f}
+.g-liars-dice .opp .said{font-size:13px;font-weight:700;min-height:20px;display:flex;align-items:center;justify-content:center;gap:4px;margin-top:3px}
+.g-liars-dice .said .die{display:inline-block}
 .g-liars-dice .opp.out{opacity:.35}
 .g-liars-dice .opp .nm{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.g-liars-dice .opp .ct{font-size:11px;color:#9fb4c9;margin-top:2px}
+.g-liars-dice .opp .ct{font-size:12px;color:#cfe5d8;margin-top:2px}
 .g-liars-dice .cup{width:54px;height:50px;margin:2px auto 0;display:block}
 .g-liars-dice .cup.shake{animation:ldshake .9s ease}
 .g-liars-dice .backs{display:flex;gap:3px;justify-content:center;margin-top:4px;min-height:11px}
 .g-liars-dice .backs i{width:10px;height:10px;border-radius:3px;background:linear-gradient(145deg,#6d4a2e,#3b2514);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
 .g-liars-dice .row{display:flex;gap:4px;justify-content:center;flex-wrap:wrap}
 .g-liars-dice .die{display:block;filter:drop-shadow(0 3px 3px rgba(0,0,0,.45))}
-.g-liars-dice .die.hl{filter:drop-shadow(0 0 7px #fbbf24) drop-shadow(0 0 2px #fde68a);transform:translateY(-2px)}
+.g-liars-dice .die.hl{outline:3px solid #ffd51f;border-radius:22%}
 .g-liars-dice .die.dim{opacity:.45}
 .g-liars-dice .die.drop{animation:lddrop .45s cubic-bezier(.3,1.3,.5,1) both}
-.g-liars-dice .mid{border-radius:16px;padding:10px 12px;background:radial-gradient(120% 140% at 50% 0%,rgba(255,255,255,.1),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.1);text-align:center;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.g-liars-dice .mid{border-radius:16px;padding:10px 12px;background:#0a3a27;border:2px solid #7a5230;text-align:center;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 .g-liars-dice .bidline{display:flex;align-items:center;gap:8px;font-size:26px;font-weight:700}
-.g-liars-dice .sub{font-size:13px;color:#b8c7d8}
+.g-liars-dice .sub{font-size:14px;color:#e3efe8}
 .g-liars-dice .rv{display:flex;flex-direction:column;gap:5px;width:100%}
 .g-liars-dice .rv .r{display:flex;align-items:center;gap:8px;justify-content:flex-start}
 .g-liars-dice .rv .r span{width:62px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
-.g-liars-dice .me{position:relative;padding:8px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);min-height:64px;display:flex;flex-direction:column;align-items:center;gap:4px}
-.g-liars-dice .me.on{border-color:var(--c);box-shadow:0 0 18px -4px var(--c)}
-.g-liars-dice .me .lab{font-size:11px;color:#9fb4c9;letter-spacing:.06em;text-transform:uppercase}
+.g-liars-dice .me{position:relative;padding:8px;border-radius:16px;background:#0e4630;border:3px solid transparent;min-height:64px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.g-liars-dice .me.on{border-color:#ffd51f}
+.g-liars-dice .me .lab{font-size:13px;color:#cfe5d8}
 .g-liars-dice .mycup{position:absolute;left:50%;top:8px;width:92px;height:84px;margin-left:-46px;pointer-events:none;animation:ldcup 1.5s ease both}
 .g-liars-dice .ctl{display:flex;flex-direction:column;gap:8px}
 .g-liars-dice .faces{display:flex;gap:6px;justify-content:center}
@@ -127,12 +132,12 @@ const CSS = `
 .g-liars-dice .qr output{min-width:44px;text-align:center;font-size:24px;font-weight:700}
 .g-liars-dice button.b{min-height:46px;min-width:46px;border-radius:14px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.08);color:#fff;font-size:16px;font-weight:600;cursor:pointer;padding:0 16px}
 .g-liars-dice button.b:disabled{opacity:.35;cursor:default}
-.g-liars-dice button.go{background:linear-gradient(180deg,#34d399,#059669);border-color:#34d399;flex:1}
-.g-liars-dice button.liar{background:linear-gradient(180deg,#f87171,#b91c1c);border-color:#f87171}
+.g-liars-dice button.go{background:#ffd51f;color:#1c1500;border-color:#ffd51f;flex:1}
+.g-liars-dice button.liar{background:#c62f1d;border-color:#fff;min-width:110px}
 .g-liars-dice .acts{display:flex;gap:8px}
-.g-liars-dice .log{flex:0 1 auto;min-height:40px;max-height:112px;overflow-y:auto;font-size:12px;color:#b8c7d8;border-radius:12px;background:rgba(0,0,0,.2);padding:6px 10px;display:flex;flex-direction:column;gap:2px}
+.g-liars-dice .log{flex:0 1 auto;min-height:40px;max-height:112px;overflow-y:auto;font-size:13px;color:#cfe5d8;border-radius:12px;background:rgba(0,0,0,.2);padding:6px 10px;display:flex;flex-direction:column;gap:2px}
 .g-liars-dice .log div{display:flex;align-items:center;gap:5px}
-.g-liars-dice .log .sep{color:#6f86a0;text-transform:uppercase;font-size:10px;letter-spacing:.08em;margin-top:3px}
+.g-liars-dice .log .sep{color:#8fbfa5;font-size:11px;margin-top:3px}
 @keyframes ldshake{0%,100%{transform:rotate(0)}15%{transform:rotate(-14deg) translateY(-3px)}35%{transform:rotate(12deg)}55%{transform:rotate(-10deg) translateY(-2px)}75%{transform:rotate(8deg)}}
 @keyframes ldcup{0%{transform:translateY(0) rotate(0);opacity:1}10%{transform:rotate(-12deg)}22%{transform:rotate(11deg)}34%{transform:rotate(-9deg)}46%{transform:rotate(8deg)}58%{transform:rotate(0)}78%{transform:translateY(-12px);opacity:1}100%{transform:translateY(-70px) rotate(-10deg);opacity:0}}
 @keyframes lddrop{from{transform:translateY(-22px) rotate(-90deg);opacity:0}to{transform:none;opacity:1}}
@@ -191,24 +196,30 @@ function mount(host, ctx) {
         const bk = mk('div', 'backs', null, o); for (let k = 0; k < c; k++) mk('i', null, null, bk);
       }
       mk('div', 'ct', c === 0 ? 'Out' : c + (c === 1 ? ' die' : ' dice'), o);
+      const said = mk('div', 'said', null, o);
+      let from = s.hist.length - 1; while (from >= 0 && s.hist[from].k !== 'r') from--;
+      const last = s.hist.slice(from + 1).reverse().find(h => h.p === i);
+      if (last && last.k === 'b') { said.append(last.q + ' \u00d7'); said.insertAdjacentHTML('beforeend', dieSvg(last.f, 18)); }
+      else if (last) said.textContent = 'Liar!';
     });
     if (mineIdx < 0 || s.cnt.length < 2) opps.style.display = 'none';
     // middle panel
     mid.textContent = '';
     if (rv && s.rv) {
       const x = s.rv;
-      const ln = mk('div', 'sub', ctx.name(x.by) + ' bid ' + x.q + ' x ' + x.f + (s.wild && x.f !== 1 ? ' (ones count)' : '') + '. Table has ' + x.tot + '.', mid);
-      const t = mk('div', 'bidline', null, mid); t.innerHTML = '<span>' + x.tot + ' x</span>' + dieSvg(x.f, 30);
-      mk('div', 'sub', (x.tot >= x.q ? 'The bid held. ' : 'It was a bluff. ') + ctx.name(x.loser) + ' loses a die.', mid).style.color = '#fbbf24';
+      mk('div', 'sub', ctx.name(x.call) + ' called liar on ' + ctx.name(x.by) + '\u2019s ' + faces(x.q, x.f), mid);
+      const t = mk('div', 'bidline', null, mid); t.innerHTML = '<span>There ' + (x.tot === 1 ? 'is' : 'are') + ' ' + x.tot + ' \u00d7</span>' + dieSvg(x.f, 30);
+      if (s.wild && x.f !== 1) mk('div', 'sub', 'Ones count too', mid);
+      mk('div', 'sub', (x.tot >= x.q ? 'The bid was good. ' : 'It was a bluff. ') + (x.loser === mineIdx ? 'You lose a die.' : ctx.name(x.loser) + ' loses a die.'), mid).style.color = '#fbbf24';
       if (s.ph === 'reveal') {
-        const b = mk('button', 'b', 'Continue', mid); b.onclick = () => ctx.send({ k: 'next', rd: s.rd });
+        const b = mk('button', 'b', 'Next round', mid); b.onclick = () => ctx.send({ k: 'next', rd: s.rd });
       }
     } else if (s.bid) {
-      mk('div', 'sub', ctx.name(s.bid.by) + ' bids', mid);
-      const t = mk('div', 'bidline', null, mid); t.innerHTML = '<span>' + s.bid.q + ' x</span>' + dieSvg(s.bid.f, 34);
-      mk('div', 'sub', R ? '' : (myTurn ? 'Raise the bid or call the bluff' : ctx.name(s.turn) + ' is thinking'), mid);
+      mk('div', 'sub', s.bid.by === mineIdx ? 'Your bid: ' + faces(s.bid.q, s.bid.f) : ctx.name(s.bid.by) + ' bids ' + faces(s.bid.q, s.bid.f), mid);
+      const t = mk('div', 'bidline', null, mid); t.innerHTML = '<span>' + s.bid.q + ' \u00d7</span>' + dieSvg(s.bid.f, 34);
+      mk('div', 'sub', R ? '' : (myTurn ? 'Your turn: bid higher or call liar' : ctx.name(s.turn) + '\u2019s turn'), mid);
     } else {
-      mk('div', 'sub', R ? '' : (myTurn ? 'You open the bidding' : ctx.name(s.turn) + ' opens the bidding'), mid);
+      mk('div', 'sub', R ? '' : (myTurn ? 'Your turn: how many of one face are under all the cups?' : ctx.name(s.turn) + ' opens the bidding'), mid);
       mk('div', 'bidline', 'No bid yet', mid).style.fontSize = '20px';
     }
     if (R) { mid.textContent = ''; mk('div', 'bidline', R.winner === mineIdx ? 'You win' : ctx.name(R.winner) + ' wins', mid).style.fontSize = '22px'; mk('div', 'sub', R.text, mid); }
@@ -225,19 +236,20 @@ function mount(host, ctx) {
     // controls
     ctl.textContent = '';
     if (myTurn) {
-      const faces = mk('div', 'faces', null, ctl);
+      const row = mk('div', 'faces', null, ctl);
       for (let f = 1; f <= 6; f++) {
-        const b = mk('button', 'fb' + (f === selF ? ' sel' : ''), null, faces); b.innerHTML = dieSvg(f, 38);
+        const b = mk('button', 'fb' + (f === selF ? ' sel' : '') + (minQ(s, f) ? '' : ' bad'), null, row); b.innerHTML = dieSvg(f, 38);
         b.setAttribute('aria-label', 'Face ' + f);
-        b.onclick = () => { selF = f; ctx.sfx('tap'); render(cur, null); };
+        b.onclick = () => { selF = f; selQ = minQ(cur, f) || selQ; ctx.sfx('tap'); render(cur, null); };
       }
       const qr = mk('div', 'qr', null, ctl);
       const mn = mk('button', 'b', '−', qr), out = mk('output', null, String(selQ), qr), pl = mk('button', 'b', '+', qr);
-      mn.onclick = () => { selQ = Math.max(1, selQ - 1); ctx.sfx('tap'); render(cur, null); };
+      mn.disabled = selQ <= (minQ(s, selF) || 1); pl.disabled = selQ >= tot;
+      mn.onclick = () => { selQ = Math.max(minQ(cur, selF) || 1, selQ - 1); ctx.sfx('tap'); render(cur, null); };
       pl.onclick = () => { selQ = Math.min(tot, selQ + 1); ctx.sfx('tap'); render(cur, null); };
       const ok = legal(s, selQ, selF);
       const acts = mk('div', 'acts', null, ctl);
-      const go = mk('button', 'b go', ok ? 'Bid ' + selQ + ' x ' + selF : 'Raise the bid', acts); go.disabled = !ok;
+      const go = mk('button', 'b go', ok ? 'Bid ' + faces(selQ, selF) : 'Pick a higher bid', acts); go.disabled = !ok;
       go.onclick = () => { if (legal(cur, selQ, selF)) { ctx.sfx('place'); ctx.send({ k: 'bid', q: selQ, f: selF }); } };
       const lr = mk('button', 'b liar', 'Call liar', acts); lr.disabled = !s.bid;
       lr.onclick = () => { ctx.sfx('bad'); ctx.send({ k: 'call' }); };
@@ -247,8 +259,8 @@ function mount(host, ctx) {
     for (const h of s.hist) {
       const d = mk('div', h.k === 'r' ? 'sep' : null, null, log);
       if (h.k === 'r') d.textContent = 'Round ' + (h.rd + 1);
-      else if (h.k === 'b') { d.append(ctx.name(h.p) + ' bids ' + h.q + ' x '); d.insertAdjacentHTML('beforeend', dieSvg(h.f, 14)); }
-      else d.textContent = ctx.name(h.p) + ' calls liar';
+      else if (h.k === 'b') { d.append((h.p === mineIdx ? 'You bid ' : ctx.name(h.p) + ' bids ') + h.q + ' \u00d7 '); d.insertAdjacentHTML('beforeend', dieSvg(h.f, 14)); }
+      else d.textContent = h.p === mineIdx ? 'You call liar' : ctx.name(h.p) + ' calls liar';
     }
     log.scrollTop = log.scrollHeight;
     // sounds and timers
@@ -257,7 +269,7 @@ function mount(host, ctx) {
     if (newRound && !prev) {} else if (newRound) ctx.sfx('deal');
     lastRd = s.rd;
     clearTimeout(nextT);
-    if (s.ph === 'reveal' && mineIdx >= 0 && !R) { const rd = s.rd; nextT = setTimeout(() => { if (!dead) ctx.send({ k: 'next', rd }); }, 6500); }
+    if (s.ph === 'reveal' && mineIdx >= 0 && !R) { const rd = s.rd; nextT = setTimeout(() => { if (!dead) ctx.send({ k: 'next', rd }); }, 12000); }
   }
   function countsFor(s, v) { return s.rv && (v === s.rv.f || (s.wild && s.rv.f !== 1 && v === 1)); }
   ctx.onState((s, p) => { if (dead) return; cur = s; render(s, p); });
@@ -286,10 +298,10 @@ function cover() {
 const G = {
   id: 'liars-dice', title: 'Bluff Cup', tagline: 'Bid big. Call the bluff.',
   how: 'Everyone shakes five hidden dice (or the number you choose). Take turns bidding how many dice of one face are on the whole table, always raising the bid. Think the last bid is too high? Call liar. The loser of the call loses a die. Last player with dice wins.',
-  colors: ['#10b981', '#06281f'], kind: 'turn', cat: 'dice', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
+  colors: ['#1d7a55', '#06281f'], kind: 'turn', cat: 'dice', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
   options: [{ id: 'wild', label: 'Wild ones', hint: 'Ones count as any face, unless the bid is on ones.', type: 'toggle', default: true },
     { id: 'dice', label: 'Dice each', type: 'select', choices: [{ v: 3, label: '3 dice' }, { v: 4, label: '4 dice' }, { v: 5, label: '5 dice' }], default: 5 }],
-  revealMs: 5500,
+  revealMs: 9000,
   cover, mount, legal,
   init(players, opts) {
     const n = Math.max(2, Math.min(4, players.length));

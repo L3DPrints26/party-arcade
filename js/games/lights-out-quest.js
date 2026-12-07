@@ -9,12 +9,10 @@ const VARIANTS = {
   king: { name: 'Block', offs: [[0, 0], [-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]] },
   line: { name: 'Row and column', offs: null }
 };
-// stage table: size, variant, states, blocked cells, scramble presses [lo, hi]
-const STAGES = [
-  [3, 'plus', 2, 0, [2, 4]], [4, 'plus', 2, 0, [3, 6]], [5, 'plus', 2, 0, [4, 9]], [4, 'x', 2, 0, [3, 6]], [5, 'line', 2, 0, [3, 7]],
-  [5, 'plus', 2, 3, [4, 9]], [6, 'plus', 2, 0, [5, 11]], [3, 'plus', 3, 0, [2, 5]], [5, 'knight', 2, 0, [4, 9]], [5, 'x', 2, 2, [4, 9]],
-  [4, 'plus', 3, 0, [3, 7]], [7, 'plus', 2, 0, [6, 13]], [6, 'knight', 2, 3, [5, 11]], [7, 'king', 2, 0, [5, 11]], [9, 'plus', 2, 4, [8, 16]]
-];
+// stage table: size, variant, states, blocked cells, scramble presses [lo, hi]. Every level is the original
+// 5 by 5 plus-shaped puzzle; the only thing that grows is how many presses it takes.
+const STAGES = [[2, 3], [3, 4], [3, 5], [4, 6], [5, 7], [5, 8], [6, 9], [7, 10], [7, 11], [8, 12], [9, 12], [10, 13], [10, 14], [11, 15], [12, 15]]
+  .map(range => [5, 'plus', 2, 0, range]);
 function affected(spec, r, c) {
   const n = spec.n, out = [];
   if (spec.variant === 'line') { for (let k = 0; k < n; k++) { out.push(r * n + k); if (k !== r) out.push(k * n + c); } }
@@ -77,36 +75,28 @@ const starsFor = (moves, min) => moves <= min ? 3 : moves <= min + Math.max(2, M
 
 /* ---------------- UI ---------------- */
 const CSS = `
-.g-lights-out-quest{position:absolute;inset:0;color:var(--text);font-family:var(--font);user-select:none;-webkit-user-select:none}
+.g-lights-out-quest{position:absolute;inset:0;color:#eee;font-family:var(--font);user-select:none;-webkit-user-select:none}
 .g-lights-out-quest .lo-map{position:absolute;inset:0}
-.g-lights-out-quest .lo-game{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:10px;padding:8px 10px calc(12px + var(--bot));background:radial-gradient(520px 360px at 50% 30%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 70%)}
+.g-lights-out-quest .lo-game{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:12px;padding:8px 10px calc(12px + var(--bot));background:#34363b}
 .g-lights-out-quest.playing .lo-game{display:flex}.g-lights-out-quest.playing .lo-map{display:none}
 .g-lights-out-quest .lo-top{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px}
-.g-lights-out-quest .lo-top .mid{text-align:center;line-height:1.2}.g-lights-out-quest .lo-top b{font-size:16px;font-weight:800;letter-spacing:-.02em}.g-lights-out-quest .lo-top small{display:block;color:var(--muted);font-size:12px}
-.g-lights-out-quest .lo-stats{display:flex;gap:8px;width:100%;max-width:420px}
-.g-lights-out-quest .lo-stat{flex:1;padding:8px 10px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);text-align:center;font-variant-numeric:tabular-nums}
-.g-lights-out-quest .lo-stat b{display:block;font-size:22px;line-height:1.1}.g-lights-out-quest .lo-stat small{font-size:11px;color:var(--muted);letter-spacing:.04em}
-.g-lights-out-quest .lo-pat{display:grid;place-items:center;padding:6px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
-.g-lights-out-quest .lo-pat i{display:block;width:7px;height:7px;border-radius:2px;background:rgba(160,180,255,.14)}.g-lights-out-quest .lo-pat i.a{background:var(--accent);box-shadow:0 0 6px var(--accent)}.g-lights-out-quest .lo-pat i.c{background:#fff}
+.g-lights-out-quest .lo-top b{font-size:18px}
+.g-lights-out-quest .lo-stats{display:flex;gap:10px;width:100%;max-width:420px}
+.g-lights-out-quest .lo-stat{flex:1;padding:6px 10px;border-radius:8px;background:#111;text-align:center;font-variant-numeric:tabular-nums}
+.g-lights-out-quest .lo-stat b{display:block;font:700 26px/1.2 Consolas,"Courier New",monospace;color:#ff3b2f}.g-lights-out-quest .lo-stat small{font-size:12px;color:#bbb}
 .g-lights-out-quest .lo-wrap{flex:1;min-height:0;display:grid;place-items:center;width:100%}
-.g-lights-out-quest .lo-board{display:grid;padding:12px;border-radius:24px;background:linear-gradient(180deg,#14112e,#0b0a1d);border:1px solid var(--line-2);box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.03) inset}
-.g-lights-out-quest .lt{position:relative;border:0;padding:0;border-radius:22%;background:linear-gradient(180deg,#1c1a3c,#12112b);box-shadow:0 2px 0 rgba(0,0,0,.4),0 0 0 1px rgba(160,180,255,.1) inset;transition:background .26s var(--ease),box-shadow .26s var(--ease),transform .2s var(--ease);transition-delay:var(--d,0ms);touch-action:manipulation}
-.g-lights-out-quest .lt.s1{background:radial-gradient(circle at 35% 28%,#fff 0,color-mix(in srgb,var(--accent) 60%,#fff) 22%,var(--accent) 70%);box-shadow:0 0 18px 2px color-mix(in srgb,var(--accent) 70%,transparent),0 0 0 1px rgba(255,255,255,.45) inset}
-.g-lights-out-quest .lt.s2{background:radial-gradient(circle at 35% 28%,#fff 0,#ffb4d0 22%,#f0457f 72%);box-shadow:0 0 20px 3px rgba(240,69,127,.7),0 0 0 1px rgba(255,255,255,.45) inset}
-.g-lights-out-quest .lt.blk{background:repeating-linear-gradient(135deg,#0d0c1c 0 5px,#171532 5px 10px);box-shadow:0 0 0 1px rgba(160,180,255,.06) inset;pointer-events:none}
-.g-lights-out-quest .lt:active{transform:scale(.93)}
-.g-lights-out-quest .lt.pv{box-shadow:0 0 0 2px rgba(255,255,255,.7) inset,0 0 12px rgba(255,255,255,.25)}
-.g-lights-out-quest .lt.pop{animation:lopop .26s var(--ease)}@keyframes lopop{0%{transform:scale(.86)}60%{transform:scale(1.07)}100%{transform:scale(1)}}
-.g-lights-out-quest .lt.hint::after{content:'';position:absolute;inset:-5px;border-radius:30%;border:3px solid var(--warn);animation:lohint 1s ease-in-out 5;box-shadow:0 0 14px var(--warn)}@keyframes lohint{50%{transform:scale(1.14);opacity:.5}}
+.g-lights-out-quest .lo-board{display:grid;padding:14px;border-radius:22px;background:#0d0d0f;border:4px solid #55585f;box-shadow:0 8px 18px rgba(0,0,0,.45)}
+.g-lights-out-quest .lt{position:relative;border:0;padding:0;border-radius:12px;background:#4a1512;box-shadow:inset 0 -4px 0 rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.12);touch-action:manipulation;cursor:pointer}
+.g-lights-out-quest .lt.s1{background:#ff3b2f;box-shadow:inset 0 -4px 0 #b51d14,inset 0 2px 0 #ff9a90,0 0 8px #ff3b2f}
+.g-lights-out-quest .lt:active{transform:translateY(2px)}
+.g-lights-out-quest .lt.hint::after{content:'';position:absolute;inset:-5px;border-radius:14px;border:4px solid #ffd51f;animation:lohint 1s ease-in-out infinite}@keyframes lohint{50%{opacity:.3}}
 .g-lights-out-quest .lo-tools{display:flex;gap:8px;width:100%;max-width:420px}
-.g-lights-out-quest .tl{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line);color:var(--text);font-size:14px;font-weight:700}.g-lights-out-quest .tl[disabled]{opacity:.4}
+.g-lights-out-quest .tl{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:12px;background:#55585f;border:0;color:#fff;font-size:15px;font-weight:700}.g-lights-out-quest .tl[disabled]{opacity:.4}
 .g-lights-out-quest .tl svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.g-lights-out-quest .lo-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(4,3,14,.82);animation:fade .25s var(--ease)}
-.g-lights-out-quest .lo-card{width:100%;max-width:360px;padding:26px 20px 20px;border-radius:26px;text-align:center;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 20%,var(--surface-2)),var(--surface));border:1px solid var(--line-2);box-shadow:0 30px 70px rgba(0,0,0,.5)}
-.g-lights-out-quest .lo-card h3{font-size:26px;font-weight:800;letter-spacing:-.03em;margin:0 0 4px}.g-lights-out-quest .lo-card p{margin:0 0 12px;color:var(--muted);font-size:14px}
-.g-lights-out-quest .stars{display:flex;justify-content:center;gap:8px;margin:10px 0 14px}.g-lights-out-quest .stars svg{width:46px;height:46px;fill:rgba(160,180,255,.2)}
-.g-lights-out-quest .stars svg.f{fill:var(--warn);filter:drop-shadow(0 0 8px rgba(255,200,87,.6));animation:lost .5s var(--ease) both;animation-delay:calc(var(--i)*.18s)}
-@keyframes lost{0%{transform:scale(.2) rotate(-40deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+.g-lights-out-quest .lo-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.7)}
+.g-lights-out-quest .lo-card{width:100%;max-width:340px;padding:22px 18px 18px;border-radius:16px;text-align:center;background:#1c1d21;border:3px solid #55585f}
+.g-lights-out-quest .lo-card h3{font-size:24px;margin:0 0 4px}.g-lights-out-quest .lo-card p{margin:0 0 12px;color:#bbb;font-size:14px}
+.g-lights-out-quest .stars{display:flex;justify-content:center;gap:8px;margin:10px 0 14px}.g-lights-out-quest .stars svg{width:44px;height:44px;fill:#45474d}.g-lights-out-quest .stars svg.f{fill:#ffd51f}
 .g-lights-out-quest .lo-card .row{display:grid;gap:8px}
 `;
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
@@ -119,38 +109,32 @@ function mount(el, ctx) {
   const root = mk('div', 'g-lights-out-quest'); el.append(root);
   const map = mk('div', 'lo-map'), game = mk('div', 'lo-game'); root.append(map, game);
   let ls, how = null, alive = true, lv = null, state = null, moves = 0, undoStack = [], hintCell = -1, cellsEl = [], locked = false, size = { w: ctx.size.w, h: ctx.size.h };
-  ls = A.ui.levelSelect(map, { count: 150, save, cols: 5, title: 'Lights Out Quest', onPick: l => start(l) });
-  const top = mk('div', 'lo-top'), bBack = mk('button', 'btn ghost sm', 'Map'), bHelp = mk('button', 'btn ghost sm', 'Help'), mid = mk('div', 'mid'), tT = mk('b'), tS = mk('small'), pat = mk('div', 'lo-pat');
-  mid.append(tT, tS); top.append(bBack, mid, bHelp);
-  const stats = mk('div', 'lo-stats'), sMoves = mk('div', 'lo-stat'), sTarget = mk('div', 'lo-stat'); stats.append(sMoves, sTarget, pat);
+  ls = A.ui.levelSelect(map, { count: 150, save, cols: 5, title: 'Lights Out', onPick: l => start(l) });
+  const top = mk('div', 'lo-top'), bBack = mk('button', 'btn ghost sm', 'Map'), bHelp = mk('button', 'btn ghost sm', 'Help'), tT = mk('b');
+  top.append(bBack, tT, bHelp);
+  const stats = mk('div', 'lo-stats'), sMoves = mk('div', 'lo-stat'), sTarget = mk('div', 'lo-stat'); stats.append(sMoves, sTarget);
   const wrap = mk('div', 'lo-wrap'), board = mk('div', 'lo-board'); wrap.append(board);
   const tools = mk('div', 'lo-tools');
   const tb = (k, l, f) => { const b = mk('button', 'tl'); b.innerHTML = svg(k) + '<span>' + l + '</span>'; b.onclick = () => { ctx.sfx('tap'); f(); }; tools.append(b); return b; };
   const bUndo = tb('undo', 'Undo', undo); tb('redo', 'Restart', () => start(lv.spec.level, true)); tb('hint', 'Hint', hint);
-  const bPv = tb('help', '', () => { save.set('opt.preview', !save.get('opt.preview', true)); pvText(); });
-  const pvText = () => { bPv.lastChild.textContent = save.get('opt.preview', true) ? 'Preview on' : 'Preview off'; };
-  bPv.innerHTML = '<span></span>'; pvText();
   game.append(top, stats, wrap, tools);
-  const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'lights', title: 'How to play', steps: ['Tap a tile to toggle it and the tiles in its pattern. The small diagram shows the pattern.', 'Turn every tile dark to clear the level.', 'Some levels have three states (each tap steps dark, bright, hot, dark) and stone tiles that never change.', 'The target is the fewest taps possible. Hint shows a tap that gets you closer.'] }); };
+  const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'lights', title: 'How to play', steps: ['Pressing a button flips it and the buttons above, below, left and right of it.', 'Turn all 25 lights off.', 'Par is the fewest presses possible. Hint shows a press that gets you closer.'] }); };
   bBack.onclick = leave; bHelp.onclick = () => { mkHow(); how.show(); };
 
   function layout() {
     if (!lv) return; const n = lv.spec.n, gap = n >= 8 ? 4 : n >= 6 ? 6 : 8;
-    const bs = Math.max(200, Math.min(size.w - 28, size.h - 270, 520)), cs = (bs - 24 - gap * (n - 1)) / n;
+    const bs = Math.max(200, Math.min(size.w - 28, size.h - 240, 460)), cs = (bs - 24 - gap * (n - 1)) / n;
     board.style.gridTemplateColumns = `repeat(${n},${cs}px)`; board.style.gridAutoRows = cs + 'px'; board.style.gap = gap + 'px';
   }
   ctx.onResize(s => { size = { w: s.w, h: s.h }; layout(); });
   function paint() {
-    cellsEl.forEach((e, i) => { const v = state[i], b = lv.spec.blocked[i]; e.className = 'lt' + (b ? ' blk' : ' s' + v) + (hintCell === i ? ' hint' : ''); });
-    sMoves.innerHTML = '<b>' + moves + '</b><small>MOVES</small>'; sTarget.innerHTML = '<b>' + lv.min + '</b><small>TARGET</small>';
+    cellsEl.forEach((e, i) => { const v = state[i]; e.className = 'lt' + ' s' + v + (hintCell === i ? ' hint' : ''); });
+    sMoves.innerHTML = '<b>' + moves + '</b><small>Presses</small>'; sTarget.innerHTML = '<b>' + lv.min + '</b><small>Par</small>';
     bUndo.disabled = !undoStack.length;
   }
-  function patPreview(i, on) { if (!lv) return; const a = new Set(on && save.get('opt.preview', true) ? lv.map[i] : []); cellsEl.forEach((e, j) => e.classList.toggle('pv', a.has(j) && !lv.spec.blocked[j])); }
   function press(i) {
     if (!lv || locked || lv.spec.blocked[i]) return;
-    const n = lv.spec.n, r0 = (i / n) | 0, c0 = i % n;
     applyPress(lv.spec, lv.map, state, i); moves++; undoStack.push(i); hintCell = -1; ctx.sfx('tap');
-    for (const j of lv.map[i]) { const e = cellsEl[j]; e.style.setProperty('--d', (Math.abs(((j / n) | 0) - r0) + Math.abs(j % n - c0)) * 24 + 'ms'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
     paint(); persist();
     if (!state.some(v => v)) win();
   }
@@ -161,7 +145,7 @@ function mount(el, ctx) {
     locked = true; save.set('play', null); const stars = starsFor(moves, lv.min); ctx.sfx('win'); ls.complete(lv.spec.level, stars);
     const bm = save.get('best.moves', {}); if (!bm[lv.spec.level] || moves < bm[lv.spec.level]) { bm[lv.spec.level] = moves; save.set('best.moves', bm); }
     setTimeout(() => { if (!alive) return; const sp = lv.spec, ov = mk('div', 'lo-over'), card = mk('div', 'lo-card'); ov.append(card);
-      card.append(mk('h3', '', 'Level ' + sp.level + ' clear'), mk('p', '', moves + ' moves. ' + (moves <= lv.min ? 'You matched the best possible.' : 'Best possible is ' + lv.min + '.')));
+      card.append(mk('h3', '', 'Level ' + sp.level + ' clear'), mk('p', '', moves + ' presses. ' + (moves <= lv.min ? 'That is the fewest possible.' : 'It can be done in ' + lv.min + '.')));
       const st = mk('div', 'stars'); for (let i = 0; i < 3; i++) { const w = mk('span'); w.innerHTML = STAR; const s = w.firstChild; s.style.setProperty('--i', i); if (i < stars) s.classList.add('f'); st.append(s); } card.append(st);
       const row = mk('div', 'row');
       if (sp.level < 150) { const n = mk('button', 'btn primary lg', 'Next level'); n.onclick = () => { ov.remove(); start(sp.level + 1, true); }; row.append(n); }
@@ -176,11 +160,8 @@ function mount(el, ctx) {
     root.classList.add('playing'); mkHow();
     const sp = lv.spec, n = sp.n; board.textContent = ''; cellsEl = [];
     for (let i = 0; i < n * n; i++) { const b = mk('button', 'lt'); b.setAttribute('aria-label', 'Tile ' + ((i / n | 0) + 1) + ',' + (i % n + 1));
-      b.addEventListener('pointerdown', () => patPreview(i, true)); b.addEventListener('pointerup', () => patPreview(i, false)); b.addEventListener('pointerleave', () => patPreview(i, false)); b.addEventListener('pointercancel', () => patPreview(i, false));
       b.onclick = () => press(i); board.append(b); cellsEl.push(b); }
-    tT.textContent = 'Level ' + sp.level; tS.textContent = n + ' by ' + n + '  ·  ' + VARIANTS[sp.variant].name + (sp.p === 3 ? '  ·  3 states' : '') + (sp.blocked.some(v => v) ? '  ·  stones' : '');
-    pat.textContent = ''; pat.style.gridTemplateColumns = 'repeat(5,7px)'; pat.style.gap = '3px';
-    { const tmp = { n: 5, variant: sp.variant, blocked: new Uint8Array(25) }, a = new Set(affected(tmp, 2, 2)); for (let k = 0; k < 25; k++) pat.append(mk('i', k === 12 ? 'c' : a.has(k) ? 'a' : '')); }
+    tT.textContent = 'Level ' + sp.level;
     layout(); paint();
   }
   function leave() { persist(); root.classList.remove('playing'); lv = null; const o = game.querySelector('.lo-over'); if (o) o.remove(); ls.refresh(); }
@@ -188,18 +169,13 @@ function mount(el, ctx) {
 }
 
 const SPEC = {
-  id: 'lights-out-quest', title: 'Lights Out Quest', tagline: '150 glowing toggle puzzles', cat: 'puzzle', kind: 'solo',
-  how: 'Tap a tile to toggle it and its neighbors in the pattern. Turn every tile dark. Plus, diagonal, knight and line patterns, three-state tiles and stone blocks. Three stars for the fewest taps possible.',
-  colors: ['#818cf8', '#1b1450'], players: { min: 1, max: 1 }, modes: [],
+  id: 'lights-out-quest', title: 'Lights Out', tagline: 'Turn off all 25 lights', cat: 'puzzle', kind: 'solo',
+  how: 'Pressing a button flips it and its four neighbors. Turn all 25 lights off, in as few presses as you can. 150 levels.',
+  colors: ['#c62418', '#2a0b09'], players: { min: 1, max: 1 }, modes: [],
   cover() {
-    const n = 5, s = 74, g = 12, ox = 256 - (n * s + (n - 1) * g) / 2; let t = '';
-    const lit = [[0, 2], [1, 1], [1, 2], [1, 3], [2, 2], [3, 0], [3, 4], [4, 1], [4, 3], [2, 0], [0, 4]];
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      const x = ox + c * (s + g), y = ox + r * (s + g), on = lit.some(p => p[0] === r && p[1] === c), hot = r === 2 && c === 2;
-      t += on ? `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="17" fill="url(#${hot ? 'hot' : 'on'})" filter="url(#glow)"/><ellipse cx="${x + 26}" cy="${y + 20}" rx="16" ry="9" fill="#fff" opacity=".55"/>`
-        : `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="17" fill="url(#off)" stroke="#fff" stroke-opacity=".1"/>`;
-    }
-    return `<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4338ca"/><stop offset="1" stop-color="#0d0828"/></linearGradient><radialGradient id="on" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#c7d2fe"/><stop offset="1" stop-color="#6366f1"/></radialGradient><radialGradient id="hot" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#fbcfe8"/><stop offset="1" stop-color="#ec4899"/></radialGradient><linearGradient id="off" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241f52"/><stop offset="1" stop-color="#120e30"/></linearGradient><filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="0" stdDeviation="10" flood-color="#a5b4fc" flood-opacity=".9"/></filter></defs><rect width="512" height="512" fill="url(#bg)"/><circle cx="256" cy="256" r="260" fill="#818cf8" opacity=".12"/>${t}</svg>`;
+    const lit = '0010001110110110111000100'; let t = '';
+    for (let i = 0; i < 25; i++) { const x = 72 + (i % 5) * 76, y = 72 + ((i / 5) | 0) * 76, on = lit[i] === '1'; t += `<rect x="${x}" y="${y}" width="64" height="64" rx="13" fill="${on ? '#b51d14' : '#2c0c0a'}"/><rect x="${x}" y="${y}" width="64" height="57" rx="13" fill="${on ? '#ff3b2f' : '#4a1512'}"/>`; }
+    return `<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="#34363b"/><rect x="44" y="44" width="424" height="424" rx="40" fill="#0d0d0f" stroke="#55585f" stroke-width="10"/>${t}</svg>`;
   },
   mount
 };

@@ -172,7 +172,7 @@ const CSS = `
 .g-crate-push .pk{flex:none;display:flex;flex-direction:column;align-items:flex-start;min-height:44px;padding:5px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);font-size:13px;font-weight:700;text-align:left}
 .g-crate-push .pk small{font-weight:500;font-size:11px;color:#9aa6cf;font-variant-numeric:tabular-nums}
 .g-crate-push .maph{position:relative;flex:1;min-height:0}
-.g-crate-push .playw{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:8px;padding:10px 12px 12px;background:radial-gradient(600px 380px at 50% 0,rgba(249,115,22,.16),transparent 70%)}
+.g-crate-push .playw{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:8px;padding:10px 12px 12px;background:#2b2620}
 .g-crate-push.playing .playw{display:flex}.g-crate-push.playing .mapw{display:none}
 .g-crate-push .top{display:flex;align-items:center;gap:10px;width:100%;max-width:480px}
 .g-crate-push .top .ttl{flex:1;min-width:0;line-height:1.15}
@@ -180,15 +180,15 @@ const CSS = `
 .g-crate-push .top span{font-size:12px;color:#b9a994}
 .g-crate-push .mv{text-align:right;font-variant-numeric:tabular-nums;font-size:12px;color:#b9a994}
 .g-crate-push .mv b{font-size:20px;color:#fff;display:block}
-.g-crate-push canvas{flex:none;touch-action:none;border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+.g-crate-push canvas{flex:none;touch-action:none;border-radius:4px}
 .g-crate-push .ctl{display:flex;align-items:center;justify-content:center;gap:22px;width:100%;max-width:480px}
 .g-crate-push .pad{display:grid;grid-template-columns:repeat(3,54px);grid-template-rows:repeat(2,54px);gap:6px}
-.g-crate-push .pad button{border-radius:14px;background:linear-gradient(180deg,#3a3028,#241d17);border:1px solid rgba(255,220,170,.22);box-shadow:0 4px 0 #14100c,0 8px 14px rgba(0,0,0,.4);display:grid;place-items:center;color:#ffd9a3;transition:transform .08s}
+.g-crate-push .pad button{border-radius:12px;background:#4a4036;border:0;box-shadow:0 4px 0 #14100c;display:grid;place-items:center;color:#fff;transition:transform .08s}
 .g-crate-push .pad button:active{transform:translateY(3px);box-shadow:0 1px 0 #14100c}
 .g-crate-push .pad svg{width:24px;height:24px}
 .g-crate-push .side{display:grid;gap:8px}
 .g-crate-push .win{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(10,6,3,.82);animation:cpfade .25s ease}
-.g-crate-push .wcard{width:100%;max-width:340px;padding:22px 20px 18px;border-radius:24px;text-align:center;background:linear-gradient(180deg,#3a2a1c,#1d1510);border:1px solid rgba(255,200,140,.26);box-shadow:0 24px 70px rgba(0,0,0,.6)}
+.g-crate-push .wcard{width:100%;max-width:340px;padding:22px 20px 18px;border-radius:24px;text-align:center;background:#2b2620;border:1px solid rgba(255,200,140,.26);box-shadow:0 24px 70px rgba(0,0,0,.6)}
 .g-crate-push .wcard h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.03em}
 .g-crate-push .wcard p{margin:0 0 12px;color:#c9b8a2;font-size:14px}
 .g-crate-push .stars{display:flex;justify-content:center;gap:8px;margin:6px 0 10px}
@@ -225,14 +225,14 @@ function mount(host, ctx) {
     b.addEventListener('pointerdown', e => { e.preventDefault(); queue.push(d); pump(); });
     pb[d] = b;
   });
-  let dead = false, lv = null, st = null, face = 2, hist = [], moves = 0, solved = false, queue = [], anim = null, S = 40, OX = 0, OY = 0, W = 0, H = 0, dpr = 1, raf = 0, dirty = true, bump = null, winT = 0, par = 0;
+  let pushes = 0, dead = false, lv = null, st = null, face = 2, hist = [], moves = 0, solved = false, queue = [], anim = null, S = 40, OX = 0, OY = 0, W = 0, H = 0, dpr = 1, raf = 0, dirty = true, bump = null, winT = 0, par = 0;
   const sfx = n => { try { ctx.sfx(n); } catch (e) {} };
 
   const ls = Arcade.ui.levelSelect(mapH, { count: COUNT, save: ctx.save, cols: 5, title: 'Crate Push', onPick: startLevel });
   const how = Arcade.ui.howTo(root, { key: 'crate-push', title: 'How to play', steps: [
     'Swipe anywhere on the floor, or use the arrows, to walk. Tap a floor tile to walk there.',
     'Walk into a crate to push it. You can push one crate at a time and never pull.',
-    'Park every crate on a glowing target spot.',
+    'Put every crate on a red goal mark. A crate turns green when it is on one.',
     'Stuck? Undo is unlimited, and Restart resets the room. Fewer moves earn more stars.'] });
   const chips = PACKS.map((nm, i) => {
     const b = mk('button', 'pk', nm, packBar), sm = mk('small', null, '', b);
@@ -249,20 +249,21 @@ function mount(host, ctx) {
     t1.textContent = 'Level ' + L; t2.textContent = PACKS[Math.floor((L - 1) / PACK)] + '  ·  ' + lv.crates.length + (lv.crates.length > 1 ? ' crates' : ' crate');
     closeWin(); layout(); dirty = true;
   }
-  function restartState() { st = { p: lv.player, c: lv.crates.slice() }; hist = []; moves = 0; solved = false; queue = []; anim = null; face = 2; refresh(); dirty = true; }
-  function refresh() { mvN.textContent = String(moves); mvP.textContent = 'moves, par ' + par; bUndo.style.opacity = hist.length ? 1 : .45; }
+  function restartState() { st = { p: lv.player, c: lv.crates.slice() }; hist = []; moves = 0; pushes = 0; solved = false; queue = []; anim = null; face = 2; refresh(); dirty = true; }
+  function refresh() { mvN.textContent = String(moves); mvP.textContent = 'moves (best ' + par + '), ' + pushes + (pushes === 1 ? ' push' : ' pushes'); bUndo.style.opacity = hist.length ? 1 : .45; }
   function pump() {
     if (anim || solved || !lv) return;
     while (queue.length) {
       const d = queue.shift(), r = step(lv, st, d);
       face = d;
       if (!r) { sfx('bad'); bump = { t0: performance.now(), d }; queue = []; dirty = true; return; }
-      hist.push({ p: st.p, c: st.c.slice(), f: face, m: moves });
+      hist.push({ p: st.p, c: st.c.slice(), f: face, m: moves, u: pushes });
+      if (r.ci >= 0) pushes++;
       anim = { t0: performance.now(), dur: r.ci >= 0 ? 150 : 110, p0: st.p, p1: r.p, ci: r.ci, c0: r.ci >= 0 ? st.c[r.ci] : -1, c1: r.ci >= 0 ? r.c[r.ci] : -1 };
       st = { p: r.p, c: r.c }; moves++; refresh(); sfx(r.ci >= 0 ? 'place' : 'tick'); dirty = true; return;
     }
   }
-  function undo() { if (!hist.length || solved) return; const h = hist.pop(); st = { p: h.p, c: h.c }; face = h.f; moves = h.m; queue = []; anim = null; sfx('tap'); refresh(); dirty = true; }
+  function undo() { if (!hist.length || solved) return; const h = hist.pop(); st = { p: h.p, c: h.c }; face = h.f; moves = h.m; pushes = h.u; queue = []; anim = null; sfx('tap'); refresh(); dirty = true; }
   function onAnimEnd() {
     if (anim.ci >= 0 && lv.tgt[anim.c1] && !lv.tgt[anim.c0]) sfx('good');
     anim = null;
@@ -291,8 +292,8 @@ function mount(host, ctx) {
     if (!lv) return;
     const w = ctx.size.w || host.clientWidth, h = ctx.size.h || host.clientHeight;
     const availW = Math.min(w - 20, 560), availH = Math.max(150, h - 64 - 58 - 130 - 24);
-    S = Math.max(14, Math.floor(Math.min(availW / lv.w, availH / (lv.h + 0.45))));
-    W = S * lv.w; H = Math.round(S * (lv.h + 0.45)); OX = 0; OY = Math.round(S * 0.45);
+    S = Math.max(14, Math.floor(Math.min(availW / lv.w, availH / lv.h)));
+    W = S * lv.w; H = S * lv.h; OX = 0; OY = 0;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; dirty = true;
   }
@@ -307,42 +308,40 @@ function mount(host, ctx) {
     return { px, py, w, d };
   }
   function drawWall(x, y) {
-    const hh = S * .3, b = box(x, y, hh, 0, '#7d86a8', '#555d7e', '#434a68', '#2a2f46', S * .08);
-    g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; g.strokeRect(b.px + .5, b.py + .5, b.w - 1, b.d - 1);
-    g.strokeStyle = 'rgba(0,0,0,.28)'; g.beginPath(); const fy = b.py + b.d;
-    g.moveTo(b.px, fy + hh * .5); g.lineTo(b.px + b.w, fy + hh * .5); g.moveTo(b.px + b.w * .5, fy); g.lineTo(b.px + b.w * .5, fy + hh * .5); g.moveTo(b.px + b.w * .25, fy + hh * .5); g.lineTo(b.px + b.w * .25, fy + hh); g.moveTo(b.px + b.w * .75, fy + hh * .5); g.lineTo(b.px + b.w * .75, fy + hh); g.stroke();
-    g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(b.px + 2, b.py + 2, b.w - 4, 2);
+    g.fillStyle = '#d8cfc0'; g.fillRect(x, y, S, S);
+    g.fillStyle = '#a4442c';
+    const h = S / 3, m = Math.max(1, S * .045);
+    for (let row = 0; row < 3; row++) {
+      const cuts = row === 1 ? [0, .5, 1] : [0, .25, .75, 1];
+      for (let i = 0; i < cuts.length - 1; i++) {
+        const a = cuts[i] * S, b = cuts[i + 1] * S, l = cuts[i] === 0 ? 0 : m / 2, rt = cuts[i + 1] === 1 ? 0 : m / 2;
+        g.fillRect(x + a + l, y + row * h + m / 2, b - a - l - rt, h - m);
+      }
+    }
   }
-  function drawCrate(x, y, on, now) {
-    const hh = S * .46, ins = S * .09;
-    g.save();
-    if (on) { g.fillStyle = 'rgba(255,190,70,.28)'; g.beginPath(); g.arc(x + S / 2, y + S / 2, S * .62, 0, 7); g.fill(); }
-    const b = box(x, y, hh, ins, on ? '#ffd98a' : '#d3995a', on ? '#e8a23c' : '#a8702f', on ? '#d88a22' : '#8a5724', on ? '#9a5a10' : '#5b3818', S * .07);
+  function drawCrate(x, y, on) {
+    const i = S * .06, w = S - 2 * i, e = S * .14;
+    g.fillStyle = on ? '#2f7d32' : '#7a4a1d'; g.fillRect(x + i, y + i, w, w);
+    g.fillStyle = on ? '#58b85c' : '#c98a42'; g.fillRect(x + i + e, y + i + e, w - 2 * e, w - 2 * e);
+    g.strokeStyle = on ? '#2f7d32' : '#7a4a1d'; g.lineWidth = S * .11; g.beginPath(); g.moveTo(x + i + e, y + S - i - e); g.lineTo(x + S - i - e, y + i + e); g.stroke();
+    g.strokeStyle = '#000'; g.globalAlpha = .45; g.lineWidth = 1; g.strokeRect(x + i + .5, y + i + .5, w - 1, w - 1); g.strokeRect(x + i + e, y + i + e, w - 2 * e, w - 2 * e); g.globalAlpha = 1;
+    g.fillStyle = '#2b1a0a'; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { g.beginPath(); g.arc(x + i + e / 2 + a * (w - e), y + i + e / 2 + b * (w - e), S * .025, 0, 7); g.fill(); }
+  }
+  // the warehouse keeper from above: overalls, arms toward where he is heading, yellow hard hat
+  function drawPlayer(x, y, f) {
+    g.save(); g.translate(x + S / 2, y + S / 2); g.rotate([-Math.PI / 2, Math.PI / 2, 0, Math.PI][f]);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(0, S * .04, S * .4, S * .29, 0, 0, 7); g.fill();
+    g.strokeStyle = '#e0a97e'; g.lineWidth = S * .11; g.lineCap = 'round'; g.beginPath(); g.moveTo(-S * .27, 0); g.lineTo(-S * .21, S * .3); g.moveTo(S * .27, 0); g.lineTo(S * .21, S * .3); g.stroke();
+    g.fillStyle = '#2763b8'; g.beginPath(); g.ellipse(0, 0, S * .36, S * .22, 0, 0, 7); g.fill();
+    g.fillStyle = '#f2c21a'; g.beginPath(); g.arc(0, S * .01, S * .2, 0, 7); g.fill();
+    g.strokeStyle = '#8a6a00'; g.lineWidth = Math.max(1, S * .03); g.stroke(); g.beginPath(); g.moveTo(0, -S * .17); g.lineTo(0, S * .19); g.stroke();
     g.restore();
-    g.strokeStyle = on ? 'rgba(120,60,0,.55)' : 'rgba(50,25,5,.5)'; g.lineWidth = Math.max(1, S * .035);
-    g.strokeRect(b.px + b.w * .12, b.py + b.d * .12, b.w * .76, b.d * .76);
-    g.beginPath(); g.moveTo(b.px + b.w * .12, b.py + b.d * .12); g.lineTo(b.px + b.w * .88, b.py + b.d * .88); g.moveTo(b.px + b.w * .88, b.py + b.d * .12); g.lineTo(b.px + b.w * .12, b.py + b.d * .88); g.stroke();
-    g.strokeStyle = 'rgba(40,20,5,.4)'; g.beginPath(); g.moveTo(b.px, b.py + b.d + hh * .5); g.lineTo(b.px + b.w, b.py + b.d + hh * .5); g.stroke();
-    g.strokeStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(b.px + 2, b.py + 1.5); g.lineTo(b.px + b.w - 2, b.py + 1.5); g.stroke();
-    g.strokeStyle = 'rgba(0,0,0,.35)'; g.strokeRect(b.px + .5, b.py + .5, b.w - 1, b.d + hh - 1);
-  }
-  function drawPlayer(x, y, f, t) {
-    const cx = x + S / 2, base = y + S * .86, bob = Math.sin(t / 220) * S * .012;
-    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(cx, base, S * .3, S * .1, 0, 0, 7); g.fill();
-    const w = S * .5, hgt = S * .66, x0 = cx - w / 2, y0 = base - hgt + bob;
-    rr(x0, y0, w, hgt, w * .45); let gr = g.createLinearGradient(x0, y0, x0 + w, y0); gr.addColorStop(0, '#7fd0ff'); gr.addColorStop(.55, '#2f86e6'); gr.addColorStop(1, '#16478f'); g.fillStyle = gr; g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.stroke();
-    const fx = [1, -1, 0, 0][f] * S * .07, fyy = [0, 0, 1, -1][f] * S * .05;
-    rr(cx - S * .17 + fx, y0 + hgt * .18 + fyy, S * .34, S * .15, S * .07); g.fillStyle = '#0b2447'; g.fill();
-    g.save(); g.fillStyle = '#9ff8ff'; rr(cx - S * .12 + fx, y0 + hgt * .18 + S * .035 + fyy, S * .24, S * .07, S * .035); g.fill(); g.restore();
-    g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(x0 + w * .15, y0 + hgt * .5, w * .18, hgt * .3);
-    g.fillStyle = '#ffb347'; g.fillRect(x0 + w * .1, y0 + hgt * .78, w * .8, hgt * .06);
   }
   const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
   function draw(now) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const Wc = lv.w, Hc = lv.h, wall = lv.wall;
-    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2a211a'); bg.addColorStop(1, '#16110d'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#2b2620'; g.fillRect(0, 0, W, H);
     // display positions
     let t = 1; if (anim) { t = Math.min(1, (now - anim.t0) / anim.dur); }
     const e = ease(t), cell = c => [c % Wc, (c / Wc) | 0];
@@ -356,30 +355,22 @@ function mount(host, ctx) {
     // floor
     for (let c = 0; c < wall.length; c++) {
       if (wall[c]) continue;
-      const [x, y] = cell(c), px = x * S + OX, py = y * S + OY, chk = (x + y) & 1;
-      const fg = g.createLinearGradient(px, py, px + S, py + S); fg.addColorStop(0, chk ? '#5a5047' : '#524940'); fg.addColorStop(1, chk ? '#4b4239' : '#443c34');
-      g.fillStyle = fg; g.fillRect(px, py, S, S);
-      g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1; g.strokeRect(px + .5, py + .5, S - 1, S - 1);
-      g.fillStyle = 'rgba(255,255,255,.04)'; g.fillRect(px + 1, py + 1, S - 2, 2);
-      if (wall[c - Wc]) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(px, py, S, S * .22); }
+      const [x, y] = cell(c), px = x * S + OX, py = y * S + OY;
+      g.fillStyle = (x + y) & 1 ? '#cdbb96' : '#c6b38d'; g.fillRect(px, py, S, S);
     }
     for (let c = 0; c < wall.length; c++) if (wall[c]) { const [x, y] = cell(c); drawWall(x * S + OX, y * S + OY); }
-    // targets
+    // goal marks
     for (const tcell of lv.targets) {
-      const [x, y] = cell(tcell), cx = x * S + OX + S / 2, cy = y * S + OY + S / 2, on = st.c.indexOf(tcell) >= 0, p = .55 + .25 * Math.sin(now / 420 + x);
-      g.save(); g.strokeStyle = 'rgba(255,170,70,' + (on ? .9 : p) + ')'; g.lineWidth = Math.max(2, S * .07);
-      g.beginPath(); g.arc(cx, cy, S * .3, 0, 7); g.stroke(); g.restore();
-      g.fillStyle = 'rgba(255,170,70,' + (on ? .4 : .25) + ')'; g.beginPath(); g.moveTo(cx, cy - S * .13); g.lineTo(cx + S * .13, cy); g.lineTo(cx, cy + S * .13); g.lineTo(cx - S * .13, cy); g.closePath(); g.fill();
+      const [x, y] = cell(tcell), cx = x * S + OX + S / 2, cy = y * S + OY + S / 2;
+      g.fillStyle = '#c8281e'; g.beginPath(); g.moveTo(cx, cy - S * .2); g.lineTo(cx + S * .2, cy); g.lineTo(cx, cy + S * .2); g.lineTo(cx - S * .2, cy); g.closePath(); g.fill();
     }
-    // shadows of movers
-    cr.forEach(c => { g.fillStyle = 'rgba(0,0,0,.32)'; rr(c[0] * S + OX + S * .12, c[1] * S + OY + S * .2, S * .84, S * .78, S * .1); g.fill(); });
     // sorted objects
     const objs = [];
     cr.forEach((c, i) => { const on = !!lv.tgt[st.c[i]] && !(anim && anim.ci === i && t < 1); objs.push([c[1], 1, () => drawCrate(c[0] * S + OX, c[1] * S + OY, on || (anim && anim.ci === i && t >= 1 && lv.tgt[st.c[i]]), now)]); });
     objs.push([pp[1] + .01, 2, () => drawPlayer(pp[0] * S + OX, pp[1] * S + OY, face, now)]);
     objs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     objs.forEach(o => o[2]());
-    if (solved) { const k = Math.min(1, (now - winT) / 700); g.fillStyle = 'rgba(255,200,110,' + (.18 * (1 - k)) + ')'; g.fillRect(0, 0, W, H); }
+    if (solved) { const k = Math.min(1, (now - winT) / 700); g.fillStyle = 'rgba(255,255,255,' + (.3 * (1 - k)) + ')'; g.fillRect(0, 0, W, H); }
   }
   function loop(now) {
     raf = requestAnimationFrame(loop);
@@ -426,46 +417,22 @@ function mount(host, ctx) {
 }
 
 function cover() {
-  const top = (x, y, w, d) => x + ',' + y + ' ' + (x + w) + ',' + (y + d) + ' ' + x + ',' + (y + 2 * d) + ' ' + (x - w) + ',' + (y + d);
-  const cube = (cx, cy, s, h, c) => {
-    const a = [cx, cy - h], r = [cx + s, cy + s / 2 - h], l = [cx - s, cy + s / 2 - h], b = [cx, cy + s - h];
-    return '<polygon points="' + l + ' ' + b + ' ' + [b[0], b[1] + h] + ' ' + [l[0], l[1] + h] + '" fill="' + c[2] + '"/>' +
-      '<polygon points="' + b + ' ' + r + ' ' + [r[0], r[1] + h] + ' ' + [b[0], b[1] + h] + '" fill="' + c[3] + '"/>' +
-      '<polygon points="' + a + ' ' + r + ' ' + b + ' ' + l + '" fill="' + c[0] + '"/>' +
-      '<polyline points="' + [l[0] + 8, l[1] + 4 + h * 0] + ' ' + [b[0], b[1] - 8] + ' ' + [r[0] - 8, r[1] + 4] + '" fill="none" stroke="' + c[1] + '" stroke-width="3" opacity=".7"/>' +
-      '<line x1="' + (cx - s * .5) + '" y1="' + (cy + s * .25 - h) + '" x2="' + (cx + s * .5) + '" y2="' + (cy + s * .25 - h) + '" stroke="' + c[1] + '" stroke-width="2.5" opacity=".6"/>' +
-      '<line x1="' + l[0] + '" y1="' + (l[1] + h * .5) + '" x2="' + b[0] + '" y2="' + (b[1] + h * .5) + '" stroke="#2a1505" stroke-width="2" opacity=".45"/>' +
-      '<line x1="' + b[0] + '" y1="' + (b[1] + h * .5) + '" x2="' + r[0] + '" y2="' + (r[1] + h * .5) + '" stroke="#2a1505" stroke-width="2" opacity=".45"/>';
-  };
-  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><radialGradient id="cp-bg" cx=".5" cy=".3" r=".95"><stop offset="0" stop-color="#7a3a12"/><stop offset="1" stop-color="#1c0d05"/></radialGradient>' +
-    '<filter id="cp-bl"><feGaussianBlur stdDeviation="9"/></filter><radialGradient id="cp-gw"><stop offset="0" stop-color="#ffcf70" stop-opacity=".9"/><stop offset="1" stop-color="#ff8a1f" stop-opacity="0"/></radialGradient></defs>' +
-    '<rect width="512" height="512" fill="url(#cp-bg)"/>';
-  // iso floor 4x4 around (256, 250)
-  const ox = 256, oy = 118, s = 56;
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-    const x = ox + (i - j) * s, y = oy + (i + j) * s / 2, c = (i + j) % 2 ? '#5b5047' : '#4d443c';
-    o += '<polygon points="' + x + ',' + y + ' ' + (x + s) + ',' + (y + s / 2) + ' ' + x + ',' + (y + s) + ' ' + (x - s) + ',' + (y + s / 2) + '" fill="' + c + '" stroke="rgba(0,0,0,.35)" stroke-width="2"/>';
-  }
-  const at = (i, j) => [ox + (i - j) * s, oy + (i + j) * s / 2 + s / 2];
-  const t1 = at(2, 1), t2 = at(1, 2);
-  o += '<ellipse cx="' + t1[0] + '" cy="' + t1[1] + '" rx="40" ry="20" fill="url(#cp-gw)"/><ellipse cx="' + t1[0] + '" cy="' + t1[1] + '" rx="30" ry="15" fill="none" stroke="#ffb15a" stroke-width="4"/>';
-  o += '<ellipse cx="' + t2[0] + '" cy="' + t2[1] + '" rx="30" ry="15" fill="none" stroke="#ffb15a" stroke-width="4" opacity=".8"/>';
-  const c1 = at(1, 0), c2 = at(3, 3), c3 = at(2, 1);
-  o += '<ellipse cx="' + (c1[0] + 8) + '" cy="' + (c1[1] + 14) + '" rx="46" ry="22" fill="#000" opacity=".4" filter="url(#cp-bl)"/>';
-  o += cube(c3[0], c3[1] + 6, 34, 36, ['#ffd98a', '#7a3f08', '#d88a22', '#a8620f']);
-  o += '<ellipse cx="' + (c2[0] + 8) + '" cy="' + (c2[1] + 14) + '" rx="46" ry="22" fill="#000" opacity=".4" filter="url(#cp-bl)"/>';
-  o += cube(c1[0], c1[1] + 6, 34, 36, ['#d3995a', '#5b3818', '#8a5724', '#5b3818']);
-  o += cube(c2[0], c2[1] + 6, 34, 36, ['#d3995a', '#5b3818', '#8a5724', '#5b3818']);
-  // wall block back corner
-  const w1 = at(0, 0);
-  o += cube(w1[0], w1[1] - 4, 38, 44, ['#8791b3', '#5b6384', '#434a68', '#2a2f46']);
+  const S = 64, map = ['########', '#      #', '# .$ . #', '#  $@  #', '# .  * #', '#  $   #', '#      #', '########'];
+  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#c9b690"/>';
+  map.forEach((row, r) => [...row].forEach((ch, c) => {
+    const x = c * S, y = r * S;
+    if (ch === '#') o += `<rect x="${x}" y="${y}" width="64" height="64" fill="#d8cfc0"/><path d="M${x} ${y + 2}h15v18h-15zM${x + 18} ${y + 2}h28v18h-28zM${x + 49} ${y + 2}h15v18h-15zM${x} ${y + 23}h30v18h-30zM${x + 33} ${y + 23}h31v18h-31zM${x} ${y + 44}h15v18h-15zM${x + 18} ${y + 44}h28v18h-28zM${x + 49} ${y + 44}h15v18h-15z" fill="#a4442c"/>`;
+    if (ch === '.') o += `<path d="M${x + 32} ${y + 18}l14 14-14 14-14-14z" fill="#c8281e"/>`;
+    if (ch === '$' || ch === '*') { const on = ch === '*'; o += `<rect x="${x + 4}" y="${y + 4}" width="56" height="56" fill="${on ? '#2f7d32' : '#7a4a1d'}"/><rect x="${x + 13}" y="${y + 13}" width="38" height="38" fill="${on ? '#58b85c' : '#c98a42'}"/><path d="M${x + 13} ${y + 51}l38-38" stroke="${on ? '#2f7d32' : '#7a4a1d'}" stroke-width="8"/>`; }
+    if (ch === '@') o += `<ellipse cx="${x + 32}" cy="${y + 32}" rx="24" ry="15" fill="#2763b8"/><circle cx="${x + 32}" cy="${y + 32}" r="13" fill="#f2c21a" stroke="#8a6a00" stroke-width="2"/>`;
+  }));
   return o + '</svg>';
 }
 
 const G = {
   id: 'crate-push', title: 'Crate Push', tagline: 'Shove every crate onto its spot.',
-  how: 'Push crates around the warehouse floor and park each one on a glowing target. You can push but never pull, so plan ahead. 120 rooms in six packs, with unlimited undo.',
-  colors: ['#f97316', '#431a07'], kind: 'solo', cat: 'puzzle', players: { min: 1, max: 1 }, modes: [],
+  how: 'Push crates around the warehouse floor and put each one on a goal mark. You can push but never pull, so plan ahead. 120 rooms in six packs, with unlimited undo.',
+  colors: ['#a4442c', '#3b1d10'], kind: 'solo', cat: 'puzzle', players: { min: 1, max: 1 }, modes: [],
   cover, mount, core: { gen, genAttempt, params, solveOpt, step, walk, isWin, boxDist, COUNT }
 };
 Arcade.register(G);

@@ -1,10 +1,10 @@
 (function () {
 'use strict';
 const COUNT = 150, PACK = 30;
-const PACKS = ['Basics', 'Stonework', 'Overpass', 'Tunnels', 'Grand Mix'];
-const PAL = ['#ff4d6d', '#22d3ee', '#fbbf24', '#34d399', '#a78bfa', '#fb923c', '#60a5fa', '#f472b6', '#a3e635', '#2dd4bf', '#e879f9', '#facc15', '#f87171', '#38bdf8', '#c084fc', '#4ade80'];
-// Offline-verified attempt index per level (the first generated layout that has exactly one solution). Empty = attempt 0.
-const ATT = '16,3,11,2,1,8,7,0,3,3,19,0,18,6,7,10,4,23,0,9,10,0,4,0,0,17,8,7,0,3,4,6,0,13,0,0,0,0,0,0,2,0,0,0,0,0,3,0,15,0,11,15,12,15,0,0,0,0,10,0,0,3,0,0,10,0,1,0,5,0,0,0,0,23,0,0,0,0,0,0,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,0';
+const PACKS = ['5x5', '6x6', '7x7', '8x8', '9x9'];
+const PAL = ['#ff0000', '#008d00', '#2147ff', '#eeee00', '#ff8000', '#00ffff', '#ff0ac9', '#a52a2a', '#8000a8', '#ffffff', '#a0a0a0', '#00ff00', '#bdb76b', '#00008b', '#008080', '#ff7fb0'];
+// Attempt index per level for the generator (picked offline for a single solution where one was found).
+const ATT = '16,3,11,2,1,8,7,27,3,3,19,6,8,6,2,6,2,7,3,2,8,0,11,3,2,6,9,9,1,6,1,32,4,8,39,2,5,2,3,11,4,16,10,8,1,9,18,1,6,10,31,12,7,12,5,5,0,3,39,8,227,30,119,331,322,0,128,0,4,0,5,241,305,126,73,30,213,167,107,0,0,0,68,208,71,0,58,167,0,50,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,243,0,0,68,0,176,0,0,268,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0';
 
 /* ---------------- generation and rules (pure) ---------------- */
 function rng(seed) {
@@ -12,14 +12,8 @@ function rng(seed) {
   return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 function params(L) {
-  const n = Math.round(5 + 7 * (L - 1) / 149);
-  return {
-    n,
-    walls: L < 31 ? 0 : Math.min(Math.floor(n * n * 0.07), 1 + Math.floor((L - 31) / 10)),
-    bridges: L < 61 ? 0 : Math.min(4, 1 + Math.floor((L - 61) / 22)),
-    warps: L < 91 ? 0 : Math.min(3, 1 + Math.floor((L - 91) / 21)),
-    avg: 5 + (n - 5) * 0.5
-  };
+  const n = 5 + Math.floor((L - 1) / PACK);
+  return { n, walls: 0, bridges: 0, warps: 0, avg: 5 + (n - 5) * 0.5 };
 }
 function nbCell(c, d, n) {
   const x = c % n, y = (c / n) | 0;
@@ -223,27 +217,24 @@ function solve(lv, limit, cap) {
 
 /* ---------------- UI ---------------- */
 const CSS = `
-.g-link-flow{position:absolute;inset:0;display:flex;flex-direction:column;color:#e8ecf8;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden}
+.g-link-flow{position:absolute;inset:0;display:flex;flex-direction:column;color:#fff;background:#000;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden}
 .g-link-flow .mapw{position:absolute;inset:0;display:flex;flex-direction:column}
-.g-link-flow .packs{flex:none;display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid rgba(160,180,255,.14);scrollbar-width:none}
-.g-link-flow .pk{flex:none;display:flex;flex-direction:column;align-items:flex-start;min-height:44px;padding:5px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);font-size:13px;font-weight:700;text-align:left}
+.g-link-flow .packs{flex:none;display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid #333;scrollbar-width:none}
+.g-link-flow .pk{flex:none;display:flex;flex-direction:column;align-items:flex-start;min-height:44px;padding:5px 12px;border-radius:8px;background:#161616;border:1px solid #333;font-size:13px;font-weight:700;text-align:left}
 .g-link-flow .pk small{font-weight:500;font-size:11px;color:#9aa6cf;font-variant-numeric:tabular-nums}
 .g-link-flow .maph{position:relative;flex:1;min-height:0}
-.g-link-flow .playw{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:8px;padding:10px 12px 12px;background:radial-gradient(600px 380px at 50% 0,rgba(34,195,230,.14),transparent 70%)}
+.g-link-flow .playw{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:8px;padding:10px 12px 12px;background:#000}
 .g-link-flow.playing .playw{display:flex}.g-link-flow.playing .mapw{display:none}
 .g-link-flow .top{display:flex;align-items:center;gap:10px;width:100%;max-width:480px}
 .g-link-flow .top .ttl{flex:1;min-width:0;line-height:1.15}
 .g-link-flow .top b{display:block;font-size:17px;letter-spacing:-.02em}
 .g-link-flow .top span{font-size:12px;color:#9aa6cf}
-.g-link-flow .mv{text-align:right;font-variant-numeric:tabular-nums;font-size:12px;color:#9aa6cf}
-.g-link-flow .mv b{font-size:20px;color:#fff;display:block}
-.g-link-flow .prog{width:100%;max-width:480px;height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
-.g-link-flow .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c3e6,#a78bfa);transition:width .2s ease}
-.g-link-flow .stat{font-size:12.5px;color:#9aa6cf;font-variant-numeric:tabular-nums}
-.g-link-flow canvas{flex:none;touch-action:none;border-radius:18px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+.g-link-flow .stat{display:flex;justify-content:space-between;gap:10px;width:100%;max-width:480px;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.g-link-flow .msg{min-height:18px;font-size:13px;color:#ffe45c}
+.g-link-flow canvas{flex:none;touch-action:none}
 .g-link-flow .tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.g-link-flow .win{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(4,7,18,.8);animation:lffade .25s ease}
-.g-link-flow .wcard{width:100%;max-width:340px;padding:22px 20px 18px;border-radius:24px;text-align:center;background:linear-gradient(180deg,#1a2650,#0f1736);border:1px solid rgba(160,180,255,.26);box-shadow:0 24px 70px rgba(0,0,0,.6)}
+.g-link-flow .win{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.75);animation:lffade .25s ease}
+.g-link-flow .wcard{width:100%;max-width:340px;padding:22px 20px 18px;border-radius:14px;text-align:center;background:#161616;border:2px solid #555}
 .g-link-flow .wcard h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.03em}
 .g-link-flow .wcard p{margin:0 0 12px;color:#9aa6cf;font-size:14px}
 .g-link-flow .stars{display:flex;justify-content:center;gap:8px;margin:6px 0 10px}
@@ -267,21 +258,20 @@ function mount(host, ctx) {
   const playw = mk('div', 'playw', null, root);
   const top = mk('div', 'top', null, playw), backB = mk('button', 'btn sm', 'Levels', top);
   const ttl = mk('div', 'ttl', null, top), t1 = mk('b', null, '', ttl), t2 = mk('span', null, '', ttl);
-  const mvBox = mk('div', 'mv', null, top), mvN = mk('b', null, '0', mvBox), mvP = mk('span', null, '', mvBox);
-  const prog = mk('div', 'prog', null, playw), progI = mk('i', null, null, prog);
+  const stat = mk('div', 'stat', null, playw), sF = mk('span', null, '', stat), sM = mk('span', null, '', stat), sP = mk('span', null, '', stat);
   const canvas = mk('canvas', null, null, playw), g = canvas.getContext('2d');
-  const stat = mk('div', 'stat', '', playw);
+  const msg = mk('div', 'msg', '', playw);
   const tools = mk('div', 'tools', null, playw);
   const bUndo = mk('button', 'btn sm', 'Undo', tools), bHint = mk('button', 'btn sm', 'Hint', tools), bRe = mk('button', 'btn sm', 'Restart', tools), bHelp = mk('button', 'btn sm ghost', 'Help', tools), bFill = mk('button', 'btn sm ghost', '', tools);
-  let pid = null, needFill = ctx.save.get('opt.fill', true) !== false, dead = false, lv = null, paths = [], cur = -1, stroking = false, off = [0, 0], lastPhys = null, moves = 0, hintUsed = false, solved = false, hist = [], snapStr = '', winT = 0, dirty = true, S = 40, OX = 0, OY = 0, raf = 0, dpr = 1, W = 0, H = 0;
+  let lastCol = -1, pid = null, needFill = ctx.save.get('opt.fill', true) !== false, dead = false, lv = null, paths = [], cur = -1, stroking = false, off = [0, 0], lastPhys = null, moves = 0, hintUsed = false, solved = false, hist = [], snapStr = '', winT = 0, dirty = true, S = 40, OX = 0, OY = 0, raf = 0, dpr = 1, W = 0, H = 0;
   const sfx = n => { try { ctx.sfx(n); } catch (e) {} };
 
   const ls = Arcade.ui.levelSelect(mapH, { count: COUNT, save: ctx.save, cols: 5, title: 'Link Flow', onPick: startLevel });
   const how = Arcade.ui.howTo(root, { key: 'link-flow', title: 'How to play', steps: [
-    'Drag from a glowing dot to the dot of the same color to draw a pipe.',
+    'Drag from a dot to the other dot of the same color to draw a pipe.',
     'Pipes cannot cross or overlap. Drawing over another pipe cuts it.',
-    'Fill every open square. A level is done when all pairs are linked and no square is empty.',
-    'Dark blocks are walls. A bridge square lets two pipes cross, one across and one up and down. A ring pair is a tunnel: enter one ring and the pipe comes out of the other.'] });
+    'Connect every color and cover the whole board.',
+    'A move is counted each time you start drawing a different color. One move per color is a perfect solve.'] });
   const chips = PACKS.map((nm, i) => {
     const b = mk('button', 'pk', nm, packBar), sm = mk('small', null, '', b);
     b.addEventListener('click', () => { const t = mapH.querySelector('.lv[data-l="' + (i * PACK + 1) + '"]'); if (t) t.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
@@ -386,7 +376,7 @@ function mount(host, ctx) {
   function endStroke() {
     if (!stroking) return; stroking = false;
     const after = snap();
-    if (after !== snapStr) { hist.push(snapStr); moves++; sfx('place'); }
+    if (after !== snapStr) { hist.push([snapStr, moves, lastCol]); if (cur !== lastCol) { moves++; lastCol = cur; } sfx('place'); }
     cur = -1; dirty = true; refreshUI(); testWin();
   }
   function testWin() {
@@ -401,33 +391,33 @@ function mount(host, ctx) {
     hist = []; moves = 0; hintUsed = false; solved = false; stroking = false; cur = -1;
     root.classList.add('playing');
     const pk = Math.floor((L - 1) / PACK);
-    t1.textContent = 'Level ' + L; t2.textContent = PACKS[pk] + '  ·  ' + lv.n + ' by ' + lv.n;
-    mvP.textContent = 'moves, 3 stars at ' + Math.ceil(lv.k * 1.5);
+    t1.textContent = 'Level ' + L; t2.textContent = PACKS[pk] + ' board';
+    lastCol = -1;
     closeWin(); layout(); refreshUI(); dirty = true;
   }
-  function restart() { if (!lv || solved) return; if (paths.some(p => p.length)) { hist.push(snap()); paths = lv.ends.map(() => []); moves++; refreshUI(); dirty = true; } }
-  function undo() { if (!hist.length || solved) return; paths = JSON.parse(hist.pop()); moves = Math.max(0, moves - 1); sfx('tap'); refreshUI(); dirty = true; }
+  function restart() { if (!lv || solved) return; paths = lv.ends.map(() => []); hist = []; moves = 0; lastCol = -1; hintUsed = false; refreshUI(); dirty = true; }
+  function undo() { if (!hist.length || solved) return; const h = hist.pop(); paths = JSON.parse(h[0]); moves = h[1]; lastCol = h[2]; sfx('tap'); refreshUI(); dirty = true; }
   function hint() {
     if (!lv || solved) return;
     const i = lv.sol.findIndex((s, k) => { const p = paths[k]; return !(p.length === s.length && (p.every((c, j) => c === s[j]) || p.every((c, j) => c === s[s.length - 1 - j]))); });
     if (i < 0) return;
-    hist.push(snap()); hintUsed = true;
+    hist.push([snap(), moves, lastCol]); hintUsed = true;
     const s = lv.sol[i], set = new Set(s.filter(c => lv.kind[c] !== 2));
     paths.forEach((p, k) => {
       if (k === i) return;
       const j = p.findIndex((c, t) => (lv.kind[c] !== 2 && set.has(c)) || (lv.kind[c] === 2 && s.indexOf(c) > 0 && (Math.abs(p[t] - p[t - 1]) === 1) === (Math.abs(s[s.indexOf(c)] - s[s.indexOf(c) - 1]) === 1)));
       if (j >= 0) { paths[k] = p.slice(0, Math.max(1, j)); fixTail(k); }
     });
-    paths[i] = s.slice(); sfx('good'); moves++; refreshUI(); dirty = true; testWin();
+    paths[i] = s.slice(); sfx('good'); moves++; lastCol = i; refreshUI(); dirty = true; testWin();
   }
-  function stars() { const k = lv.k; let st = moves <= Math.ceil(k * 1.5) ? 3 : moves <= k * 3 ? 2 : 1; if (hintUsed) st = Math.min(st, 2); return st; }
+  function stars() { const k = lv.k; let st = moves <= k ? 3 : moves <= k * 2 ? 2 : 1; if (hintUsed) st = Math.min(st, 2); return st; }
   let winEl = null;
   function closeWin() { if (winEl) { winEl.remove(); winEl = null; } }
   function showWin() {
     const st = stars(); ls.complete(lv.L, st); updPacks();
     const best = ctx.save.get('bm.' + lv.L, 0); if (!best || moves < best) ctx.save.set('bm.' + lv.L, moves);
     winEl = mk('div', 'win', null, playw); const card = mk('div', 'wcard', null, winEl);
-    mk('h3', null, 'Level ' + lv.L + ' linked', card); mk('p', null, moves + ' moves' + (hintUsed ? ', hint used' : '') + (best && best <= moves ? '' : '. New best'), card);
+    mk('h3', null, moves <= lv.k && !hintUsed ? 'Perfect' : 'Level complete', card); mk('p', null, moves + ' moves' + (hintUsed ? ', hint used' : '') + (best && best <= moves ? '' : '. New best'), card);
     const row = mk('div', 'stars', null, card);
     for (let i = 1; i <= 3; i++) { const s = mk('span', null, null, row); s.innerHTML = STAR.replace('CLR', i <= st ? 'url(#lfs)' : 'rgba(255,255,255,.08)').replace('STR', i <= st ? '#b45309' : 'rgba(255,255,255,.2)'); const sv = s.firstChild; if (i <= st) { sv.classList.add('on'); sv.style.animationDelay = (i * 0.18) + 's'; } }
     const wb = mk('div', 'wb', null, card);
@@ -438,15 +428,14 @@ function mount(host, ctx) {
   function toMap() { closeWin(); root.classList.remove('playing'); ls.refresh(); updPacks(); lv = null; }
   function refreshUI() {
     if (!lv) return;
-    mvN.textContent = String(moves);
     let linked = 0, fill = 0, need = 0;
     const cov = new Uint8Array(lv.n * lv.n);
-    lv.ends.forEach((e, i) => { const p = paths[i]; if (p.length > 1 && lv.endOf[p[p.length - 1]] === i && p[p.length - 1] !== p[0]) linked++; p.forEach(c => { if (lv.kind[c] !== 2) cov[c] = 1; }); });
-    for (let c = 0; c < cov.length; c++) { if (lv.kind[c] === 0 || lv.kind[c] === 3) { need++; if (cov[c]) fill++; } }
-    const pct = need ? Math.round(100 * fill / need) : 100;
-    stat.textContent = linked === lv.k && pct < 100 && needFill ? 'All linked. Now fill every empty square.' : linked + ' of ' + lv.k + ' pipes linked  ·  ' + pct + '% filled';
+    lv.ends.forEach((e, i) => { const p = paths[i]; if (joined(p, i)) linked++; p.forEach(c => { cov[c] = 1; }); });
+    for (let c = 0; c < cov.length; c++) { need++; if (cov[c]) fill++; }
+    const pct = need ? Math.floor(100 * fill / need) : 100, best = ctx.save.get('bm.' + lv.L, 0);
+    sF.textContent = 'flows: ' + linked + '/' + lv.k; sM.textContent = 'moves: ' + moves + '  best: ' + (best || '-'); sP.textContent = 'pipe: ' + pct + '%';
+    msg.textContent = linked === lv.k && pct < 100 && needFill ? 'All connected. Now cover every square.' : '';
     bFill.textContent = needFill ? 'Fill board: on' : 'Fill board: off';
-    progI.style.width = pct + '%';
     bUndo.disabled = !hist.length; bUndo.style.opacity = hist.length ? 1 : .45;
   }
 
@@ -454,7 +443,7 @@ function mount(host, ctx) {
   function layout() {
     if (!lv) return;
     const w = ctx.size.w || host.clientWidth, h = ctx.size.h || host.clientHeight;
-    const avail = Math.max(120, Math.min(w - 24, h - 196, 560));
+    const avail = Math.max(120, Math.min(w - 24, h - 190, 560));
     S = Math.floor(avail / lv.n); W = S * lv.n; H = W;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
@@ -480,72 +469,20 @@ function mount(host, ctx) {
     }
     g.stroke();
   }
-  function rr(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   function draw(now) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const n = lv.n, kind = lv.kind;
-    let bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#16224d'); bg.addColorStop(1, '#0a1230');
-    g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    const fillCol = new Array(n * n).fill(null);
-    paths.forEach((p, i) => p.forEach(c => { if (kind[c] !== 2) fillCol[c] = PAL[i]; }));
-    const m = Math.max(1.5, S * .05);
-    for (let c = 0; c < n * n; c++) {
-      const x = X(c) * S, y = Y(c) * S;
-      if (kind[c] === 1) {
-        rr(x + m, y + m, S - 2 * m, S - 2 * m, S * .16); const wg = g.createLinearGradient(x, y, x + S, y + S); wg.addColorStop(0, '#5b6794'); wg.addColorStop(1, '#2b3358'); g.fillStyle = wg; g.fill();
-        rr(x + m + S * .1, y + m + S * .1, S - 2 * m - S * .2, S - 2 * m - S * .2, S * .1); g.fillStyle = 'rgba(0,0,0,.22)'; g.fill();
-        continue;
-      }
-      rr(x + m, y + m, S - 2 * m, S - 2 * m, S * .16); g.fillStyle = 'rgba(8,13,36,.85)'; g.fill();
-      g.strokeStyle = 'rgba(160,180,255,.1)'; g.lineWidth = 1; g.stroke();
-      if (fillCol[c]) { rr(x + m, y + m, S - 2 * m, S - 2 * m, S * .16); g.fillStyle = alpha(fillCol[c], .16); g.fill(); }
-      if (kind[c] === 2) {
-        g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x + S * .06, y + S * .36, S * .88, S * .28); g.fillRect(x + S * .36, y + S * .06, S * .28, S * .88);
-        g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 1.5; g.strokeRect(x + S * .36, y + S * .06, S * .28, S * .88); g.strokeRect(x + S * .06, y + S * .36, S * .88, S * .28);
-      }
-    }
-    // portals (drawn under pipes)
-    const seenP = {};
-    for (let c = 0; c < n * n; c++) if (kind[c] === 3) {
-      const [px, py] = cc(c); const pair = Math.min(c, lv.partner[c]); seenP[pair] = seenP[pair] == null ? Object.keys(seenP).length : seenP[pair];
-      const hue = ['#e2e8f0', '#fcd34d', '#f9a8d4'][seenP[pair] % 3];
-      g.save(); g.strokeStyle = hue; g.lineWidth = Math.max(2, S * .07);
-      g.beginPath(); g.arc(px, py, S * .36, 0, 7); g.stroke(); g.globalAlpha = .6; g.lineWidth = Math.max(1.5, S * .05); g.beginPath(); g.arc(px, py, S * .22, 0, 7); g.stroke(); g.restore();
-    }
-    // pipes
-    const cap = 'round';
-    g.lineCap = cap; g.lineJoin = 'round';
+    const n = lv.n;
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    // finished or drawn pipes tint their squares, as in Flow
+    paths.forEach((p, i) => { if (stroking && i === cur) return; g.fillStyle = alpha(PAL[i], .22); p.forEach(c => g.fillRect(X(c) * S, Y(c) * S, S, S)); });
+    g.strokeStyle = '#6b6b45'; g.lineWidth = 1; g.beginPath();
+    for (let i = 0; i <= n; i++) { const q = Math.min(W - .5, i * S + .5); g.moveTo(q, 0); g.lineTo(q, H); g.moveTo(0, q); g.lineTo(W, q); }
+    g.stroke();
+    g.lineCap = 'round'; g.lineJoin = 'round';
     const pulse = solved ? .5 + .5 * Math.sin((now - winT) / 140) : 0;
-    paths.forEach((p, i) => {
-      if (p.length < 1) return;
-      const col = PAL[i], rs = runs(p);
-      g.save(); g.strokeStyle = alpha(col, .22 + pulse * .2); g.lineWidth = S * (.54 + pulse * .1); rs.forEach(strokeRun); g.strokeStyle = col; g.lineWidth = S * .38;
-      rs.forEach(strokeRun); g.restore();
-      g.strokeStyle = mix(col, .45); g.lineWidth = S * .14; g.globalAlpha = .75; rs.forEach(strokeRun); g.globalAlpha = 1;
-    });
-    // bridge overpasses: redraw the later pass on top with a casing
-    for (let c = 0; c < n * n; c++) if (kind[c] === 2) {
-      let top = null;
-      paths.forEach((p, i) => { for (let j = 1; j < p.length - 1; j++) if (p[j] === c) top = { i, a: p[j - 1], b: p[j + 1] }; });
-      if (!top) continue;
-      const pts = [cc(top.a), cc(c), cc(top.b)].map(q => [(q[0] + cc(c)[0]) / 2, (q[1] + cc(c)[1]) / 2]);
-      const ends = [[(cc(top.a)[0] + cc(c)[0]) / 2, (cc(top.a)[1] + cc(c)[1]) / 2], [(cc(top.b)[0] + cc(c)[0]) / 2, (cc(top.b)[1] + cc(c)[1]) / 2]];
-      g.lineCap = 'butt'; g.strokeStyle = 'rgba(5,8,24,.9)'; g.lineWidth = S * .5; g.beginPath(); g.moveTo(ends[0][0], ends[0][1]); g.lineTo(ends[1][0], ends[1][1]); g.stroke();
-      g.strokeStyle = PAL[top.i]; g.lineWidth = S * .38; g.beginPath(); g.moveTo(ends[0][0], ends[0][1]); g.lineTo(ends[1][0], ends[1][1]); g.stroke();
-      g.strokeStyle = mix(PAL[top.i], .45); g.lineWidth = S * .14; g.globalAlpha = .75; g.stroke(); g.globalAlpha = 1; g.lineCap = cap;
-    }
-    // endpoints
-    lv.ends.forEach((e, i) => {
-      const col = PAL[i], p = paths[i], linked = p.length > 1 && lv.endOf[p[p.length - 1]] === i && p[p.length - 1] !== p[0];
-      e.forEach(c => {
-        const [px, py] = cc(c), r = S * (linked ? .31 : .34);
-        g.save(); g.fillStyle = alpha(col, .22); g.beginPath(); g.arc(px, py, r * 1.28, 0, 7); g.fill();
-        const rg = g.createRadialGradient(px - r * .35, py - r * .4, r * .1, px, py, r); rg.addColorStop(0, mix(col, .75)); rg.addColorStop(.55, col); rg.addColorStop(1, mix(col, .45, [0, 0, 0]));
-        g.fillStyle = rg; g.beginPath(); g.arc(px, py, r, 0, 7); g.fill(); g.restore();
-        g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.5; g.beginPath(); g.arc(px, py, r * .62, Math.PI * 1.1, Math.PI * 1.6); g.stroke();
-      });
-    });
-    if (stroking && cur >= 0 && paths[cur].length) { const h = cc(paths[cur][paths[cur].length - 1]); g.fillStyle = alpha(PAL[cur], .35); g.beginPath(); g.arc(h[0], h[1], S * .5, 0, 7); g.fill(); }
+    paths.forEach((p, i) => { if (p.length < 2) return; g.strokeStyle = PAL[i]; g.lineWidth = S * (.36 + pulse * .08); runs(p).forEach(strokeRun); });
+    lv.ends.forEach((e, i) => e.forEach(c => { const [px, py] = cc(c); g.fillStyle = PAL[i]; g.beginPath(); g.arc(px, py, S * .36, 0, 7); g.fill(); }));
+    if (stroking && cur >= 0 && paths[cur].length) { const h = cc(paths[cur][paths[cur].length - 1]); g.fillStyle = alpha(PAL[cur], .4); g.beginPath(); g.arc(h[0], h[1], S * .55, 0, 7); g.fill(); }
   }
   // draws only when something changed (and briefly after a win)
   function kick() { if (!raf && !dead) raf = requestAnimationFrame(loop); }
@@ -590,37 +527,20 @@ function mount(host, ctx) {
 }
 
 function cover() {
-  const ink = (id, a, b) => '<linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + a + '"/><stop offset="1" stop-color="' + b + '"/></linearGradient>';
-  let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>' +
-    '<radialGradient id="lf-bg" cx=".5" cy=".25" r=".95"><stop offset="0" stop-color="#1b3b73"/><stop offset="1" stop-color="#060d26"/></radialGradient>' +
-    '<linearGradient id="lf-pl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c2a5c"/><stop offset="1" stop-color="#0a1233"/></linearGradient>' +
-    '<filter id="lf-gl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter><filter id="lf-bl"><feGaussianBlur stdDeviation="10"/></filter></defs>' +
-    '<rect width="512" height="512" fill="url(#lf-bg)"/><ellipse cx="256" cy="458" rx="190" ry="20" fill="#000" opacity=".45" filter="url(#lf-bl)"/>' +
-    '<rect x="56" y="64" width="400" height="392" rx="34" fill="url(#lf-pl)" stroke="rgba(160,190,255,.3)" stroke-width="2"/>';
-  const S = 72, ox = 76, oy = 82;
-  for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) o += '<rect x="' + (ox + x * S + 4) + '" y="' + (oy + y * S + 4) + '" width="' + (S - 8) + '" height="' + (S - 8) + '" rx="11" fill="rgba(5,9,28,.8)" stroke="rgba(160,180,255,.12)"/>';
-  const P = (x, y) => (ox + (x + .5) * S) + ',' + (oy + (y + .5) * S);
-  const pipes = [
-    ['#22d3ee', [[0, 0], [2, 0], [2, 2], [0, 2]]], ['#f472b6', [[3, 0], [4, 0], [4, 3], [2, 3]]],
-    ['#fbbf24', [[0, 4], [4, 4]]], ['#a3e635', [[0, 1], [1, 1]]], ['#a78bfa', [[3, 1], [3, 2]]]];
-  pipes.forEach((q, i) => { o += '<polyline points="' + q[1].map(a => P(a[0], a[1])).join(' ') + '" fill="none" stroke="' + q[0] + '" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" opacity=".85" filter="url(#lf-gl)"/>'; });
-  pipes.forEach((q, i) => {
-    const pts = q[1].map(a => P(a[0], a[1])).join(' ');
-    o += '<polyline points="' + pts + '" fill="none" stroke="' + q[0] + '" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><polyline points="' + pts + '" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>';
+  const S = 80, o = 56, at = a => (o + (a[0] + .5) * S) + ',' + (o + (a[1] + .5) * S);
+  let t = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#000"/>';
+  for (let i = 0; i <= 5; i++) t += '<path d="M' + (o + i * S) + ' ' + o + 'v400M' + o + ' ' + (o + i * S) + 'h400" stroke="#6b6b45" stroke-width="3"/>';
+  [['#ff0000', [[0, 0], [0, 4]]], ['#008d00', [[1, 0], [4, 0], [4, 1], [2, 1]]], ['#2147ff', [[1, 1], [1, 3], [3, 3]]], ['#eeee00', [[2, 2], [4, 2], [4, 4]]], ['#ff8000', [[1, 4], [3, 4]]]].forEach(q => {
+    t += '<polyline points="' + q[1].map(at).join(' ') + '" fill="none" stroke="' + q[0] + '" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>';
+    [q[1][0], q[1][q[1].length - 1]].forEach(a => { const p = at(a).split(','); t += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="29" fill="' + q[0] + '"/>'; });
   });
-  pipes.forEach((q, i) => {
-    [q[1][0], q[1][q[1].length - 1]].forEach(a => {
-      const [x, y] = P(a[0], a[1]).split(',').map(Number);
-      o += '<circle cx="' + x + '" cy="' + (y + 3) + '" r="23" fill="#000" opacity=".35"/><circle cx="' + x + '" cy="' + y + '" r="22" fill="' + q[0] + '"/><circle cx="' + (x - 7) + '" cy="' + (y - 8) + '" r="9" fill="#fff" opacity=".5"/>';
-    });
-  });
-  return o + '</svg>';
+  return t + '</svg>';
 }
 
 const G = {
   id: 'link-flow', title: 'Link Flow', tagline: 'Join the pairs. Fill every square.',
-  how: 'Drag from a dot to the matching dot to lay a glowing pipe. Pipes may not cross, and every open square must end up filled. Later packs add walls, bridges and tunnels. 150 levels in five packs.',
-  colors: ['#22c3e6', '#06303f'], kind: 'solo', cat: 'puzzle', players: { min: 1, max: 1 }, modes: [],
+  how: 'Drag from a dot to the matching dot to draw a pipe. Connect every color without crossing and cover the whole board. 150 levels from 5x5 to 9x9.',
+  colors: ['#2147ff', '#000000'], kind: 'solo', cat: 'puzzle', players: { min: 1, max: 1 }, modes: [],
   cover, mount, core: { gen, genAttempt, check, solve, params, COUNT, PAL }
 };
 Arcade.register(G);

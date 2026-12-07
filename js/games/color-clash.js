@@ -1,10 +1,8 @@
 /* Color Clash: a shedding card game. Match color or value, empty your hand first. */
 (function () {
   'use strict';
-  var COL = ['#f0545a', '#2f8cf0', '#2fb673', '#f5b62e'];
-  var LIGHT = ['#ff8f8f', '#7cc0ff', '#7ae6ac', '#ffe08a'];
-  var DARKC = ['#8c1f2c', '#143f8f', '#0d6038', '#9a6406'];
-  var CNAME = ['Ember', 'Tide', 'Moss', 'Sun'];
+  var COL = ['#d72600', '#0956bf', '#379711', '#ecb500'];
+  var CNAME = ['Red', 'Blue', 'Green', 'Yellow'];
   var BLOCK = 10, TURN = 11, PULL = 12, PRISM = 13, PRISM4 = 14;
 
   /* ---------------- rules (pure) ---------------- */
@@ -30,6 +28,11 @@
     if (c[0] === 4) return true;
     if (c[0] === s.color) return true;
     return t[0] !== 4 && c[1] === t[1];
+  }
+  // Official rule: Wild Draw Four only when you hold no card of the current color (stacking +4 on +4 is exempt).
+  function legal(s, h, c) {
+    if (!playable(s, c)) return false;
+    return !(c[1] === PRISM4 && !s.pend && h.some(function (x) { return x[0] === s.color; }));
   }
   function nxt(s, from, steps) {
     return (((from + s.dir * steps) % s.n) + s.n) % s.n;
@@ -94,7 +97,7 @@
       }
       var got = drawCards(s, p, 1);
       ev(s, 'draw', p, { q: got });
-      if (got && playable(s, h[h.length - 1])) s.drawn = h.length - 1;
+      if (got && legal(s, h, h[h.length - 1])) s.drawn = h.length - 1;
       else s.turn = nxt(s, p, 1);
       return s;
     }
@@ -107,13 +110,19 @@
       if (typeof i !== 'number' || i % 1 !== 0 || i < 0 || i >= h.length) return null;
       if (s.drawn >= 0 && i !== s.drawn) return null;
       var c = h[i];
-      if (!playable(s, c)) return null;
+      if (!legal(s, h, c)) return null;
       if (c[0] === 4 && !(a.col === 0 || a.col === 1 || a.col === 2 || a.col === 3)) return null;
       h.splice(i, 1); s.disc.push(c);
       s.drawn = -1; s.vuln = -1; s.moves++;
       s.color = c[0] === 4 ? a.col : c[0];
       var extra = { c: c, col: s.color }, steps = 1, q;
-      if (h.length === 0) { s.winner = p; ev(s, 'play', p, extra); return s; }
+      if (h.length === 0) {
+        // a draw card played as the last card still makes the next player draw
+        if (c[1] === PULL || c[1] === PRISM4) {
+          extra.t = nxt(s, p, 1); extra.tq = drawCards(s, extra.t, s.pend + (c[1] === PULL ? 2 : 4)); s.pend = 0; s.pk = 0;
+        }
+        s.winner = p; ev(s, 'play', p, extra); return s;
+      }
       if (h.length === 1 && !a.uno) s.vuln = p;
       if (c[1] === BLOCK) steps = 2;
       else if (c[1] === TURN) { s.dir = -s.dir; if (s.n === 2) steps = 2; }
@@ -161,24 +170,24 @@
   function ai(s, p, diff) {
     if (s.winner >= 0 || s.turn !== p) return null;
     diff = UNOP[diff] ? diff : 3;
-    var h = s.hands[p], i, legal = [];
+    var h = s.hands[p], i, moves = [];
     if (s.vuln >= 0 && s.vuln !== p && Math.random() < CATP[diff]) return { k: 'catch' };
     if (s.drawn >= 0) {
-      if (!playable(s, h[s.drawn])) return { k: 'pass' };
+      if (!legal(s, h, h[s.drawn])) return { k: 'pass' };
       if (diff >= 4 && h[s.drawn][0] === 4 && h.length > 3 && Math.random() < 0.7) return { k: 'pass' };
       return mkPlay(s, p, s.drawn, diff);
     }
-    for (i = 0; i < h.length; i++) if (playable(s, h[i])) legal.push(i);
-    if (!legal.length) return { k: 'draw' };
+    for (i = 0; i < h.length; i++) if (legal(s, h, h[i])) moves.push(i);
+    if (!moves.length) return { k: 'draw' };
     // stacking: when a penalty is pending, every level adds to it if it can
-    if (s.pend > 0) return mkPlay(s, p, legal[Math.floor(Math.random() * legal.length)], diff);
+    if (s.pend > 0) return mkPlay(s, p, moves[Math.floor(Math.random() * moves.length)], diff);
     if (diff === 1 && Math.random() < 0.12) return { k: 'draw' };
-    if (Math.random() < MIST[diff] || diff === 1) return mkPlay(s, p, legal[Math.floor(Math.random() * legal.length)], diff);
+    if (Math.random() < MIST[diff] || diff === 1) return mkPlay(s, p, moves[Math.floor(Math.random() * moves.length)], diff);
     var nx = nxt(s, p, 1), nc = s.hands[nx].length, best = -1, bs = -1e9, cnt = [0, 0, 0, 0];
     for (i = 0; i < h.length; i++) if (h[i][0] < 4) cnt[h[i][0]]++;
     var wilds = h.filter(function (c) { return c[0] === 4; }).length;
-    for (var k = 0; k < legal.length; k++) {
-      i = legal[k];
+    for (var k = 0; k < moves.length; k++) {
+      i = moves[k];
       var c = h[i], sc = Math.random() * (diff >= 4 ? 1 : 2);
       if (diff === 2) { sc += c[0] === 4 ? -10 : 10; if (best >= 0 && Math.random() < 0.5) continue; }
       else {
@@ -200,7 +209,7 @@
       }
       if (sc > bs) { bs = sc; best = i; }
     }
-    if (best < 0) best = legal[0];
+    if (best < 0) best = moves[0];
     return mkPlay(s, p, best, diff);
   }
   function redact(s, p) {
@@ -226,175 +235,171 @@
   }
 
   /* ---------------- art ---------------- */
-  function starPts(x, y, r) {
-    var pts = [];
-    for (var i = 0; i < 10; i++) {
-      var a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
-      pts.push((x + Math.cos(a) * rr).toFixed(1) + ',' + (y + Math.sin(a) * rr).toFixed(1));
+  var FONT = 'font-family="Arial Black,Arial,Helvetica,sans-serif" font-weight="900"';
+  function txt(x, y, size, fill, t, sw) {
+    return '<text x="' + x + '" y="' + y + '" text-anchor="middle" font-size="' + size + '" ' + FONT + ' font-style="italic" fill="' + fill + '"' +
+      (sw ? ' stroke="#111" stroke-width="' + sw + '" paint-order="stroke" stroke-linejoin="round"' : '') + '>' + t + '</text>';
+  }
+  function miniCard(x, y, w, h, fill) {
+    return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3" fill="' + fill + '" stroke="#111" stroke-width="2"/>';
+  }
+  // the symbol of an action card, centred on (50,75)
+  function symbol(v, fill) {
+    if (v === BLOCK) return '<g fill="none"><circle cx="50" cy="75" r="19" stroke="#111" stroke-width="13"/><path d="M37 88L63 62" stroke="#111" stroke-width="13"/><circle cx="50" cy="75" r="19" stroke="' + fill + '" stroke-width="8"/><path d="M37 88L63 62" stroke="' + fill + '" stroke-width="8"/></g>';
+    if (v === TURN) {
+      var a = 'M31 80C31 66 40 58 55 57V49L73 63L55 77V69C46 69 42 73 41 84Z', st = ' fill="' + fill + '" stroke="#111" stroke-width="3" stroke-linejoin="round"';
+      return '<g transform="rotate(-18 50 75)"><path d="' + a + '" transform="translate(-2 -6)"' + st + '/><path d="' + a + '" transform="rotate(180 50 75) translate(-2 -6)"' + st + '/></g>';
     }
-    return pts.join(' ');
+    if (v === PULL) return miniCard(33, 55, 23, 34, fill) + miniCard(44, 63, 23, 34, fill);
+    return '';
   }
-  function pip(c, x, y, r, f) {
-    if (c === 0) return '<path d="M' + x + ' ' + (y - r) + 'L' + (x + r) + ' ' + (y + r * 0.8) + 'L' + (x - r) + ' ' + (y + r * 0.8) + 'Z" fill="' + f + '"/>';
-    if (c === 1) return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + f + '"/>';
-    if (c === 2) return '<rect x="' + (x - r * 0.9) + '" y="' + (y - r * 0.9) + '" width="' + r * 1.8 + '" height="' + r * 1.8 + '" rx="' + r * 0.3 + '" fill="' + f + '"/>';
-    return '<polygon points="' + starPts(x, y, r * 1.15) + '" fill="' + f + '"/>';
-  }
-  var HEX = 'M50 24L80 42V108L50 126L20 108V42Z';
-  function diamond(cx, cy, r) {
-    var q = [[0, -1, 1, 0], [1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1]], s = '';
-    for (var i = 0; i < 4; i++) {
-      s += '<path d="M' + cx + ' ' + cy + 'L' + (cx + q[i][0] * r) + ' ' + (cy + q[i][1] * r) + 'L' + (cx + q[i][2] * r) + ' ' + (cy + q[i][3] * r) + 'Z" fill="' + COL[i] + '" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>';
-    }
-    return s;
-  }
-  function glyph(v) {
-    var W = 'stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"';
-    if (v === BLOCK) return '<circle cx="50" cy="75" r="21" ' + W + '/><path d="M35 90L65 60" ' + W + '/>';
-    if (v === TURN) return '<path d="M30 62H68M58 51L69 62L58 73M70 90H32M42 79L31 90L42 101" ' + W + '/>';
-    if (v === PULL) return '<rect x="30" y="48" width="26" height="38" rx="5" fill="#fff" opacity=".55" transform="rotate(-10 43 67)"/><rect x="44" y="52" width="26" height="38" rx="5" fill="#fff" transform="rotate(8 57 71)"/><text x="50" y="114" text-anchor="middle" font-size="19" font-weight="800" fill="#fff">+2</text>';
-    if (v === PRISM) return diamond(50, 75, 29);
-    return diamond(50, 68, 23) + '<text x="50" y="114" text-anchor="middle" font-size="19" font-weight="800" fill="#fff">+4</text>';
-  }
-  var VTXT = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
   function face(c) {
-    var wild = c[0] === 4, k = c[0], v = c[1], g = '';
-    var field;
+    var wild = c[0] === 4, k = c[0], v = c[1];
+    var base = wild ? '#17171a' : COL[k], mid, corner;
+    var s = '<svg viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="98" height="148" rx="11" fill="#fff" stroke="#9a9a9a" stroke-width="1"/><rect x="7" y="7" width="86" height="136" rx="7" fill="' + base + '"/>';
     if (wild) {
-      field = '<clipPath id="ccw"><rect x="7" y="7" width="86" height="136" rx="9"/></clipPath><g clip-path="url(#ccw)"><rect x="7" y="7" width="43" height="68" fill="' + COL[0] + '"/><rect x="50" y="7" width="43" height="68" fill="' + COL[1] + '"/><rect x="7" y="75" width="43" height="68" fill="' + COL[3] + '"/><rect x="50" y="75" width="43" height="68" fill="' + COL[2] + '"/></g>';
-    } else {
-      field = '<rect x="7" y="7" width="86" height="136" rx="9" fill="url(#ccg' + k + ')"/>';
-    }
-    var defs = wild ? '' : '<linearGradient id="ccg' + k + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + LIGHT[k] + '"/><stop offset=".45" stop-color="' + COL[k] + '"/><stop offset="1" stop-color="' + DARKC[k] + '"/></linearGradient>';
-    var mid;
+      var q = ['M50 75L50 25A31 50 0 0 1 81 75Z', 'M50 75L81 75A31 50 0 0 1 50 125Z', 'M50 75L50 125A31 50 0 0 1 19 75Z', 'M50 75L19 75A31 50 0 0 1 50 25Z'], qc = [COL[1], COL[2], COL[3], COL[0]];
+      s += '<g transform="rotate(35 50 75)">' + q.map(function (d, i) { return '<path d="' + d + '" fill="' + qc[i] + '"/>'; }).join('') + '<ellipse cx="50" cy="75" rx="31" ry="50" fill="none" stroke="#fff" stroke-width="3"/></g>';
+    } else s += '<ellipse cx="50" cy="75" rx="33" ry="56" fill="#fff" transform="rotate(35 50 75)"/>';
     if (v < 10) {
-      mid = '<text x="50" y="92" text-anchor="middle" font-size="52" font-weight="900" fill="#fff" font-family="Trebuchet MS,Segoe UI,Arial,sans-serif">' + VTXT[v] + '</text>' +
-        ((v === 6 || v === 9) ? '<rect x="38" y="99" width="24" height="4" rx="2" fill="' + LIGHT[k] + '"/>' : '');
-    } else mid = glyph(v);
-    var label = v < 10 ? VTXT[v] : (v === BLOCK ? 'B' : v === TURN ? 'T' : v === PULL ? '+2' : v === PRISM ? '' : '+4');
-    var corner = function (rot) {
-      return '<g transform="' + rot + '"><text x="17" y="25" text-anchor="middle" font-size="' + (label.length > 1 ? 13 : 16) + '" font-weight="900" fill="#fff" font-family="Trebuchet MS,Segoe UI,Arial,sans-serif">' + label + '</text>' +
-        (wild ? '<polygon points="17,31 23,37 17,43 11,37" fill="#fff"/>' : pip(k, 17, 38, 5.5, '#fff')) + '</g>';
-    };
-    g = '<svg viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg"><defs>' + defs +
-      '<linearGradient id="ccb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2150"/><stop offset="1" stop-color="#0f0b24"/></linearGradient></defs>' +
-      '<rect x="1.5" y="1.5" width="97" height="147" rx="13" fill="url(#ccb)" stroke="rgba(255,255,255,.35)" stroke-width="1.2"/>' + field +
-      '<path d="' + HEX + '" fill="rgba(12,7,34,.8)" stroke="rgba(255,255,255,.55)" stroke-width="1.5" stroke-linejoin="round"/>' + mid +
-      corner('') + corner('rotate(180 50 75)') +
-      '<path d="M7 7H93V52Q50 36 7 66Z" fill="#fff" opacity=".14"/></svg>';
-    return g;
+      mid = txt(48, 95, 58, base, v, 5) + (v === 6 || v === 9 ? '<rect x="35" y="101" width="28" height="6" fill="' + base + '" stroke="#111" stroke-width="2"/>' : '');
+      corner = txt(19, 30, 21, '#fff', v, 3) + (v === 6 || v === 9 ? '<rect x="13" y="33" width="11" height="2.5" fill="#fff"/>' : '');
+    } else if (v === PRISM) {
+      mid = ''; corner = '<ellipse cx="18" cy="23" rx="7" ry="11" transform="rotate(35 18 23)" fill="' + COL[1] + '" stroke="#fff" stroke-width="2"/>';
+    } else if (v === PRISM4) {
+      mid = miniCard(40, 48, 20, 30, COL[1]) + miniCard(54, 57, 20, 30, COL[2]) + miniCard(27, 63, 20, 30, COL[3]) + miniCard(41, 73, 20, 30, COL[0]);
+      corner = txt(20, 29, 18, '#fff', '+4', 3);
+    } else {
+      mid = symbol(v, base);
+      corner = v === PULL ? txt(20, 29, 18, '#fff', '+2', 3) : '<g transform="translate(18 23) scale(.4) translate(-50 -75)">' + symbol(v, '#fff') + '</g>';
+    }
+    return s + mid + '<g>' + corner + '</g><g transform="rotate(180 50 75)">' + corner + '</g></svg>';
   }
   function back() {
-    return '<svg viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ccbk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d3fd6"/><stop offset="1" stop-color="#25104f"/></linearGradient></defs>' +
-      '<rect x="1.5" y="1.5" width="97" height="147" rx="13" fill="#120a2a" stroke="rgba(255,255,255,.35)" stroke-width="1.2"/><rect x="7" y="7" width="86" height="136" rx="9" fill="url(#ccbk)"/>' +
-      '<g fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2"><circle cx="50" cy="75" r="30"/><circle cx="50" cy="75" r="20"/><path d="M50 30L80 75L50 120L20 75Z"/></g>' +
-      '<circle cx="50" cy="75" r="9" fill="#fff" opacity=".85"/><path d="M7 7H93V52Q50 36 7 66Z" fill="#fff" opacity=".12"/></svg>';
+    return '<svg viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="98" height="148" rx="11" fill="#fff" stroke="#9a9a9a" stroke-width="1"/><rect x="7" y="7" width="86" height="136" rx="7" fill="#17171a"/>' +
+      '<ellipse cx="50" cy="75" rx="32" ry="55" fill="' + COL[0] + '" transform="rotate(35 50 75)"/><g transform="rotate(-20 50 75)">' + txt(48, 84, 24, COL[3], 'CLASH', 5) + '</g></svg>';
   }
   function cover() {
-    var cards = [[-38, 2], [-19, 0], [0, 1], [19, 3], [38, 4]], s = '';
-    cards.forEach(function (c) {
-      var k = c[1], fill = k < 4 ? 'url(#cvg' + k + ')' : '#241a4d';
-      s += '<g transform="rotate(' + c[0] + ' 256 560)" filter="url(#cvs)"><rect x="176" y="150" width="160" height="236" rx="20" fill="#130c2c" stroke="#fff" stroke-opacity=".4" stroke-width="2"/>' +
-        '<rect x="188" y="162" width="136" height="212" rx="13" fill="' + fill + '"/>';
-      if (k === 4) {
-        s += '<clipPath id="cvw"><rect x="188" y="162" width="136" height="212" rx="13"/></clipPath><g clip-path="url(#cvw)"><rect x="188" y="162" width="68" height="106" fill="' + COL[0] + '"/><rect x="256" y="162" width="68" height="106" fill="' + COL[1] + '"/><rect x="188" y="268" width="68" height="106" fill="' + COL[3] + '"/><rect x="256" y="268" width="68" height="106" fill="' + COL[2] + '"/></g>';
-      }
-      s += '<path d="M256 188L302 216V320L256 348L210 320V216Z" fill="#0d0723" opacity=".82" stroke="#fff" stroke-opacity=".6" stroke-width="2.5"/>';
-      s += k < 4 ? pip(k, 256, 268, 26, '#fff') : '<polygon points="256,236 288,268 256,300 224,268" fill="#fff"/>';
-      s += '<path d="M188 162H324V240Q256 214 188 256Z" fill="#fff" opacity=".16"/></g>';
-    });
-    var defs = '';
-    for (var k = 0; k < 4; k++) defs += '<linearGradient id="cvg' + k + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + LIGHT[k] + '"/><stop offset=".5" stop-color="' + COL[k] + '"/><stop offset="1" stop-color="' + DARKC[k] + '"/></linearGradient>';
-    return '<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><defs>' + defs +
-      '<radialGradient id="cvbg" cx=".5" cy=".42" r=".8"><stop offset="0" stop-color="#5a2fb8"/><stop offset=".6" stop-color="#2a1262"/><stop offset="1" stop-color="#10062d"/></radialGradient>' +
-      '<radialGradient id="cvglow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#b58cff" stop-opacity=".55"/><stop offset="1" stop-color="#b58cff" stop-opacity="0"/></radialGradient>' +
-      '<filter id="cvs" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#05010f" flood-opacity=".6"/></filter></defs>' +
-      '<rect width="512" height="512" fill="url(#cvbg)"/><ellipse cx="256" cy="300" rx="250" ry="200" fill="url(#cvglow)"/>' + s + '</svg>';
+    var cards = [[-32, [2, 12]], [-16, [3, 11]], [0, [0, 7]], [16, [1, 10]], [32, [4, 14]]];
+    return '<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="#12603a"/><ellipse cx="256" cy="256" rx="230" ry="200" fill="#17734a"/>' +
+      cards.map(function (c) { return '<g transform="rotate(' + c[0] + ' 256 560)"><rect x="180" y="146" width="160" height="236" rx="18" fill="#000" opacity=".25"/>' + face(c[1]).replace('<svg ', '<svg x="176" y="138" width="160" height="240" ') + '</g>'; }).join('') + '</svg>';
   }
 
   /* ---------------- client ---------------- */
-  var CSS = '.g-color-clash{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;color:#fff;font-family:Inter,"Segoe UI",system-ui,sans-serif;background:radial-gradient(120% 80% at 50% 30%,#3a1d7a 0%,#1d0f45 55%,#0e0724 100%);user-select:none;-webkit-user-select:none;touch-action:manipulation}' +
-    '.g-color-clash .opps{display:flex;justify-content:center;gap:10px;padding:10px 8px 0;min-height:84px}' +
-    '.g-color-clash .opp{flex:1;max-width:130px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:7px 8px;text-align:center;transition:box-shadow .2s,border-color .2s,background .2s}' +
-    '.g-color-clash .opp.turn{border-color:#ffd966;box-shadow:0 0 0 2px rgba(255,217,102,.35),0 0 22px rgba(255,217,102,.35);background:rgba(255,255,255,.12)}' +
-    '.g-color-clash .opp b{display:block;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-    '.g-color-clash .bk{position:relative;height:34px;margin-top:5px}' +
-    '.g-color-clash .bk i{position:absolute;top:0;width:22px;height:33px;border-radius:4px;box-shadow:0 2px 4px rgba(0,0,0,.4)}' +
-    '.g-color-clash .bk i svg{width:100%;height:100%;display:block}' +
-    '.g-color-clash .cnt{font-size:12px;opacity:.85;margin-top:2px}.g-color-clash .cnt.one{color:#ffd966;font-weight:700;opacity:1}' +
-    '.g-color-clash .table{flex:1;position:relative;min-height:150px}' +
-    '.g-color-clash .deck,.g-color-clash .pile{position:absolute;top:50%;width:76px;height:114px;margin-top:-57px}' +
-    '.g-color-clash .deck{left:calc(50% - 94px);cursor:pointer}.g-color-clash .pile{left:calc(50% + 18px)}' +
-    '.g-color-clash .deck .st{position:absolute;inset:0;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}.g-color-clash .st svg,.g-color-clash .pile svg{width:100%;height:100%;display:block}' +
-    '.g-color-clash .deck .st:nth-child(1){transform:translate(-3px,3px)}.g-color-clash .deck .st:nth-child(2){transform:translate(-1.5px,1.5px)}' +
-    '.g-color-clash .deck small{position:absolute;left:0;right:0;bottom:-20px;text-align:center;font-size:12px;opacity:.75}' +
-    '.g-color-clash .pile .pc{position:absolute;inset:0;filter:drop-shadow(0 4px 8px rgba(0,0,0,.55))}' +
-    '.g-color-clash .ring{position:absolute;left:calc(50% + 6px);top:50%;width:100px;height:140px;margin:-70px 0 0 0;border-radius:22px;transition:box-shadow .3s;pointer-events:none}' +
-    '.g-color-clash .cur{position:absolute;left:calc(50% + 18px);width:76px;top:calc(50% + 66px);text-align:center;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:5px}' +
-    '.g-color-clash .cur svg{width:14px;height:14px}' +
-    '.g-color-clash .dir{position:absolute;left:50%;top:10px;margin-left:-22px;width:44px;height:20px;opacity:.55;transition:transform .35s}' +
-    '.g-color-clash .msg{text-align:center;font-size:14px;font-weight:600;min-height:20px;padding:0 12px;opacity:.95}' +
-    '.g-color-clash .acts{display:flex;justify-content:center;gap:10px;min-height:52px;align-items:center;padding:4px 10px}' +
-    '.g-color-clash .acts button{min-height:44px;padding:0 20px;border-radius:22px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font:700 14px/1 inherit;cursor:pointer}' +
-    '.g-color-clash .acts button.hot{background:linear-gradient(180deg,#ffd966,#f0a81c);color:#2a1a00;border-color:#ffe9a8;box-shadow:0 0 18px rgba(255,200,60,.5)}' +
-    '.g-color-clash .acts button.bad{background:linear-gradient(180deg,#ff6a72,#d92b3d);border-color:#ff9aa2}' +
-    '.g-color-clash .hand{position:relative;height:150px;flex:none;margin-bottom:max(8px,env(safe-area-inset-bottom))}' +
-    '.g-color-clash .hc{position:absolute;bottom:22px;transform-origin:50% 100%;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .2s;cursor:pointer;border-radius:12% / 8%;box-shadow:0 5px 9px rgba(0,0,0,.45)}' +
-    '.g-color-clash .hc svg{width:100%;height:100%;display:block}' +
-    '.g-color-clash .hc.dim{opacity:.5}.g-color-clash .hc.ok{box-shadow:0 0 12px rgba(255,255,255,.6),0 5px 9px rgba(0,0,0,.45)}' +
-    '.g-color-clash .fly{position:absolute;left:0;top:0;z-index:30;pointer-events:none;border-radius:12% / 8%;box-shadow:0 8px 14px rgba(0,0,0,.45)}.g-color-clash .fly svg{width:100%;height:100%;display:block}' +
-    '.g-color-clash .sheet{position:absolute;inset:0;z-index:40;background:rgba(8,3,22,.72);display:flex;align-items:flex-end;justify-content:center}' +
-    '.g-color-clash .sheet[hidden]{display:none}' +
-    '.g-color-clash .sheet .in{width:100%;max-width:440px;background:#1b1040;border-radius:22px 22px 0 0;padding:18px 16px max(20px,env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.2);animation:ccup .25s cubic-bezier(.2,.8,.2,1)}' +
-    '.g-color-clash .sheet h3{margin:0 0 14px;text-align:center;font-size:15px;font-weight:700;opacity:.9}' +
-    '.g-color-clash .sheet .g4{display:grid;grid-template-columns:1fr 1fr;gap:10px}' +
-    '.g-color-clash .sheet button{min-height:64px;border:0;border-radius:16px;color:#fff;font:800 16px/1 inherit;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 4px 10px rgba(0,0,0,.4)}' +
-    '.g-color-clash .sheet button svg{width:22px;height:22px}' +
-    '.g-color-clash .toast{position:absolute;left:50%;top:44%;z-index:35;transform:translate(-50%,-50%);padding:8px 16px;border-radius:20px;background:rgba(20,10,50,.9);border:1px solid rgba(255,255,255,.3);font-weight:700;font-size:14px;pointer-events:none;animation:ccfade 1.4s forwards}' +
-    '@keyframes ccup{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}@keyframes ccfade{0%{opacity:0;transform:translate(-50%,-30%)}15%{opacity:1;transform:translate(-50%,-50%)}80%{opacity:1}100%{opacity:0}}' +
-    '@keyframes ccshake{0%,100%{translate:0}25%{translate:-6px}75%{translate:6px}}.g-color-clash .shake{animation:ccshake .28s}' +
-    '@media(min-width:700px){.g-color-clash .deck{left:calc(50% - 110px)}.g-color-clash .pile{left:calc(50% + 34px)}.g-color-clash .ring{left:calc(50% + 22px)}.g-color-clash .cur{left:calc(50% + 34px)}}';
+  var CSS = [
+    '{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;color:#fff;font-family:Inter,"Segoe UI",system-ui,sans-serif;background:#145c3a;user-select:none;-webkit-user-select:none;touch-action:manipulation}',
+    ' .opps{display:flex;justify-content:center;gap:8px;padding:10px 8px 0}',
+    ' .opp{flex:1;max-width:140px;min-width:0;background:#0d3f28;border:3px solid transparent;border-radius:12px;padding:5px 6px 6px;text-align:center}',
+    ' .opp.turn{border-color:#ffd51f;background:#0a2f1e}',
+    ' .opp b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    ' .bk{position:relative;height:36px;margin-top:4px}',
+    ' .bk i{position:absolute;top:0;width:23px;height:35px}',
+    ' svg{display:block}',
+    ' .bk i svg{width:100%;height:100%}',
+    ' .cnt{font-size:12px;margin-top:3px;font-weight:600}',
+    ' .cnt.one{color:#ffd51f;font-weight:800}',
+    ' .said{font-size:11px;line-height:14px;min-height:28px;margin-top:3px;color:#cfe8da}',
+    ' .table{flex:1;position:relative;min-height:170px}',
+    ' .deck{position:absolute;top:50%;left:calc(50% - 102px);width:84px;height:126px;margin-top:-70px;cursor:pointer;border-radius:10px}',
+    ' .pile{position:absolute;top:50%;left:calc(50% + 18px);width:84px;height:126px;margin-top:-70px}',
+    ' .deck.can{outline:4px solid #ffd51f;outline-offset:6px}',
+    ' .st{position:absolute;inset:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}',
+    ' .pc{position:absolute;inset:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}',
+    ' .st svg{width:100%;height:100%}',
+    ' .pile svg{width:100%;height:100%}',
+    ' .st:nth-child(1){transform:translate(-4px,4px)}',
+    ' .st:nth-child(2){transform:translate(-2px,2px)}',
+    ' .deck small{position:absolute;left:-10px;right:-10px;top:calc(100% + 11px);text-align:center;font-size:13px;font-weight:700}',
+    ' .cur{position:absolute;left:calc(50% + 18px);width:84px;top:calc(50% + 66px);text-align:center;font-size:13px;font-weight:800;border-radius:12px;line-height:22px;border:2px solid #fff;box-sizing:border-box}',
+    ' .dir{position:absolute;left:8px;right:8px;top:6px;text-align:center;font-size:12px;color:#cfe8da}',
+    ' .log{text-align:center;font-size:14px;min-height:20px;padding:0 12px;color:#e6f5ec}',
+    ' .msg{align-self:center;text-align:center;font-size:15px;font-weight:800;margin:6px 10px 0;padding:6px 18px;border-radius:18px;background:#0d3f28}',
+    ' .msg.me{background:#ffd51f;color:#1c1500}',
+    ' .acts{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;min-height:56px;align-items:center;padding:4px 10px}',
+    ' .acts button{min-height:44px;padding:0 20px;border-radius:22px;border:2px solid #fff;background:transparent;color:#fff;font:800 14px/1 inherit;cursor:pointer}',
+    ' .acts button.hot{background:#ffd51f;color:#1c1500;border-color:#ffd51f}',
+    ' .acts button.bad{background:#d72600}',
+    ' .hand{position:relative;height:158px;flex:none;margin-bottom:max(8px,env(safe-area-inset-bottom))}',
+    ' .hand.two{height:214px}',
+    ' .hc{position:absolute;transition:transform .15s;cursor:pointer;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}',
+    ' .hc svg{width:100%;height:100%}',
+    ' .hc.dim{filter:brightness(.55)}',
+    ' .fly{position:absolute;left:0;top:0;z-index:30;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))}',
+    ' .fly svg{width:100%;height:100%}',
+    ' .sheet{position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}',
+    ' .sheet[hidden]{display:none}',
+    ' .sheet .in{width:280px;background:#17171a;border:3px solid #fff;border-radius:18px;padding:16px}',
+    ' .sheet h3{margin:0 0 12px;text-align:center;font-size:16px}',
+    ' .sheet .g4{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+    ' .sheet button{min-height:76px;border:0;border-radius:12px;font:800 17px/1 inherit;cursor:pointer}',
+    ' .toast{position:absolute;left:50%;top:40%;z-index:35;transform:translate(-50%,-50%);padding:10px 20px;border-radius:12px;background:#17171a;border:3px solid #fff;font-weight:800;font-size:16px;white-space:nowrap;pointer-events:none;animation:ccfade 1.7s forwards}'
+  ].map(function (r) { return '.g-color-clash' + (r.charAt(0) === '{' ? '' : '') + r; }).join('') +
+    '@keyframes ccfade{0%{opacity:0;scale:.8}12%{opacity:1;scale:1}85%{opacity:1}100%{opacity:0}}' +
+    '@keyframes ccshake{0%,100%{translate:0}25%{translate:-6px}75%{translate:6px}}.g-color-clash .shake{animation:ccshake .28s}';
+  var INK = ['#fff', '#fff', '#fff', '#1c1500'];
+
+  function cardName(c, col) {
+    var v = c[1];
+    if (c[0] === 4) return (v === PRISM4 ? 'Wild Draw Four' : 'Wild') + ', chose ' + CNAME[col];
+    return CNAME[c[0]] + ' ' + (v === BLOCK ? 'Skip' : v === TURN ? 'Reverse' : v === PULL ? 'Draw Two' : v);
+  }
 
   function mount(el, ctx) {
     Arcade.css(CSS);
     var root = document.createElement('div');
     root.className = 'g-color-clash';
     el.appendChild(root);
-    root.innerHTML = '<div class="opps"></div><div class="table"><div class="ring"></div><div class="dir"></div><div class="deck"></div><div class="pile"></div><div class="cur"></div></div><div class="msg"></div><div class="acts"></div><div class="hand"></div><div class="sheet" hidden></div>';
+    root.innerHTML = '<div class="opps"></div><div class="table"><div class="dir"></div><div class="deck"></div><div class="pile"></div><div class="cur"></div></div><div class="log"></div><div class="msg"></div><div class="acts"></div><div class="hand"></div><div class="sheet" hidden></div>';
     var q = function (c) { return root.querySelector('.' + c); };
-    var oppsEl = q('opps'), deckEl = q('deck'), pileEl = q('pile'), ringEl = q('ring'), curEl = q('cur'), dirEl = q('dir'), msgEl = q('msg'), actsEl = q('acts'), handEl = q('hand'), sheetEl = q('sheet');
+    var oppsEl = q('opps'), deckEl = q('deck'), pileEl = q('pile'), curEl = q('cur'), dirEl = q('dir'), logEl = q('log'), msgEl = q('msg'), actsEl = q('acts'), handEl = q('hand'), sheetEl = q('sheet');
     var me = ctx.me >= 0 ? ctx.me : 0;
-    var S = null, armed = false, lastN = -1, tapPt = null, dead = false, timers = [], chips = {};
-    dirEl.innerHTML = '<svg viewBox="0 0 44 20" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10H38M30 3L38 10L30 17"/></svg>';
+    var S = null, armed = false, lastN = -1, tapPt = null, dead = false, timers = [], chips = {}, said = {};
     function later(f, ms) { var t = setTimeout(function () { if (!dead) f(); }, ms); timers.push(t); }
-    function rel(r) { var b = root.getBoundingClientRect(); return { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2 }; }
-    function pt(e) { return rel(e.getBoundingClientRect()); }
-    function fly(html, a, b, w, h, dur, delay, cb, rot) {
+    function pt(e) { var r = e.getBoundingClientRect(), b = root.getBoundingClientRect(); return { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2 }; }
+    function fly(html, a, b, w, h, dur, delay, cb) {
       var f = document.createElement('div');
       f.className = 'fly'; f.style.width = w + 'px'; f.style.height = h + 'px'; f.innerHTML = html; root.appendChild(f);
-      var from = 'translate(' + (a.x - w / 2) + 'px,' + (a.y - h / 2) + 'px) rotate(0deg) scale(.8)';
-      var to = 'translate(' + (b.x - w / 2) + 'px,' + (b.y - h / 2) + 'px) rotate(' + (rot || 0) + 'deg) scale(1)';
+      var from = 'translate(' + (a.x - w / 2) + 'px,' + (a.y - h / 2) + 'px)', to = 'translate(' + (b.x - w / 2) + 'px,' + (b.y - h / 2) + 'px)';
       f.style.transform = from;
-      var an = f.animate([{ transform: from }, { transform: to }], { duration: dur, delay: delay || 0, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+      var an = f.animate([{ transform: from }, { transform: to }], { duration: dur, delay: delay || 0, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
       an.onfinish = function () { f.remove(); if (cb && !dead) cb(); };
     }
-    function toast(t) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; root.appendChild(d); later(function () { d.remove(); }, 1400); }
+    function toast(t) { var old = root.querySelector('.toast'); if (old) old.remove(); var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; root.appendChild(d); later(function () { d.remove(); }, 1700); }
     function shake(e) { e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); }
+    function who(p) { return p === me ? 'You' : ctx.name(p); }
+    function draws(p, k) { return who(p) + (p === me ? ' draw ' : ' draws ') + k; }
+    function canMove(s) { var h = s.hands[me]; return h.some(function (c) { return legal(s, h, c); }); }
 
+    // one plain sentence about the last thing that happened
+    function note(s) {
+      var L = s.last, t = '', short = '';
+      if (!L || L.k === 'deal') return;
+      if (L.k === 'play') {
+        short = 'played ' + cardName(L.c, L.col); t = who(L.p) + ' ' + short;
+        if (L.tq) t += '. ' + draws(L.t, L.tq);
+      } else if (L.k === 'draw') { short = 'drew a card'; t = who(L.p) + ' ' + short; }
+      else if (L.k === 'take') { short = 'drew ' + L.q + ' cards'; t = who(L.p) + ' ' + short; }
+      else if (L.k === 'pass') { short = 'drew and passed'; t = who(L.p) + ' ' + short; }
+      else if (L.k === 'uno') { short = 'called last card'; t = who(L.p) + ' ' + short; }
+      else if (L.k === 'catch') { short = 'caught, drew 2'; t = (L.p === me ? 'You were' : ctx.name(L.p) + ' was') + ' caught without calling and drew 2'; }
+      logEl.textContent = t;
+      said[L.p] = short;
+    }
     function renderOpps(s) {
       oppsEl.textContent = ''; chips = {};
-      for (var p = 0; p < s.n; p++) {
-        if (p === me) continue;
+      // seats in turn order, starting after you
+      for (var k = 1; k < s.n; k++) {
+        var p = (me + k) % s.n;
         var d = document.createElement('div');
         d.className = 'opp' + (s.turn === p && s.winner < 0 ? ' turn' : '');
         var b = document.createElement('b'); b.textContent = ctx.name(p); d.appendChild(b);
         var bk = document.createElement('div'); bk.className = 'bk';
-        var cnt = s.hands[p].length, shown = Math.min(cnt, 7), w = 22 + (shown - 1) * 9;
-        var h = '';
+        var cnt = s.hands[p].length, shown = Math.min(cnt, 7), w = 23 + (shown - 1) * 9, h = '';
         for (var i = 0; i < shown; i++) h += '<i style="left:calc(50% - ' + (w / 2) + 'px + ' + i * 9 + 'px)">' + back() + '</i>';
         bk.innerHTML = h; d.appendChild(bk);
         var c = document.createElement('div'); c.className = 'cnt' + (cnt === 1 ? ' one' : '');
         c.textContent = cnt + (cnt === 1 ? ' card' : ' cards'); d.appendChild(c);
+        var sd = document.createElement('div'); sd.className = 'said'; sd.textContent = said[p] || ''; d.appendChild(sd);
         oppsEl.appendChild(d); chips[p] = d;
       }
     }
@@ -403,81 +408,89 @@
       ix.sort(function (a, b) { return (h[a][0] - h[b][0]) || (h[a][1] - h[b][1]); });
       return ix;
     }
+    function whyNot(s, c) {
+      if (s.turn !== me) return 'Not your turn';
+      if (s.pend > 0) return 'Stack a +' + (s.pk === PULL ? 2 : 4) + ' or draw ' + s.pend;
+      if (s.drawn >= 0) return 'Only the card you drew';
+      if (c[1] === PRISM4) return 'You still have a ' + CNAME[s.color] + ' card';
+      return 'Match ' + CNAME[s.color] + ' or the symbol';
+    }
     function renderHand(s, prev, newDelay) {
       var h = s.hands[me], n = h.length, W = handEl.clientWidth || 360;
       handEl.textContent = '';
-      var cw = Math.min(78, Math.max(56, W * 0.2)), ch = cw * 1.5;
-      var step = n > 1 ? Math.min(cw * 0.78, (W - cw - 30) / (n - 1)) : 0;
-      var total = step * (n - 1) + cw, x0 = (W - total) / 2;
+      var rows = 1, cw = Math.min(80, Math.max(58, W * 0.2));
+      if (n > 1 && (W - cw - 16) / (n - 1) < 30) { rows = 2; cw = 62; }
+      handEl.classList.toggle('two', rows === 2);
+      var ch = cw * 1.5, per = Math.ceil(n / rows);
       var prevLen = prev && prev.hands[me] ? prev.hands[me].length : (prev ? n : 0);
-      var myTurn = s.turn === me && s.winner < 0, dk = pt(deckEl), ix = order(h), k;
-      for (k = 0; k < ix.length; k++) {
-        (function (k, i) {
-          var c = h[i], e = document.createElement('div');
-          var mid = k - (n - 1) / 2, rot = mid * Math.min(4, 26 / Math.max(n, 1)), dy = mid * mid * (n > 8 ? 0.4 : 0.9);
-          var ok = myTurn && playable(s, c) && (s.drawn < 0 || s.drawn === i);
-          var base = 'translateY(' + (dy + (ok ? -14 : 0)) + 'px) rotate(' + rot + 'deg)';
-          e.className = 'hc' + (ok ? ' ok' : (myTurn ? ' dim' : ''));
-          e.style.cssText = 'left:' + (x0 + k * step) + 'px;width:' + cw + 'px;height:' + ch + 'px;transform:' + base + ';z-index:' + k;
-          e.innerHTML = face(c);
-          e.onclick = function (ev) {
-            tapPt = pt(e);
-            if (!ok) { ctx.sfx('bad'); shake(e); return; }
-            if (c[0] === 4) { openSheet(i); return; }
-            ctx.sfx('tap'); ctx.send({ k: 'play', i: i, uno: armed && n === 2 });
-          };
-          handEl.appendChild(e);
-          if (i >= prevLen) {
-            var r = e.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-            var b = root.getBoundingClientRect();
-            var dx = dk.x + b.left - cx, dyy = dk.y + b.top - cy;
-            var kk = i - prevLen;
-            e.animate([{ transform: 'translate(' + dx + 'px,' + dyy + 'px) rotate(0deg) scale(.75)', opacity: 0.2 }, { transform: base, opacity: 1 }], { duration: 420, delay: (newDelay || 0) + kk * 70, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
-          }
-        })(k, ix[k]);
-      }
+      var myTurn = s.turn === me && s.winner < 0, dk = pt(deckEl);
+      order(h).forEach(function (i, k) {
+        var row = Math.floor(k / per), inRow = row === rows - 1 ? n - per * row : per, col = k - per * row;
+        var step = inRow > 1 ? Math.min(cw * 0.8, (W - cw - 16) / (inRow - 1)) : 0;
+        var x0 = (W - step * (inRow - 1) - cw) / 2;
+        var c = h[i], e = document.createElement('div');
+        var ok = myTurn && legal(s, h, c) && (s.drawn < 0 || s.drawn === i);
+        var base = 'translateY(' + (ok ? -14 : 0) + 'px)';
+        e.className = 'hc' + (ok ? ' ok' : (myTurn ? ' dim' : ''));
+        e.style.cssText = 'left:' + (x0 + col * step) + 'px;top:' + (20 + row * 90) + 'px;width:' + cw + 'px;height:' + ch + 'px;transform:' + base + ';z-index:' + k;
+        e.innerHTML = face(c);
+        e.onclick = function () {
+          tapPt = pt(e);
+          if (!ok) { ctx.sfx('bad'); shake(e); toast(whyNot(s, c)); return; }
+          if (c[0] === 4) { openSheet(i); return; }
+          ctx.sfx('tap'); ctx.send({ k: 'play', i: i, uno: armed && n === 2 });
+        };
+        handEl.appendChild(e);
+        if (i >= prevLen) {
+          var r = e.getBoundingClientRect(), b = root.getBoundingClientRect();
+          var dx = dk.x + b.left - r.left - r.width / 2, dy = dk.y + b.top - r.top - r.height / 2;
+          e.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: base }], { duration: 450, delay: (newDelay || 0) + (i - prevLen) * 120, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'backwards' });
+        }
+      });
     }
     function openSheet(i) {
-      var h = '<div class="in"><h3>Choose the next color</h3><div class="g4">';
-      for (var c = 0; c < 4; c++) h += '<button data-c="' + c + '" style="background:linear-gradient(180deg,' + LIGHT[c] + ',' + COL[c] + ' 55%,' + DARKC[c] + ')"><svg viewBox="0 0 20 20">' + pip(c, 10, 10, 8, '#fff') + '</svg>' + CNAME[c] + '</button>';
+      var h = '<div class="in"><h3>Choose a color</h3><div class="g4">';
+      for (var c = 0; c < 4; c++) h += '<button data-c="' + c + '" style="background:' + COL[c] + ';color:' + INK[c] + '">' + CNAME[c] + '</button>';
       sheetEl.innerHTML = h + '</div></div>'; sheetEl.hidden = false;
       sheetEl.onclick = function (e) {
         var b = e.target.closest ? e.target.closest('button') : null;
         if (b) {
-          var col = +b.getAttribute('data-c');
           sheetEl.hidden = true; ctx.sfx('tap');
-          ctx.send({ k: 'play', i: i, col: col, uno: armed && S && S.hands[me].length === 2 });
+          ctx.send({ k: 'play', i: i, col: +b.getAttribute('data-c'), uno: armed && S && S.hands[me].length === 2 });
         } else if (e.target === sheetEl) sheetEl.hidden = true;
       };
     }
     function renderTable(s) {
-      var t = top(s);
-      pileEl.innerHTML = '<div class="pc">' + face(t) + '</div>';
-      ringEl.style.boxShadow = '0 0 0 3px ' + COL[s.color] + ',0 0 30px 6px ' + COL[s.color] + '99';
-      curEl.innerHTML = '<svg viewBox="0 0 20 20">' + pip(s.color, 10, 10, 8, COL[s.color]) + '</svg><span style="color:' + LIGHT[s.color] + '">' + CNAME[s.color] + '</span>';
+      pileEl.innerHTML = '<div class="pc">' + face(top(s)) + '</div>';
+      curEl.textContent = CNAME[s.color];
+      curEl.style.background = COL[s.color]; curEl.style.color = INK[s.color];
       var dk = '';
       for (var i = 0; i < 3; i++) dk += '<div class="st">' + back() + '</div>';
-      deckEl.innerHTML = dk + '<small>' + s.deck.length + '</small>';
-      dirEl.style.transform = s.dir < 0 ? 'scaleX(-1)' : 'none';
+      deckEl.innerHTML = dk + '<small>Draw pile</small>';
+      deckEl.classList.toggle('can', s.winner < 0 && s.turn === me && s.drawn < 0 && !canMove(s));
+      var n = nxt(s, s.turn, 1);
+      dirEl.textContent = s.n > 2 && s.winner < 0 ? 'Next up: ' + (n === me ? 'you' : ctx.name(n)) : '';
     }
     function renderActs(s) {
       actsEl.textContent = '';
       var mine = s.hands[me].length, add = function (t, cls, f) { var b = document.createElement('button'); b.textContent = t; b.className = cls || ''; b.onclick = f; actsEl.appendChild(b); };
       if (s.winner >= 0) return;
-      if (s.turn === me && s.pend > 0) add('Draw ' + s.pend, 'bad', function () { ctx.sfx('tap'); ctx.send({ k: 'draw' }); });
-      if (s.turn === me && s.drawn >= 0) add('Keep and pass', '', function () { ctx.sfx('tap'); ctx.send({ k: 'pass' }); });
-      if (s.vuln === me) add('Last card', 'hot', function () { ctx.sfx('good'); ctx.send({ k: 'uno' }); });
-      else if (s.turn === me && mine === 2) add(armed ? 'Last card: set' : 'Last card', armed ? 'hot' : '', function () { armed = !armed; ctx.sfx('tap'); renderActs(S); });
-      if (s.vuln >= 0 && s.vuln !== me) add('Catch ' + ctx.name(s.vuln), 'bad', function () { ctx.send({ k: 'catch' }); });
+      var send = function (k, snd) { return function () { ctx.sfx(snd || 'tap'); ctx.send({ k: k }); }; };
+      if (s.turn === me && s.pend > 0) add('Draw ' + s.pend + ' cards', 'bad', send('draw'));
+      else if (s.turn === me && s.drawn < 0) add('Draw a card', '', send('draw'));
+      if (s.turn === me && s.drawn >= 0) add('Keep it and pass', '', send('pass'));
+      if (s.vuln === me) add('Call last card', 'hot', send('uno', 'good'));
+      else if (s.turn === me && mine === 2) add(armed ? 'Last card called' : 'Call last card', armed ? 'hot' : '', function () { armed = !armed; ctx.sfx('tap'); renderActs(S); });
+      if (s.vuln >= 0 && s.vuln !== me) add('Catch ' + ctx.name(s.vuln), 'bad', send('catch'));
     }
     function renderMsg(s) {
-      var m;
-      if (s.winner >= 0) m = ctx.name(s.winner) + ' wins';
-      else if (s.pend > 0) m = s.turn === me ? 'Draw ' + s.pend + ' or stack a ' + (s.pk === PULL ? '+2' : '+4')
-        : ctx.name(s.turn) + ' must draw ' + s.pend + ' or stack';
-      else if (s.turn === me) m = s.drawn >= 0 ? 'Play the card you drew, or pass' : 'Your turn';
-      else m = ctx.name(s.turn) + ' is thinking';
+      var m, mine = s.turn === me && s.winner < 0;
+      if (s.winner >= 0) m = s.winner === me ? 'You win' : ctx.name(s.winner) + ' wins';
+      else if (s.pend > 0) m = mine ? 'Stack a +' + (s.pk === PULL ? 2 : 4) + ' or draw ' + s.pend : ctx.name(s.turn) + ' must stack or draw ' + s.pend;
+      else if (mine) m = s.drawn >= 0 ? 'Play the card you drew, or pass' : (canMove(s) ? 'Your turn' : 'No match. Draw a card');
+      else m = ctx.name(s.turn) + '’s turn';
       msgEl.textContent = m;
+      msgEl.className = 'msg' + (mine ? ' me' : '');
     }
     function animate(s, prev) {
       var L = s.last;
@@ -485,49 +498,42 @@
       lastN = L.n;
       if (L.k === 'deal') {
         ctx.sfx('deal');
-        var k, i;
-        for (var p = 0; p < s.n; p++) {
-          if (p === me || !chips[p]) continue;
-          for (i = 0; i < 5; i++) fly(back(), pt(deckEl), pt(chips[p]), 22, 33, 420, 200 + i * 80 + p * 40);
-        }
+        Object.keys(chips).forEach(function (p) { for (var i = 0; i < 5; i++) fly(back(), pt(deckEl), pt(chips[p]), 23, 35, 420, 150 + i * 90); });
         return;
       }
       if (!prev) return;
-      var src = function (p) { return p === me ? (tapPt || { x: handEl.getBoundingClientRect().left - root.getBoundingClientRect().left + handEl.clientWidth / 2, y: handEl.getBoundingClientRect().top - root.getBoundingClientRect().top + 60 }) : (chips[p] ? pt(chips[p]) : pt(deckEl)); };
+      var src = function (p) { if (p !== me) return chips[p] ? pt(chips[p]) : pt(deckEl); return tapPt || pt(handEl); };
+      var flyBacks = function (p, k, delay) { if (p !== me && chips[p]) for (var j = 0; j < Math.min(k, 6); j++) fly(back(), pt(deckEl), pt(chips[p]), 23, 35, 450, delay + j * 120); };
       var pc = pileEl.querySelector('.pc');
       if (L.k === 'play') {
         ctx.sfx(L.c[1] >= 10 ? 'whoosh' : 'place');
-        if (pc) pc.style.visibility = 'hidden';
-        var rot = (Math.random() - 0.5) * 8;
-        fly(face(L.c), src(L.p), pt(pileEl), 76, 114, 320, 0, function () { if (pc) pc.style.visibility = ''; }, rot);
-        if (L.tq && L.t !== me && chips[L.t]) for (var j = 0; j < L.tq; j++) fly(back(), pt(deckEl), pt(chips[L.t]), 22, 33, 380, 380 + j * 90);
-        if (L.tq) later(function () { ctx.sfx('deal'); }, 400);
-        if (L.pend) toast('Draw ' + L.pend + ' pending');
-        else if (L.again) toast(L.c[1] === BLOCK ? (L.p === me ? 'Skip: you play again' : 'Skip: ' + ctx.name(L.p) + ' plays again') : (L.p === me ? 'Reverse: you play again' : 'Reverse: ' + ctx.name(L.p) + ' plays again'));
-        else if (L.c[1] === TURN) toast('Turnabout');
-        else if (L.c[1] === BLOCK) toast('Block');
-      } else if (L.k === 'draw') {
-        ctx.sfx('deal');
-        if (L.p !== me && chips[L.p]) fly(back(), pt(deckEl), pt(chips[L.p]), 22, 33, 380, 0);
-      } else if (L.k === 'take') {
-        ctx.sfx('bad'); toast(ctx.name(L.p) + ' draws ' + L.q);
-        if (L.p !== me && chips[L.p]) for (var m = 0; m < Math.min(L.q, 6); m++) fly(back(), pt(deckEl), pt(chips[L.p]), 22, 33, 380, m * 90);
-      } else if (L.k === 'catch') { ctx.sfx(L.by === me ? 'good' : 'bad'); toast(ctx.name(L.p) + ' caught, draws 2'); }
-      else if (L.k === 'uno') { ctx.sfx('pop'); toast(ctx.name(L.p) + ': Last card'); }
+        // keep showing the old card until the new one lands on it
+        if (pc && prev.disc.length) pc.innerHTML = face(prev.disc[prev.disc.length - 1]);
+        fly(face(L.c), src(L.p), pt(pileEl), 84, 126, 520, 0, function () { if (pc) pc.innerHTML = face(L.c); });
+        tapPt = null;
+        if (L.tq) { flyBacks(L.t, L.tq, 560); later(function () { ctx.sfx('deal'); }, 560); }
+        if (L.pend) toast('+' + L.pend + ' stacked');
+        else if (L.again) toast(L.p === me ? 'You go again' : ctx.name(L.p) + ' goes again');
+        else if (L.c[1] === BLOCK) toast('Skip');
+        else if (L.c[1] === TURN) toast('Reverse');
+        else if (L.tq) toast(draws(L.t, L.tq));
+      } else if (L.k === 'draw') { ctx.sfx('deal'); flyBacks(L.p, 1, 0); }
+      else if (L.k === 'take') { ctx.sfx('bad'); toast(draws(L.p, L.q)); flyBacks(L.p, L.q, 0); }
+      else if (L.k === 'catch') { ctx.sfx(L.by === me ? 'good' : 'bad'); toast((L.p === me ? 'You are' : ctx.name(L.p) + ' is') + ' caught: draw 2'); }
+      else if (L.k === 'uno') { ctx.sfx('pop'); toast('Last card'); }
     }
     function render(s, prev) {
       if (dead) return;
       if (armed && !(s.turn === me && s.hands[me].length === 2)) armed = false;
-      var first = !prev;
+      if (s.turn !== me) sheetEl.hidden = true;
+      if (prev) note(s); else logEl.textContent = 'Match the color or symbol of the top card';
       renderOpps(s); renderTable(s);
       var delay = 0;
-      if (first) delay = 150;
-      else if (s.last.k === 'play' && s.last.tq && s.last.t === me) delay = 420;
-      else if (s.last.k === 'take' && s.last.p === me) delay = 120;
+      if (!prev) delay = 150;
+      else if (s.last.k === 'play' && s.last.tq && s.last.t === me) delay = 560;
       renderHand(s, prev, delay);
       renderActs(s); renderMsg(s);
       animate(s, prev);
-      if (s.winner >= 0 && lastN >= 0 && (!prev || prev.winner < 0)) { /* result shown by platform */ }
     }
     ctx.onState(function (s, prev) { S = s; render(s, prev); });
     if (ctx.onResize) ctx.onResize(function () { if (S) renderHand(S, S, 0); });
@@ -541,8 +547,8 @@
 
   Arcade.register({
     id: 'color-clash', title: 'Color Clash', tagline: 'Match the color. Empty your hand.',
-    how: 'Play a card that matches the color or the symbol of the top card. Prism cards go on anything and set the color. Optional rule: stack draw cards, +2 on +2 and +4 on +4. With two players, Skip and Reverse both give you another turn. Tap Last card when you hold one card, or an opponent can catch you and make you draw two. First to empty their hand wins.',
-    colors: ['#7c3aed', '#2a1060'], kind: 'turn', cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
+    how: 'Match the color, number or symbol of the top card, or draw. Wild sets the color. Wild Draw Four only works when you have no card of the current color. Optional rule: stack draw cards, +2 on +2 and +4 on +4. With two players, Skip and Reverse both give you another turn. Tap Last card when you hold one card, or an opponent can catch you and make you draw two. First to empty their hand wins.',
+    colors: ['#d72600', '#145c3a'], kind: 'turn', cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
     options: [{ id: 'stack', label: 'Stack draw cards', hint: '+2 on +2 and +4 on +4 only, any color. No crossing types.', type: 'toggle', default: false },
       { id: 'hand', label: 'Starting cards', type: 'select', choices: [{ v: 5, label: '5 cards' }, { v: 7, label: '7 cards' }, { v: 10, label: '10 cards' }], default: 7 }],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: mount

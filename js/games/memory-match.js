@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   // board choices by number of pairs: [columns, rows]
-  var BOARDS = { 8: [4, 4], 10: [5, 4], 15: [6, 5] }, REVEALS = { short: 800, normal: 1200, long: 2200 };
+  var BOARDS = { 8: [4, 4], 10: [5, 4], 15: [6, 5] }, REVEALS = { short: 1100, normal: 1700, long: 2800 };
 
   /* ---------------- rules ---------------- */
   function shuffle(a) {
@@ -128,7 +128,7 @@
     ['M32 4C43 21 54 30 54 41A22 22 0 0 1 10 41C10 30 21 21 32 4Z', '#38bdf8', '#0369a1'],
     ['M32 3L58 32L32 61L6 32Z', '#a3e635', '#4d7c0f'],
     ['M32 6A26 26 0 1 0 32.1 6ZM32 21A11 11 0 1 1 31.9 21Z', '#e879f9', '#86198f'],
-    ['M32 3Q36 28 61 32Q36 36 32 61Q28 36 3 32Q28 28 32 3Z', '#f1f5f9', '#64748b'],
+    ['M32 3Q36 28 61 32Q36 36 32 61Q28 36 3 32Q28 28 32 3Z', '#64748b', '#1f2937'],
     ['M32 7L58 52L32 41L6 52Z', '#d6a77a', '#7c4a1e'],
     ['M9 9H55L37 32L55 55H9L27 32Z', '#818cf8', '#3730a3'],
     ['M32 6L51 14L58 32L51 50L32 58L13 50L6 32L13 14Z', '#fb7185', '#be123c']
@@ -136,62 +136,49 @@
   function gem(f, uid) {
     var g = GEMS[f], id = 'mg' + (uid || '') + f;
     return '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="' + id + '" x1=".15" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="' + g[1] + '"/><stop offset="1" stop-color="' + g[2] + '"/></linearGradient></defs>' +
-      '<path d="' + g[0] + '" fill="url(#' + id + ')" stroke="' + g[2] + '" stroke-width="2.5" stroke-linejoin="round" fill-rule="evenodd"/>' +
-      '<path d="' + g[0] + '" transform="translate(32 32) scale(.58) translate(-32 -32)" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-opacity=".55" stroke-width="1.6" stroke-linejoin="round" fill-rule="evenodd"/>' +
-      '<path d="M14 18L30 10L22 28Z" fill="#fff" fill-opacity=".38"/><circle cx="46" cy="46" r="2.4" fill="#fff" fill-opacity=".55"/></svg>';
+      '<path d="' + g[0] + '" fill="' + g[2] + '" stroke="' + g[2] + '" stroke-width="2.5" stroke-linejoin="round" fill-rule="evenodd"/>' +
+      '</svg>';
   }
   function backArt() {
-    return '<svg viewBox="0 0 64 80" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"><defs><linearGradient id="mbk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1fb5ad"/><stop offset="1" stop-color="#0a4a55"/></linearGradient></defs>' +
-      '<rect width="64" height="80" fill="url(#mbk)"/><rect x="5" y="5" width="54" height="70" rx="5" fill="none" stroke="#fbbf24" stroke-opacity=".7" stroke-width="1.6"/>' +
-      '<path d="M32 22L46 40L32 58L18 40Z" fill="#fbbf24"/><path d="M32 22L46 40L32 40Z" fill="#fff" fill-opacity=".35"/><path d="M32 30L40 40L32 50L24 40Z" fill="#0a4a55" opacity=".55"/></svg>';
+    return '<svg viewBox="0 0 64 80" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">' +
+      '<rect width="64" height="80" fill="#1f4e9c"/><rect x="5" y="5" width="54" height="70" rx="4" fill="none" stroke="#fff" stroke-width="2"/>' +
+      '<path d="M32 24L45 40L32 56L19 40Z" fill="none" stroke="#fff" stroke-width="2"/><path d="M32 32L39 40L32 48L25 40Z" fill="#fff"/></svg>';
   }
   function cover() {
-    var s = '', r, c, x, y, z = 132, gap = 18, o = 55, back = [[0, 1], [1, 0], [1, 2], [2, 1], [0, 2]];
-    var faces = { '0,0': 3, '2,2': 3, '1,1': 6, '2,0': 11 }, glow = { '0,0': 1, '2,2': 1 };
-    for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) {
-      x = o + c * (z + gap); y = o + r * (z + gap);
-      var k = r + ',' + c;
-      s += '<g filter="url(#mcs)"><rect x="' + x + '" y="' + y + '" width="' + z + '" height="' + z + '" rx="22" fill="' + (k in faces ? 'url(#mcf)' : 'url(#mck)') + '" stroke="' + (glow[k] ? '#fbbf24' : 'rgba(255,255,255,.35)') + '" stroke-width="' + (glow[k] ? 5 : 2) + '"/></g>';
-      if (k in faces) {
-        s += '<svg x="' + (x + 18) + '" y="' + (y + 18) + '" width="' + (z - 36) + '" height="' + (z - 36) + '" viewBox="0 0 64 64">' + gem(faces[k], 'c').replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '') + '</svg>';
-      } else {
-        s += '<path d="M' + (x + z / 2) + ' ' + (y + 34) + 'L' + (x + z - 38) + ' ' + (y + z / 2) + 'L' + (x + z / 2) + ' ' + (y + z - 34) + 'L' + (x + 38) + ' ' + (y + z / 2) + 'Z" fill="#fbbf24"/>' +
-          '<path d="M' + (x + z / 2) + ' ' + (y + 34) + 'L' + (x + z - 38) + ' ' + (y + z / 2) + 'L' + (x + z / 2) + ' ' + (y + z / 2) + 'Z" fill="#fff" opacity=".4"/>' +
-          '<rect x="' + (x + 9) + '" y="' + (y + 9) + '" width="' + (z - 18) + '" height="' + (z - 18) + '" rx="15" fill="none" stroke="#fbbf24" stroke-opacity=".6" stroke-width="3"/>';
-      }
-      s += '<path d="M' + (x + 12) + ' ' + (y + 6) + 'H' + (x + z - 12) + 'Q' + (x + z - 4) + ' ' + (y + 6) + ' ' + (x + z - 4) + ' ' + (y + 18) + 'V' + (y + 40) + 'Q' + (x + z / 2) + ' ' + (y + 20) + ' ' + (x + 4) + ' ' + (y + 52) + 'V' + (y + 18) + 'Q' + (x + 4) + ' ' + (y + 6) + ' ' + (x + 12) + ' ' + (y + 6) + 'Z" fill="#fff" opacity=".13"/>';
+    var z = 128, o = 52, faces = { '0,0': 3, '2,2': 3, '1,1': 6 };
+    var out = '<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="#1d6b4f"/>';
+    for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
+      var x = o + c * (z + 12), y = o + r * (z + 12), k = r + ',' + c, up = k in faces;
+      out += '<rect x="' + x + '" y="' + (y + 6) + '" width="' + z + '" height="' + z + '" rx="16" fill="#000" opacity=".25"/><rect x="' + x + '" y="' + y + '" width="' + z + '" height="' + z + '" rx="16" fill="' + (up ? '#fbfaf5' : '#fff') + '"/>';
+      if (up) out += '<path transform="translate(' + (x + 22) + ' ' + (y + 22) + ') scale(1.32)" d="' + GEMS[faces[k]][0] + '" fill="' + GEMS[faces[k]][2] + '" fill-rule="evenodd"/>';
+      else out += '<rect x="' + (x + 7) + '" y="' + (y + 7) + '" width="' + (z - 14) + '" height="' + (z - 14) + '" rx="11" fill="#1f4e9c"/><path d="M' + (x + 64) + ' ' + (y + 36) + 'l28 28-28 28-28-28z" fill="none" stroke="#fff" stroke-width="5"/><path d="M' + (x + 64) + ' ' + (y + 50) + 'l14 14-14 14-14-14z" fill="#fff"/>';
     }
-    return '<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><defs>' +
-      '<radialGradient id="mcb" cx=".5" cy=".4" r=".85"><stop offset="0" stop-color="#14808a"/><stop offset=".55" stop-color="#0a3d49"/><stop offset="1" stop-color="#031319"/></radialGradient>' +
-      '<linearGradient id="mck" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1fb5ad"/><stop offset="1" stop-color="#0a4a55"/></linearGradient>' +
-      '<linearGradient id="mcf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a3a52"/><stop offset="1" stop-color="#0c1626"/></linearGradient>' +
-      '<filter id="mcs" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="9" stdDeviation="8" flood-color="#000" flood-opacity=".5"/></filter></defs>' +
-      '<rect width="512" height="512" fill="url(#mcb)"/>' + s + '</svg>';
+    return out + '</svg>';
   }
 
   /* ---------------- client ---------------- */
-  var CSS = '.g-memory-match{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;overflow:hidden;color:#e8fbff;font-family:Inter,"Segoe UI",system-ui,sans-serif;background:radial-gradient(120% 70% at 50% 20%,#0f6672 0%,#093746 50%,#041a22 100%);user-select:none;-webkit-user-select:none;touch-action:manipulation}' +
+  var CSS = '.g-memory-match{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;overflow:hidden;color:#fff;font-family:Inter,"Segoe UI",system-ui,sans-serif;background:#1d6b4f;user-select:none;-webkit-user-select:none;touch-action:manipulation}' +
     '.g-memory-match .sb{display:flex;gap:8px;justify-content:center;padding:12px 10px 4px;width:100%;box-sizing:border-box}' +
-    '.g-memory-match .pl{flex:1;max-width:120px;min-width:0;padding:6px 8px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);text-align:center;transition:all .2s}' +
-    '.g-memory-match .pl.turn{border-color:var(--pc);box-shadow:0 0 0 2px var(--pc),0 0 20px -2px var(--pc);background:rgba(255,255,255,.13)}' +
+    '.g-memory-match .pl{flex:1;max-width:120px;min-width:0;padding:6px 8px;border-radius:12px;background:#134a36;border:3px solid transparent;text-align:center}' +
+    '.g-memory-match .pl.turn{border-color:#ffd51f;background:#0d3527}' +
     '.g-memory-match .pl b{display:block;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.g-memory-match .pl b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--pc);margin-right:5px}' +
     '.g-memory-match .pl span{font-size:24px;font-weight:800;line-height:1.1;display:inline-block}' +
     '.g-memory-match .pl span.bump{animation:mmbump .45s}' +
-    '.g-memory-match .msg{font-size:14px;font-weight:600;min-height:22px;padding:4px 10px;text-align:center}' +
+    '.g-memory-match .msg{font-size:15px;font-weight:700;min-height:22px;margin:4px 10px;padding:5px 16px;border-radius:18px;text-align:center}.g-memory-match .msg.me{background:#ffd51f;color:#1c1500}' +
     '.g-memory-match .gridw{flex:1;display:flex;align-items:center;justify-content:center;width:100%;min-height:0}' +
     '.g-memory-match .mm-grid{display:grid;gap:8px}' +
     '.g-memory-match .tl{position:relative;perspective:700px;cursor:pointer}' +
     '.g-memory-match .tl .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,.7,.2,1)}' +
     '.g-memory-match .tl.up .in{transform:rotateY(180deg)}' +
     '.g-memory-match .fc{position:absolute;inset:0;border-radius:11px;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden}' +
-    '.g-memory-match .bk{border:1.5px solid rgba(255,255,255,.35);box-shadow:0 4px 8px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35)}' +
+    '.g-memory-match .bk{border:3px solid #fff;box-shadow:0 2px 4px rgba(0,0,0,.4)}' +
     '.g-memory-match .bk svg{width:100%;height:100%;display:block}' +
-    '.g-memory-match .ft{transform:rotateY(180deg);background:linear-gradient(160deg,#27384f,#0d1727);border:1.5px solid rgba(255,255,255,.3);box-shadow:0 4px 8px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}' +
+    '.g-memory-match .ft{transform:rotateY(180deg);background:#fbfaf5;border:3px solid #fbfaf5;box-shadow:0 2px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}' +
     '.g-memory-match .ft svg{width:78%;height:78%;}' +
-    '.g-memory-match .tl.ok .ft{border-color:var(--oc);box-shadow:0 0 0 2px var(--oc),0 0 16px var(--oc)}' +
+    '.g-memory-match .tl.ok .ft{border:5px solid var(--oc);background:#e4e1d6}' +
     '.g-memory-match .tl.ok{cursor:default;animation:mmpop .5s}' +
-    '.g-memory-match .tl.miss .ft{border-color:#ff8a8a}' +
+    '.g-memory-match .tl.miss .ft{border-color:#d72600}' +
     '.g-memory-match .tl.shk{animation:mmshake .28s}' +
     '.g-memory-match .mm-foot{font-size:12px;opacity:.75;padding:4px 0 max(12px,env(safe-area-inset-bottom))}' +
     '@keyframes mmbump{0%{transform:scale(1)}40%{transform:scale(1.5)}100%{transform:scale(1)}}@keyframes mmpop{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}@keyframes mmshake{0%,100%{translate:0}25%{translate:-5px}75%{translate:5px}}';
@@ -205,7 +192,7 @@
     var sbEl = root.querySelector('.sb'), msgEl = root.querySelector('.msg'), gridEl = root.querySelector('.mm-grid'), footEl = root.querySelector('.mm-foot'), gw = root.querySelector('.gridw');
     var PAL = ['#5cf0ff', '#ffb347', '#ff7bd0', '#9bff6a'];
     var PAIRS = ctx.opts && BOARDS[ctx.opts.pairs] ? +ctx.opts.pairs : 15, N = PAIRS * 2, COLS = BOARDS[PAIRS][0], ROWS = BOARDS[PAIRS][1];
-    var REVEAL_MS = REVEALS[ctx.opts && ctx.opts.reveal] || 1200;
+    var REVEAL_MS = REVEALS[ctx.opts && ctx.opts.reveal] || 1700;
     var S = null, tiles = [], pls = [], face = [], timers = [], dead = false, rvTimer = 0, rvSeq = -1, built = false, hideT = {};
     function pcol(p) { var c = ctx.players && ctx.players[p] && ctx.players[p].color; return (c && /^#[0-9a-f]{6}$/i.test(c)) ? c : PAL[p % 4]; }
     function later(f, ms) { var t = setTimeout(function () { if (!dead) f(); }, ms); timers.push(t); return t; }
@@ -238,7 +225,8 @@
     function shake(d) { d.classList.remove('shk'); void d.offsetWidth; d.classList.add('shk'); }
     function tap(i, d) {
       var s = S; if (!s) return;
-      if (over(s) || s.rv || s.st[i] !== 0 || !ctx.isMine(s.turn)) { ctx.sfx('bad'); shake(d); return; }
+      if (s.rv) { ctx.send({ k: 'next', s: s.rv.s }); return; } // tap to flip a miss back early
+      if (over(s) || s.st[i] !== 0 || !ctx.isMine(s.turn)) { ctx.sfx('bad'); shake(d); return; }
       ctx.send({ k: 'flip', i: i });
     }
     function setFace(i, f) {
@@ -264,12 +252,13 @@
         p.classList.toggle('turn', s.turn === i && !over(s));
         if (+sp.textContent !== s.scores[i]) { sp.textContent = s.scores[i]; sp.classList.remove('bump'); void sp.offsetWidth; sp.classList.add('bump'); }
       }
-      var m;
+      var m, mover = ctx.me >= 0 && s.turn === ctx.me ? 'You' : ctx.name(s.turn);
       if (over(s)) m = result(s).text;
-      else if (s.rv) m = 'No match';
+      else if (s.rv) m = mover + ': no match';
+      else if (L.k === 'match' && s.first < 0) m = mover + ' found a pair and ' + (mover === 'You' ? 'go' : 'goes') + ' again';
       else if (ctx.isMine(s.turn)) m = s.first >= 0 ? 'Now find its partner' : (ctx.me < 0 ? ctx.name(s.turn) + ': flip two tiles' : 'Your turn: flip two tiles');
-      else m = ctx.name(s.turn) + ' is flipping';
-      msgEl.textContent = m;
+      else m = ctx.name(s.turn) + '\u2019s turn';
+      msgEl.textContent = m; msgEl.className = 'msg' + (!over(s) && !s.rv && ctx.isMine(s.turn) ? ' me' : '');
       var found = s.scores.reduce(function (a, b) { return a + b; }, 0);
       footEl.textContent = found + ' of ' + PAIRS + ' pairs found';
       if (prev && fresh && L.k === 'match') { ctx.sfx('good'); }
@@ -289,9 +278,9 @@
   }
 
   Arcade.register({
-    id: 'memory-match', title: 'Memory Match', tagline: 'Flip two. Find the gem pairs.',
-    how: 'On your turn flip two tiles. If the gems match you keep the pair, score a point and go again. If not, they flip back and the next player goes. Whoever finds the most pairs wins.',
-    colors: ['#14b8a6', '#0a3d49'], kind: 'turn', cat: 'party', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
+    id: 'memory-match', title: 'Memory Match', tagline: 'Flip two. Find the pairs.',
+    how: 'On your turn flip two tiles. If the shapes match you keep the pair, score a point and go again. If not, they flip back and the next player goes. Whoever finds the most pairs wins.',
+    colors: ['#1f4e9c', '#1d6b4f'], kind: 'turn', cat: 'party', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
     options: [
       { id: 'pairs', label: 'Board', type: 'select', choices: [{ v: 8, label: '16 tiles' }, { v: 10, label: '20 tiles' }, { v: 15, label: '30 tiles' }], default: 15 },
       { id: 'reveal', label: 'Time to look', hint: 'How long a miss stays face up.', type: 'select', choices: [{ v: 'short', label: 'Short' }, { v: 'normal', label: 'Normal' }, { v: 'long', label: 'Long' }], default: 'normal' }

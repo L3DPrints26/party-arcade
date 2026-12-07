@@ -1,93 +1,166 @@
 (function () {
 'use strict';
-const COUNT = 150, PACK = 30;
-const PACKS = ['5x5', '6x6', '7x7', '8x8', '9x9'];
+const PACK = 24;
+const PACKS = ['5 by 5', '6 by 6', '7 by 7', '8 by 8', '9 by 9'];
 const PAL = ['#ff0000', '#008d00', '#2147ff', '#eeee00', '#ff8000', '#00ffff', '#ff0ac9', '#a52a2a', '#8000a8', '#ffffff', '#a0a0a0', '#00ff00', '#bdb76b', '#00008b', '#008080', '#ff7fb0'];
-// Attempt index per level for the generator (picked offline for a single solution where one was found).
-const ATT = '16,3,11,2,1,8,7,27,3,3,19,6,8,6,2,6,2,7,3,2,8,0,11,3,2,6,9,9,1,6,1,32,4,8,39,2,5,2,3,11,4,16,10,8,1,9,18,1,6,10,31,12,7,12,5,5,0,3,39,8,227,30,119,331,322,0,128,0,4,0,5,241,305,126,73,30,213,167,107,0,0,0,68,208,71,0,58,167,0,50,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,243,0,0,68,0,176,0,0,268,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0';
+// One string per level, a row after row picture of the answer: each letter is a color, capitals are the two dots.
+// Built offline: every puzzle has exactly one full-board answer (proven in tests/link-flow.test.js), no pipe
+// doubles back alongside itself, and each size is ordered from easier to harder.
+const LEVELS = [
+'AbbbBabDdCaBEdcaAedcEeeDC',
+'AaaaabbbBAbCcccbddDcBDCcc',
+'ECccceeeECdDAaadBbbaddDBA',
+'ddddDDAeeEBaECcbaABcbbbbC',
+'dddDAdAaaaddddCbbBDcBCccc',
+'bbbbBBAaaaccCDacDddacCAaa',
+'ABbbbaaaAbccCBbCeeEDEeDdd',
+'ddDBCdBbbcdAaCcdDaAEEeeee',
+'EbbbbeBCABeecaADEccCddddD',
+'cccCACbBAaDbEeedbBDeddddE',
+'ACcccaaaacdddaCdBDABDbbbb',
+'aaaACaDdCcaAdBbEDdEbeeeeB',
+'aaaBbAEaAbeeBbbeDCcCEdddD',
+'bBcCDbCcddbbBdEaaAdeADddE',
+'EeeEDcCdddcDdAaCbbBaBbAaa',
+'CDdddccccdbBAcDbAaccbbbBC',
+'aaABbaDdCbaaDcbCaAcbccccB',
+'AaccCBAceEbCceDbBeedEeeDd',
+'cCddDcddEecdBAECdbaaDdbBA',
+'bBcccbCcDcbbbdcaAbdCABbdD',
+'bBDAabddCabdccaBdcAaDdccC',
+'bBaaabAaDabBddaCDdEAccCeE',
+'dddCcDEdDcAeEccaBbCBaAbbb',
+'DdBbbBddDbbcCbbbCbbAbbbAa',
+'ffFBCcfBbbFcfffffcdddDCcdAaaEeddDaAE',
+'fffccCFEfCAaeeFBDaebbbdaebdddaEBDAaa',
+'eeeeeDEAcCEdaacdddaCcDBbafffFbAFBbbb',
+'BeEcccbeBcACbebcaabEbccabbbDCaDdddAa',
+'fffccCFDfcbBddfCBAdEfffadeEAFaddDaaa',
+'eEDFCceddffcedABFceDabcceEabCBAaabbb',
+'BbffffCbfaAfcBFaDfccaadFACaEdDaaaeeE',
+'cccCADcaaaadcADdddccccBbeeEcCbEBbbbb',
+'ddddBbdCcdDbddcBbbEdCAaaedDEFAeeeefF',
+'CaaaaacaBbFAcaAbffcccbbfdDCEBfDEeeFf',
+'CcccdDbbBCdEbAEddebaeDeebaeeeABaaaaa',
+'eeeeFfeBbeefECbBEfccdDFfcDdAaaccccCA',
+'bBaaaabaaFEAbAffeebBfDdefffCdeFCccDE',
+'DFEeCcdffeEcdDfcccbBfcAabFfccabbbBCA',
+'cccDddCAccCdaaDdddabbbEeaBEbBeaAeeee',
+'bBccccbccEeCbCdDeebbdFfeABDAfEaaaafF',
+'ffffBbFeEfCbeeFfcbeDCccbeddABbeEDaaA',
+'ccccBbCDdcCbeEDbbbebbbAaeBeeEaeeeAaa',
+'AccccCacddddaCdEedaaDBedEABbedeeeeeD',
+'ACcbbbaacBDBFAccddffEccdEFeDCdeeeddd',
+'ddddBbdCcdDbdDcccbaABbCbaEebbbaAeeeE',
+'cccccDCaaacdaaEACdaBeeDdabbeeeaAbbBE',
+'CccccEaaaACeaBbbbeaeeeBeAeDeeeEedddD',
+'ccCdddcBbdEDcCbdeeAabddeBAbEDebbbeee',
+'CccccDdaaaAccdabbbbCdabDdbBdabGddddABgFEeeGggffFE',
+'fffFCccfAaGggcfFaEDGcbBAedccbHEedCHbhhhdDhbbBhhhh',
+'ccCEHhAceeeBhacEGbbHacCgbDAafFgbdBbfGgbdDbffFbbbb',
+'FfgggggCfgEeAGcfgBeaacfGbeeacffbBeacCfFDEaDddddAa',
+'EGggggFeeeeegfddddEGfdaAddFfdaBCDcCdabcccBDAbbbbb',
+'eeeeBAaEfFebbaFfHeCBaGghecAaHgheccchGhEdDchhhDdCc',
+'cCfffffcFfddDFcBbDeEGccbHeggAcBhEgHaCAhGghaaahhhh',
+'bbBGAaabCcgFfabbcgGfaEbcFffaebcCDaaebBEdADeeeeddd',
+'eeeeaaaEFfEaDAGHfFaddghhHaCdgGbBacdABbaacdaaaaCcD',
+'eEaaaaaeAaGggAeFffCgGeEDfccBdddfFcbdBbbbCbdddDbbb',
+'FeeeeEDfEGddddffgdcccHFgDcBChggCcbbhGHaaAbhhhABbb',
+'eeeegggEAaEgDgFCaagdGfccagddffcaggdAFCaBGDaaaabbB',
+'eeeeeFfeBDdeEfEbbdGgfaAbDFgfaCbBfGfacccfffaaAcccC',
+'ggggeeEGhHgeCFHhBgEcfdDbgccfdbbGCffdBDAFfAdddaaaa',
+'gGbbbAagbbCbBagbccaaagBcaaDdggcAEedFGcCFedfffffED',
+'fffFaaafBbAaEaffbCceaDFbBceAdcccceedCdddDedddEeee',
+'ddddbBADAaDbaaCcaaBaGFccaaagffccccgEfFEGCgeeeeggg',
+'EDdbbbbeedBAabFeddDabfefffaBfefCfaAfEfcffFfffcccC',
+'dddbbBEdADBeeedaGgeCcdaageFcddAgefcFDGgEfcffffffC',
+'aaAbbbbaBbbEebaaaCcebdDaAceBdcccceedCFfffeddddDFE',
+'aaaaaaDAbBcCadbbCcaadbFAaaDdbffGgggbEfFeEgBeeeeGg',
+'dddddcCDeeedcAeeBEDCaebbfffaebFfAFaebbbaaaeeEbbbB',
+'cCaaaaacaaFDdAcAEffddceeCffdcEccBfdcccbbFdBbbbDdd',
+'fffaaaafDFAeEafddDeaaffffeaFccCfEafcBbffAfcCbBfff',
+'iIHeeEfFihhEfffDihfffgGdihFGggHdihhhhhhdiIddddddCDdCBAaaccccbbBA',
+'hhhhEccchbBhecDcHbhhecdCbbheecddbHhEFcAdbffffCadbFGggaadbbbBGADd',
+'hhhhbbbbhEeHbeEbHGeBbeDBggeeeeddgaaaaaAdgaCcFffdgaacccfdgGaaACFD',
+'ccccDHhhCGBcddDhggbcccChgHbbbBhhghAaahhEghhhAheegFfhhhEFgGffffff',
+'GgeEFccCHgeffcABhgeFIcabhGeeiCabhhheiAabiIHeiDbbiEeeidBDiiiiiddd',
+'gggHheeegFgGheIEgffFheiiggGHheAidDeeeeaIdEebbbaadCcBAbBadDcCaaaa',
+'eEfFdddDeFfddHGIeDddhhgieeeehggiccCehGIicEeehhAacBbAahHacCbBaaaa',
+'dddGggBbdFdDFgGbdffffbbbddddbbHIccCDbhhiceEAbhiiCeaabhIHEeABbhhh',
+'gGeeeeBbgEeaAEDbgaaadddbgAdddbbbgDdgGbCcggggbbFcbbbbbffcBFffffCc',
+'ffffIiHhFbBfDiihbbffdHIhbEFDdhhhBeeaaaaaGgEAgGCaCggggccaccccccAa',
+'BccCggggbcHAGDdGbchaaAddbchhFffdbcchHEfdbbcccefDCbbBceffccccceEF',
+'ffffffgGFEbbbfgHeebDbfGhebbdbfFhebDdbbhheBeEAbHAeeeCabBaCcccaaaa',
+'EeddddIiFedCcDBifedBcCbifEdbbbbifDdgGiiiffggHIhHGFgAhhhAgggaaaaa',
+'eeedddddeGeDeeedEgeeeAeDggaaaaeEGAabbbbbFCBbcccbfccccFcbffffffCB',
+'ccCbbbbbcbbbFffBcBAaaaffcDddEaafcccdeeafGgCDGeafAggggEafaaaaaaaF',
+'cccHhDddCBcGhhhdbbcgFfhdbccgGfHdbcffffddbcFaaaDEbcCaEaAebBAaeeee',
+'eeeeeccceGDdeCBceggdEbbceegddBAcHEgFdaachggfdAcchGHfddCDhhhfFddd',
+'eeeFffffeDeEddDfeddddfffeFffffgGeEHggggCaAhgBCccaHhgbbbBaaAggggG',
+'bbbCccccbGbhhhHcBgbhDdCcggbhHdddgBbEeeedgaaAGFedgAgggfeDgggFffeE',
+'DCcccaaAddddcAcCeeedcccBeHEddddbEhfffFDbGhFhhhbbghhhGhBHggggghhh',
+'EIFfffhHeiccCFhDeicHhhhdeiccddddeiicDaABeeIcAabbCeEcGBbGccccgggg',
+'BccccHhhbcGgcCGhbCDgggghbFddEehhbffddehEbbfFDeheAbbBAeHeaaaaaeee',
+'eEfffffFeGFaaaBbeggADaabeegCddabGegccdabgeggcdabgeEgcdabggggCDAB',
+'DhhhhhGgdheeehhgdHeFeEhgdEeffHhgddDCFgggbBccggaAbCcBgAaGbbbbgggg',
+'IiiiiaaaajjjjIahHAjdDjJahFfjdBbaahhfJDCbAGghfcccbeEghfceEbegghfceBbeghhfCeeeeGHFf',
+'jJCcEeDdAjhHcceedajhfFccEdajHfBbcCdajJfGbbddaGIfggbdaagiFIgbDaBgiiigbAabgggggbbbb',
+'EeIiHhhJjCeJiiihHjcejjjiiijceeejjjIjcaAEBbjjjcaDdFbbbbcACdfggGbcccdfGfFbDdddfffBb',
+'ggggggEeegJIkKgggeGjikffFgeJjikFgggeHIikKgDEehhhhggdddaaAHgcccdaBbGgCBcDaAbbbbbcC',
+'bBfffFAGgbffccCaDgbfCcBaadgbfFbbaddgbbbbAaDggjjjeeEggKjIJEgggkkjiiGgHKkHjJiiIhhhh',
+'AIiiFfECcaaaiIfeecbBaHGffecbaahggfecbaHhAgfecbaaaaGfEcbcccFffccbCDcccccDbBddddddd',
+'hHeeeeeeeheeCcgggEheGgcgFgGheBgCgffFhEbgggaaahHbdDAaJabbbdIjjjabDddiJiIabbbBiiiAa',
+'aaAeeeeeeaDdEbbbBEaadDbffffBaIibFHGFbaAibbhggbIiiJbhhgbbJjjbChgCbbbbbcHgcccccccGg',
+'CDeeeeeEFcdegggFffcdegHggggcdEghhhHGcdDgGBIiiccbbbbjJiAcBCAJjKiacccaKkkiaaaaaIiii',
+'kkkBbbDddkIkKAbCcdkiiaabbcdkKiAFfBCdjJigGffDdjiighHfEFjiHghffefjihGhfEefJIhhhffff',
+'JIHAaaaaajihhhhhHajiIFfffaajKkggGfaDjJkGfffadkkkffCBAdkfffccbbdkfEeCEDBdKfFeeeddd',
+'CcccccJjjDddddccCjbbbBddIJjBAeeediiiaaEFedddiAGffeeEDiggfIHhhhigFfiiiiHigggggGiii',
+'EeeeeDdddFfffEAbBdcccFaabDdCIcCabbGgiiaaabJjgiAaBbbKjgihhhHkkjgihKkkkjjgIhhhhHJGg',
+'fffffeeeefcCIfeAaEfciifeeaAFciBfFeEBCcibbbbbbiiihhHjjjiDHhdDJGjiddddGggjiiiiIJjjj',
+'jJiiiiiCcjIikkkiicjkkkHkKicjKjJhIiicjjjFhAaacEfffhHGAceFbbbBgcceBbEDGgCDeeeeddddd',
+'aaadddddEABadkkKdebbadKJFdebaadjjfdebaCDJIfDebacciifEebaAciHfffbIiCihGgFbBiiihHgG',
+'kKjJiIhhhkJjIiHhKhkkkkkkkkhddddDEGHhdcCBeegggdcbbeffFGdcbeefaaadCbEFfABadDbbbbbbA',
+'fffFeeeeefDEeeBbAEfdddCcbaafffdDcbbaIifffccbAJiHGfFcbbjIhgggcCbjHhJBggGbjjjjbbbbb',
+'bBccccccCbccffFhhHbcAfdDhEebcafdGhhebcaFdgghebcaaddghebCBaAdghebbbDddgHeGggggggEe',
+'fFiiiiCccfiiEBiiAcfieebGiacfIebbgIacfFebggaacBHebgDaCcbhEbgdAGgbhHbgddDgbbbbggggg',
+'iiiiiHhGFiJjHiIhgfiIjhhhhgfBbjjcCGgfKbbJcDddfkAbbcEeDfkaabcBeffkKabCbeFEAaabbbeee',
+'eeeeCcaaaeiIEDcaBaeiDddCabaEiiiiAabaffffiibbafGHfFiBAafghhHiiiifgJjjjjjIFgggggGjJ',
+'gGjJhhhhhgjjHhIjJhgjIiiijHhgjjjjjjbBgABbbbbbCgaadddcccggadFdcEeFGADfdCDefffffdddE',
+'ffffhhhhhfDdFhgggHffdhhgCggEFDHJGccgeiiijjjCgeiBiiijGgeIbbbijBbeeEAbIjJbAaaabbbbb'
+];
+const COUNT = LEVELS.length;
 
 /* ---------------- generation and rules (pure) ---------------- */
-function rng(seed) {
-  let a = seed >>> 0;
-  return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-}
-function params(L) {
-  const n = 5 + Math.floor((L - 1) / PACK);
-  return { n, walls: 0, bridges: 0, warps: 0, avg: 5 + (n - 5) * 0.5 };
-}
-function nbCell(c, d, n) {
-  const x = c % n, y = (c / n) | 0;
-  const nx = x + (d === 0 ? 1 : d === 1 ? -1 : 0), ny = y + (d === 2 ? 1 : d === 3 ? -1 : 0);
-  return nx < 0 || ny < 0 || nx >= n || ny >= n ? -1 : ny * n + nx;
-}
-// kind: 0 open, 1 wall, 2 bridge, 3 portal
-function tryGen(L, seed) {
-  const P = params(L), n = P.n, N = n * n, R = rng(seed), ri = k => Math.floor(R() * k);
-  const kind = new Uint8Array(N), used = new Uint8Array(N), part = new Int16Array(N).fill(-1);
-  const paths = [];
-  for (let t = 0; t < P.bridges; t++) for (let a = 0; a < 80; a++) {
-    const x = 1 + ri(n - 2), y = 1 + ri(n - 2), c = y * n + x, nb = [c - 1, c + 1, c - n, c + n];
-    if (used[c] || nb.some(q => used[q])) continue;
-    used[c] = 1; nb.forEach(q => used[q] = 1); kind[c] = 2;
-    paths.push([c - 1, c, c + 1], [c - n, c, c + n]); break;
-  }
-  for (let t = 0; t < P.walls; t++) for (let a = 0; a < 60; a++) { const c = ri(N); if (used[c]) continue; used[c] = 1; kind[c] = 1; break; }
-  for (let t = 0; t < P.warps; t++) for (let a = 0; a < 200; a++) {
-    const c1 = ri(N), c2 = ri(N);
-    if (used[c1] || used[c2] || Math.abs(c1 % n - c2 % n) + Math.abs(((c1 / n) | 0) - ((c2 / n) | 0)) < 4) continue;
-    used[c1] = used[c2] = 1; kind[c1] = kind[c2] = 3; part[c1] = c2; part[c2] = c1; paths.push([c1, c2]); break;
-  }
-  for (let c = 0; c < N; c++) if (!used[c]) paths.push([c]);
-  let total = 0; paths.forEach(p => total += p.length);
-  const k = Math.max(2, Math.round(total / P.avg));
-  let maxLen = Math.ceil(P.avg * 1.8), live = paths.length;
-  for (let it = 0; it < N * 40 && live > k; it++) {
-    const owner = new Int32Array(N).fill(-1);
-    paths.forEach((p, i) => { if (p) { owner[p[0]] = i; owner[p[p.length - 1]] = i; } });
-    const short = [], all = [];
-    paths.forEach((p, i) => { if (p) { all.push(i); if (p.length < 3) short.push(i); } });
-    let opts = [];
-    for (const pool of [short, all]) {
-      for (const i of pool) {
-        const p = paths[i], ends = p.length === 1 ? [p[0]] : [p[0], p[p.length - 1]];
-        for (const e of ends) for (let d = 0; d < 4; d++) {
-          const f = nbCell(e, d, n); if (f < 0 || kind[f] === 1 || kind[f] === 2) continue;
-          const q = owner[f]; if (q < 0 || q === i || paths[q].length + p.length > maxLen) continue;
-          opts.push([i, e, f, q]);
-        }
-      }
-      if (opts.length) break;
+function gen(L) {
+  const str = LEVELS[L - 1], n = Math.round(Math.sqrt(str.length)), N = n * n, sol = [];
+  for (let c = 0; c < N; c++) {
+    const i = str.charCodeAt(c) - 65;
+    if (i < 0 || i > 25 || sol[i]) continue;
+    // follow this color from its first dot
+    const ch = str[c].toLowerCase(), path = [c];
+    for (let at = c, prev = -1; ;) {
+      const next = [at % n < n - 1 ? at + 1 : -1, at % n > 0 ? at - 1 : -1, at + n < N ? at + n : -1, at - n].find(o => o >= 0 && o !== prev && str[o].toLowerCase() === ch);
+      if (next === undefined) break;
+      path.push(next); prev = at; at = next;
+      if (str[next] !== ch) break;
     }
-    if (!opts.length) { if (live > PAL.length && maxLen < N) { maxLen = Math.ceil(maxLen * 1.5); continue; } break; }
-    const [i, e, f, q] = opts[ri(opts.length)];
-    let A = paths[i], B = paths[q];
-    if (A[A.length - 1] !== e) A = A.slice().reverse();
-    if (B[0] !== f) B = B.slice().reverse();
-    paths[i] = A.concat(B); paths[q] = null; live--;
+    sol[i] = path;
   }
-  const sol = paths.filter(Boolean);
-  if (sol.length < 2 || sol.length > PAL.length) return null;
-  for (let i = 0; i < sol.length; i++) {
-    const p = sol[i];
-    if (p.length < 3 || kind[p[0]] > 1 || kind[p[p.length - 1]] > 1) return null;
-    if (R() < 0.5) sol[i] = p.slice().reverse();
-  }
-  const lv = mkLevel(L, n, kind, part, sol);
-  return check(lv, sol) ? lv : null;
-}
-function mkLevel(L, n, kind, part, sol) {
-  const endOf = new Int8Array(n * n).fill(-1);
+  const endOf = new Int8Array(N).fill(-1);
   const ends = sol.map((p, i) => { endOf[p[0]] = i; endOf[p[p.length - 1]] = i; return [p[0], p[p.length - 1]]; });
-  return { L, n, kind, partner: part, endOf, ends, sol, k: sol.length };
+  return { L, n, kind: new Uint8Array(N), partner: new Int16Array(N).fill(-1), endOf, ends, sol, k: sol.length };
 }
-function genAttempt(L, attempt) {
-  for (let t = 0; t < 600; t++) { const lv = tryGen(L, L * 100003 + attempt * 7919 + t * 131 + 17); if (lv) return lv; }
-  throw new Error('level generation failed ' + L);
+// the dots of a level, for the level screen
+function preview(L) {
+  const lv = gen(L), n = lv.n, u = 100 / n;
+  let t = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#000"/><path d="';
+  for (let i = 1; i < n; i++) t += 'M' + (i * u).toFixed(2) + ' 0V100M0 ' + (i * u).toFixed(2) + 'H100';
+  t += '" stroke="#4a4a32" stroke-width="1" fill="none"/>';
+  lv.ends.forEach((e, i) => e.forEach(c => { t += '<circle cx="' + ((c % n + .5) * u).toFixed(2) + '" cy="' + ((((c / n) | 0) + .5) * u).toFixed(2) + '" r="' + (u * .36).toFixed(2) + '" fill="' + PAL[i] + '"/>'; }));
+  return t + '</svg>';
 }
-function attemptOf(L) { return ATT ? (+ATT.split(',')[L - 1] || 0) : 0; }
-function gen(L) { return genAttempt(L, attemptOf(L)); }
 
-// Full rule check of a set of paths (arrays of cells including bridge cells): used for the win test, the generator and the solver.
+// Full rule check of a set of paths: used for the win test.
 function check(lv, paths) {
   const n = lv.n, N = n * n, kind = lv.kind, part = lv.partner;
   const occ = new Uint8Array(N), lane = new Uint8Array(N);
@@ -118,111 +191,10 @@ function check(lv, paths) {
   return true;
 }
 
-// Exhaustive solver (counts up to `limit` solutions). Grows both ends of every pipe. Returns { sols, nodes, capped }.
-function solve(lv, limit, cap) {
-  const n = lv.n, N = n * n, K = lv.k, kind = lv.kind, part = lv.partner;
-  const occ = new Int16Array(N).fill(-1), lane = new Uint8Array(N);
-  const head = [], path = [], done = new Uint8Array(K);
-  for (let i = 0; i < K; i++) for (let s = 0; s < 2; s++) { head.push(lv.ends[i][s]); path.push([lv.ends[i][s]]); occ[lv.ends[i][s]] = i; }
-  const NB = new Int16Array(N * 4); for (let c = 0; c < N; c++) for (let d = 0; d < 4; d++) NB[c * 4 + d] = nbCell(c, d, n);
-  const sols = []; let nodes = 0, capped = false;
-  const free = c => occ[c] === -1 && kind[c] !== 1 && kind[c] !== 2;
-  const isHead = (c, o) => { const i = occ[c]; return i >= 0 && !done[i] && (head[2 * i] === c || head[2 * i + 1] === c); };
-  function genMoves(ag) {
-    const out = [], h = head[ag], i = ag >> 1, other = head[ag ^ 1];
-    for (let d = 0; d < 4; d++) {
-      let t = NB[h * 4 + d]; if (t < 0 || kind[t] === 1) continue;
-      const steps = [], lanes = []; let ok = true;
-      while (kind[t] === 2) {
-        const bit = d < 2 ? 1 : 2;
-        if (lane[t] & bit) { ok = false; break; }
-        lanes.push(t, bit); steps.push(t); t = NB[t * 4 + d];
-        if (t < 0 || kind[t] === 1) { ok = false; break; }
-      }
-      if (!ok) continue;
-      if (t === other) { out.push({ steps, lanes, join: true, to: h }); continue; }
-      if (occ[t] !== -1) continue;
-      steps.push(t);
-      if (kind[t] === 3) { const b = part[t]; if (occ[b] !== -1) continue; steps.push(b); t = b; }
-      out.push({ steps, lanes, join: false, to: t });
-    }
-    return out;
-  }
-  const seen = new Int32Array(N), q = new Int32Array(N); let stamp = 0;
-  function prune() {
-    for (let c = 0; c < N; c++) {
-      if (!free(c)) continue;
-      let cnt = 0;
-      for (let d = 0; d < 4; d++) {
-        const o = NB[c * 4 + d]; if (o < 0) continue;
-        const kk = kind[o];
-        if (kk === 1) continue;
-        if (kk === 2) { if (lane[o] !== 3) cnt++; }
-        else if (occ[o] === -1) cnt++;
-        else if (isHead(o)) cnt++;
-      }
-      if (kind[c] === 3 && free(part[c])) cnt++;
-      if (cnt < 2) return false;
-    }
-    const reach = new Uint8Array(N);
-    for (let i = 0; i < K; i++) {
-      if (done[i]) continue;
-      const src = head[2 * i], dst = head[2 * i + 1];
-      stamp++; let qh = 0, qt = 0; q[qt++] = src; seen[src] = stamp; let hit = false;
-      while (qh < qt) {
-        const c = q[qh++];
-        for (let d = 0; d < 4; d++) {
-          const o = NB[c * 4 + d]; if (o < 0 || seen[o] === stamp || kind[o] === 1) continue;
-          if (o === dst) { hit = true; continue; }
-          if (kind[o] === 2 ? lane[o] === 3 : occ[o] !== -1) continue;
-          seen[o] = stamp; reach[o] = 1; q[qt++] = o;
-        }
-        if (kind[c] === 3 && seen[part[c]] !== stamp && free(part[c])) { seen[part[c]] = stamp; reach[part[c]] = 1; q[qt++] = part[c]; }
-      }
-      if (!hit) return false;
-    }
-    for (let c = 0; c < N; c++) if (free(c) && !reach[c]) return false;
-    return true;
-  }
-  function rec() {
-    if (++nodes > cap) { capped = true; return; }
-    let ba = -1, bm = null;
-    for (let i = 0; i < K; i++) {
-      if (done[i]) continue;
-      for (let s = 0; s < 2; s++) {
-        const m = genMoves(2 * i + s);
-        if (!bm || m.length < bm.length) { bm = m; ba = 2 * i + s; if (!m.length) return; }
-      }
-    }
-    if (ba < 0) {
-      for (let c = 0; c < N; c++) { if ((kind[c] === 0 || kind[c] === 3) && occ[c] < 0) return; if (kind[c] === 2 && lane[c] !== 3) return; }
-      sols.push(Array.from({ length: K }, (_, i) => path[2 * i].concat(path[2 * i + 1].slice().reverse()))); return;
-    }
-    const ci = ba >> 1;
-    for (const m of bm) {
-      const old = head[ba];
-      for (const c of m.steps) { path[ba].push(c); if (kind[c] !== 2) occ[c] = ci; }
-      for (let t = 0; t < m.lanes.length; t += 2) lane[m.lanes[t]] |= m.lanes[t + 1];
-      head[ba] = m.to; if (m.join) done[ci] = 1;
-      if (prune()) rec();
-      for (let t = 0; t < m.lanes.length; t += 2) lane[m.lanes[t]] &= ~m.lanes[t + 1];
-      for (const c of m.steps) { path[ba].pop(); if (kind[c] !== 2) occ[c] = -1; }
-      head[ba] = old; if (m.join) done[ci] = 0;
-      if (sols.length >= limit || capped) return;
-    }
-  }
-  if (prune()) rec();
-  return { sols, nodes, capped };
-}
-
 /* ---------------- UI ---------------- */
 const CSS = `
 .g-link-flow{position:absolute;inset:0;display:flex;flex-direction:column;color:#fff;background:#000;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden}
-.g-link-flow .mapw{position:absolute;inset:0;display:flex;flex-direction:column}
-.g-link-flow .packs{flex:none;display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid #333;scrollbar-width:none}
-.g-link-flow .pk{flex:none;display:flex;flex-direction:column;align-items:flex-start;min-height:44px;padding:5px 12px;border-radius:8px;background:#161616;border:1px solid #333;font-size:13px;font-weight:700;text-align:left}
-.g-link-flow .pk small{font-weight:500;font-size:11px;color:#9aa6cf;font-variant-numeric:tabular-nums}
-.g-link-flow .maph{position:relative;flex:1;min-height:0}
+.g-link-flow .mapw{position:absolute;inset:0}
 .g-link-flow .playw{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:8px;padding:10px 12px 12px;background:#000}
 .g-link-flow.playing .playw{display:flex}.g-link-flow.playing .mapw{display:none}
 .g-link-flow .top{display:flex;align-items:center;gap:10px;width:100%;max-width:480px}
@@ -254,7 +226,9 @@ const STAR = '<svg viewBox="0 0 24 24"><defs><linearGradient id="lfs" x1="0" y1=
 
 function mount(host, ctx) {
   const root = mk('div', 'g-link-flow', null, host);
-  const mapw = mk('div', 'mapw', null, root), packBar = mk('div', 'packs', null, mapw), mapH = mk('div', 'maph', null, mapw);
+  const mapw = mk('div', 'mapw', null, root);
+  // the puzzles changed, so progress is kept under new keys and old stars do not land on different boards
+  const prog = { get: (k, d) => ctx.save.get('v2.' + k, d), set: (k, v) => ctx.save.set('v2.' + k, v) };
   const playw = mk('div', 'playw', null, root);
   const top = mk('div', 'top', null, playw), backB = mk('button', 'btn sm', 'Levels', top);
   const ttl = mk('div', 'ttl', null, top), t1 = mk('b', null, '', ttl), t2 = mk('span', null, '', ttl);
@@ -266,20 +240,12 @@ function mount(host, ctx) {
   let lastCol = -1, pid = null, needFill = ctx.save.get('opt.fill', true) !== false, dead = false, lv = null, paths = [], cur = -1, stroking = false, off = [0, 0], lastPhys = null, moves = 0, hintUsed = false, solved = false, hist = [], snapStr = '', winT = 0, dirty = true, S = 40, OX = 0, OY = 0, raf = 0, dpr = 1, W = 0, H = 0;
   const sfx = n => { try { ctx.sfx(n); } catch (e) {} };
 
-  const ls = Arcade.ui.levelSelect(mapH, { count: COUNT, save: ctx.save, cols: 5, title: 'Link Flow', onPick: startLevel });
+  const ls = Arcade.ui.levelSelect(mapw, { count: COUNT, pack: PACK, packs: PACKS, preview, save: prog, title: 'Link Flow', onPick: startLevel });
   const how = Arcade.ui.howTo(root, { key: 'link-flow', title: 'How to play', steps: [
     'Drag from a dot to the other dot of the same color to draw a pipe.',
     'Pipes cannot cross or overlap. Drawing over another pipe cuts it.',
     'Connect every color and cover the whole board.',
     'A move is counted each time you start drawing a different color. One move per color is a perfect solve.'] });
-  const chips = PACKS.map((nm, i) => {
-    const b = mk('button', 'pk', nm, packBar), sm = mk('small', null, '', b);
-    b.addEventListener('click', () => { const t = mapH.querySelector('.lv[data-l="' + (i * PACK + 1) + '"]'); if (t) t.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
-    return sm;
-  });
-  function updPacks() { chips.forEach((sm, i) => { let d = 0; for (let l = i * PACK + 1; l <= (i + 1) * PACK; l++) if (ls.starsOf(l) > 0) d++; sm.textContent = d + ' of ' + PACK; }); }
-  updPacks();
-
   /* ---- state helpers ---- */
   const X = c => c % lv.n, Y = c => (c / lv.n) | 0;
   const snap = () => JSON.stringify(paths);
@@ -387,11 +353,11 @@ function mount(host, ctx) {
   /* ---- level flow ---- */
   function startLevel(L) {
     if (dead) return;
-    lv = gen(L); paths = lv.sol.map((s, i) => [s[0]]); paths = lv.ends.map(e => []);
+    lv = gen(L); paths = lv.ends.map(() => []);
     hist = []; moves = 0; hintUsed = false; solved = false; stroking = false; cur = -1;
     root.classList.add('playing');
     const pk = Math.floor((L - 1) / PACK);
-    t1.textContent = 'Level ' + L; t2.textContent = PACKS[pk] + ' board';
+    t1.textContent = 'Level ' + L; t2.textContent = PACKS[pk] + ' · ' + lv.k + ' colors';
     lastCol = -1;
     closeWin(); layout(); refreshUI(); dirty = true;
   }
@@ -414,8 +380,8 @@ function mount(host, ctx) {
   let winEl = null;
   function closeWin() { if (winEl) { winEl.remove(); winEl = null; } }
   function showWin() {
-    const st = stars(); ls.complete(lv.L, st); updPacks();
-    const best = ctx.save.get('bm.' + lv.L, 0); if (!best || moves < best) ctx.save.set('bm.' + lv.L, moves);
+    const st = stars(); ls.complete(lv.L, st);
+    const best = prog.get('bm.' + lv.L, 0); if (!best || moves < best) prog.set('bm.' + lv.L, moves);
     winEl = mk('div', 'win', null, playw); const card = mk('div', 'wcard', null, winEl);
     mk('h3', null, moves <= lv.k && !hintUsed ? 'Perfect' : 'Level complete', card); mk('p', null, moves + ' moves' + (hintUsed ? ', hint used' : '') + (best && best <= moves ? '' : '. New best'), card);
     const row = mk('div', 'stars', null, card);
@@ -425,14 +391,14 @@ function mount(host, ctx) {
     mk('button', 'btn', 'Play again', wb).addEventListener('click', () => startLevel(lv.L));
     mk('button', 'btn ghost', 'Level map', wb).addEventListener('click', toMap);
   }
-  function toMap() { closeWin(); root.classList.remove('playing'); ls.refresh(); updPacks(); lv = null; }
+  function toMap() { closeWin(); root.classList.remove('playing'); ls.refresh(); lv = null; }
   function refreshUI() {
     if (!lv) return;
     let linked = 0, fill = 0, need = 0;
     const cov = new Uint8Array(lv.n * lv.n);
     lv.ends.forEach((e, i) => { const p = paths[i]; if (joined(p, i)) linked++; p.forEach(c => { cov[c] = 1; }); });
     for (let c = 0; c < cov.length; c++) { need++; if (cov[c]) fill++; }
-    const pct = need ? Math.floor(100 * fill / need) : 100, best = ctx.save.get('bm.' + lv.L, 0);
+    const pct = need ? Math.floor(100 * fill / need) : 100, best = prog.get('bm.' + lv.L, 0);
     sF.textContent = 'flows: ' + linked + '/' + lv.k; sM.textContent = 'moves: ' + moves + '  best: ' + (best || '-'); sP.textContent = 'pipe: ' + pct + '%';
     msg.textContent = linked === lv.k && pct < 100 && needFill ? 'All connected. Now cover every square.' : '';
     bFill.textContent = needFill ? 'Fill board: on' : 'Fill board: off';
@@ -539,9 +505,9 @@ function cover() {
 
 const G = {
   id: 'link-flow', title: 'Link Flow', tagline: 'Join the pairs. Fill every square.',
-  how: 'Drag from a dot to the matching dot to draw a pipe. Connect every color without crossing and cover the whole board. 150 levels from 5x5 to 9x9.',
+  how: 'Drag from a dot to the matching dot to draw a pipe. Connect every color without crossing and cover the whole board. 120 one-answer puzzles from 5x5 to 9x9.',
   colors: ['#2147ff', '#000000'], kind: 'solo', cat: 'puzzle', players: { min: 1, max: 1 }, modes: [],
-  cover, mount, core: { gen, genAttempt, check, solve, params, COUNT, PAL }
+  cover, mount, core: { gen, check, preview, COUNT, PAL, LEVELS }
 };
 Arcade.register(G);
 })();

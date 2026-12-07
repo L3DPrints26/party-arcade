@@ -1,21 +1,75 @@
 (function () {
 'use strict';
-const COUNT = 120, PACK = 20;
-const PACKS = ['Loading Dock', 'Back Room', 'Aisle Six', 'Cold Store', 'Cargo Hold', 'Master Floor'];
-// Offline-chosen layout attempt per level and the proven optimal move count (par) per level, comma separated.
-const ATT = '1,2,7,1,1,0,7,3,6,5,1,2,2,2,1,6,4,3,2,6,0,1,2,1,5,3,2,4,5,5,7,3,3,2,7,5,3,5,1,4,0,1,1,7,7,6,3,3,2,2,0,7,6,6,0,5,1,5,7,2,2,2,6,0,0,7,7,5,5,3,3,5,0,7,2,6,1,2,4,0,6,0,2,6,6,3,3,0,2,3,3,7,0,5,1,2,4,4,0,7,4,2,3,2,3,0,1,2,1,4,1,4,4,6,4,3,3,7,3,7';
-const PAR = '11,12,14,10,12,9,11,17,12,13,18,21,23,22,22,24,24,24,27,28,22,25,21,25,31,26,21,32,30,29,28,45,33,42,33,34,31,33,35,40,34,46,31,39,44,40,45,46,27,43,56,50,44,36,39,36,58,46,38,45,37,35,40,39,47,54,40,48,43,55,49,57,31,41,47,45,56,40,48,64,48,50,48,39,42,39,43,52,48,51,43,56,59,44,44,54,52,39,45,52,48,51,53,51,49,59,49,64,45,68,41,52,53,43,41,66,68,44,59,41';
+// Rooms in the usual crate puzzle text form, one row per "|": # wall, - outside, space floor, . goal, $ crate,
+// * crate on goal, @ keeper, + keeper on goal. Searched and filtered offline, then trimmed so no floor is wasted.
+const ROOMS = [
+'######|#@   #|# $  #|#  . #|######',
+'#######|#.    #|# $#  #|#  $ .#|#  @###|#####--',
+'#######|#.    #|####$ #|#.#  ##|#   ##-|#$###--|#@#----|###----',
+'###---|#.###-|#  .#-|# $##-|#$ #--|# ####|#   @#|######',
+'-#####-|##.$@#-|#   ##-|# $ #--|# # ###|#    .#|#######',
+'--#####|--#@$.#|###$ ##|#    .#|#   ###|#####--',
+'######|#    #|# #$$#|#@# .#|#.   #|######',
+'#######-|#    .#-|#  $.###|# $#   #|#  ###@#|####-###',
+'######-|#. $ ##|#.#$ @#|#    ##|#  ###-|####---',
+'#####----|#.  #####|#     $ #|#  ##$# #|#####.#@#|----#####',
+'--####-|### @#-|#  $$#-|#$#  ##|#.#. .#|#######',
+'--####|--#  #|--#$ #|--#  #|###$ #|#+   #|#.   #|######',
+'---#####|####   #|#  $ $ #|#   #.@#|######.#|-----###',
+'-###--|##.#--|#. #--|#  #--|#$$###|# @$.#|######',
+'######|#.   #|#.   #|##$$##|-# @#-|-####-',
+'#######|#.##  #|# ##$ #|#  @$ #|#   . #|#######',
+'#######|#@$  .#|### ###|--#   #|-###$ #|-#. $ #|-#.   #|-######',
+'########-|#      ##|#@.## $ #|# $##.  #|# $   .##|########-',
+'-####|-#  #|-# .#|##$ #|#+$ #|##  #|-#  #|-####',
+'######-|#.#@ ##|#  $$.#|#  $ .#|##  ###|-####--',
+'-###--|-#.#--|-# ###|-# $ #|-# $.#|###@ #|#. $ #|######',
+'-########|-#  # $.#|-#  $ ###|-#.   ##-|####$ .#-|#@   ###-|######---',
+'-###-----|##@######|# $#   .#|#.    $ #|# $.##  #|#########',
+'-######-|##    #-|# $$ $##|#  #+..#|##   ###|-#####--',
+'####---|#  ####|#   $ #|# ##  #|#.##$ #|#..$@##|######-',
+'#######-|#@.   ##|# # $$ #|# .  # #|# $   .#|########',
+'-#####|##  .#|#. .##|##$ #-|# $$#-|#@  #-|#####-',
+'########|#    $+#|#   #$.#|#  #  *#|#      #|########',
+'######-|#    #-|# #  ##|#  $*+#|#   $.#|#######',
+'--####--|### @###|#  $$  #|#   *  #|####..##|---####-',
+'########|#   ##+#|#  .$ $#|### #  #|--#.#$ #|--#    #|--######',
+'#####--|#.*@###|## #  #|##$#  #|#  $  #|# .   #|#######',
+'#########|#  .    #|#  $*$. #|####@#  #|---###  #|-----####',
+'########|#      #|#   $$ #|#+#$ # #|#.#    #|#.######|###-----',
+'########|#   +..#|#   $$##|# $#  #-|#  #  #-|#######-',
+'-#####-|-#  @#-|-#  $#-|###$ ##|#  *. #|#  .  #|#######',
+'#####----|#  @#####|# $$#   #|##      #|-#.. ####|-# $##---|-#. #----|-####----',
+'########|#+$    #|# $$ #.#|###  # #|--#.   #|--#    #|--######',
+'-####--|-#..#--|##*.###|#   $@#|#  $ ##|# $###-|#  #---|####---',
+'----####|#####  #|#  .   #|# $  $*#|#.###  #|#####  #|---#@  #|---#####',
+'-#######|-#..   #|-###   #|--###  #|-## $ ##|##   $@#|#. $ ###|######--',
+'---####--|---# +###|####$ #.#|#  $ *$ #|# .     #|#########',
+'#####-###|#   ###.#|#     $.#|###  $$*#|--#### .#|-----# @#|-----####',
+'---####|---#  #|---#$.#|--##..#|###@$ #|#  $  #|#    ##|######-',
+'#######|#..+  #|### $ #|#   $##|#  $  #|###   #|--#####',
+'#########|#...##@ #|##*  ## #|-#   ## #|-##$$ $ #|--#    ##|--######-',
+'----####|#####  #|#@$ $  #|#.$    #|#.#  ###|#.#  #--|######--',
+'#########|#    ##+#|# $  # *#|### $$..#|--##    #|---######',
+'#########|#+.*    #|# .##   #|# $ $ $##|#   #  #-|########-',
+'#######|#.... #|# $$$ #|#  # ##|#   $@#|##  ###|-####--',
+'########|# @$ . #|#  $ . #|#  ##*.#|#  # $ #|####   #|---#####',
+'####-###|#  ###.#|# $  *.#|#    $ #|#  ### #|#  #@  #|########',
+'-----###|######@#|#  .$. #|#  $# ##|## . $.#|-# $ ###|-##  #--|--####--',
+'--#####-|--#  @#-|###$#$##|#      #|# $  # #|### ...#|--######',
+'---####|####  #|# .$. #|# #.$ #|#@ $ ##|#   ##-|#####--',
+'#########|#  #  ..#|# $#$ ..#|#    #@##|###  $$#-|--#    #-|--######-',
+'#####---|#   ####|#   #..#|##$ $..#|-#   $$#|-#  ##@#|-#######',
+'#######|#  .+.#|# $.###|##$$###|#     #|#   $ #|#  ####|####---',
+'-####---|-# @###-|##  #.#-|# $$ *##|#   $. #|#### . #|---#####',
+'#######|# *...#|#  ####|#  #  #|##$   #|#@$$  #|#   ###|#####--'
+];
+// proven fewest moves for each room (checked by tests/crate-push.test.js)
+const PAR = [5,10,12,12,18,13,16,21,13,12,15,26,18,11,12,17,23,16,17,16,25,25,26,28,33,34,24,29,22,25,37,38,30,59,32,32,43,45,36,38,42,37,43,42,53,58,66,48,43,61,60,69,59,72,56,74,70,60,58,68];
+const COUNT = ROOMS.length, PACK = 12;
+const PACKS = ['Loading Dock', 'Back Room', 'Aisle Six', 'Cold Store', 'Master Floor'];
 
 /* ---------------- generation and rules (pure) ---------------- */
-function rng(seed) {
-  let a = seed >>> 0;
-  return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-}
-function params(L) {
-  const seg = Math.floor((L - 1) / 10), crates = [1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4][seg];
-  const w = 5 + Math.min(4, Math.floor((seg + 1) / 2)), h = Math.min(8, 5 + Math.floor((seg + 2) / 3));
-  return { seg, crates, w, h, obst: Math.floor(w * h * (0.04 + 0.012 * seg)), pulls: crates * (3 + seg * 2) + ((L - 1) % 10) * 2 + 2 };
-}
 // directions: 0 right, 1 left, 2 down, 3 up (index d^1 is the opposite)
 const dd = W => [1, -1, W, -W];
 function flood(lv, from, blocked) {
@@ -26,57 +80,39 @@ function flood(lv, from, blocked) {
   }
   return reach;
 }
-function tryGen(L, seed) {
-  const P = params(L), R = rng(seed), ri = k => Math.floor(R() * k);
-  const W = P.w + 2, Hh = P.h + 2, N = W * Hh, D = dd(W);
-  const wall = new Uint8Array(N).fill(1);
-  for (let y = 1; y <= P.h; y++) for (let x = 1; x <= P.w; x++) wall[y * W + x] = 0;
-  const lv = { L, w: W, h: Hh, wall, tgt: new Uint8Array(N), targets: [], crates: [], player: 0 };
-  const floorList = () => { const o = []; for (let c = 0; c < N; c++) if (!wall[c]) o.push(c); return o; };
-  for (let t = 0; t < P.obst; t++) {
-    const fl = floorList(), c = fl[ri(fl.length)]; wall[c] = 1;
-    const rest = floorList(), fr = flood(lv, rest[0]);
-    if (rest.some(x => fr[x] < 0)) wall[c] = 0;
-  }
-  const fl = floorList();
-  const tg = new Set(); let guard = 0;
-  while (tg.size < P.crates && guard++ < 500) tg.add(fl[ri(fl.length)]);
-  if (tg.size < P.crates) return null;
-  lv.targets = Array.from(tg); lv.targets.forEach(c => lv.tgt[c] = 1);
-  const dist = boxDist(lv);
-  let crates = lv.targets.slice(), player = fl.find(c => !tg.has(c));
-  const blockedOf = () => { const b = new Uint8Array(N); crates.forEach(c => b[c] = 1); return b; };
-  let last = null, did = 0;
-  for (let k = 0; k < P.pulls; k++) {
-    const bl = blockedOf(), reach = flood(lv, player, bl), cand = [];
-    crates.forEach((c, i) => {
-      for (let d = 0; d < 4; d++) {
-        const a = c + D[d], b = c + 2 * D[d];
-        if (reach[a] < 0 || wall[b] || bl[b]) continue;
-        if (last && last[0] === i && last[1] === (d ^ 1)) continue;
-        cand.push([i, d, dist[a] - dist[c] > 0 ? 5 : dist[a] - dist[c] === 0 ? 1.5 : .4]);
-      }
-    });
-    if (!cand.length) break;
-    // prefer pulls that carry a crate farther from its nearest target, so the puzzle needs real work
-    let tot = 0; cand.forEach(x => tot += x[2]);
-    let r = R() * tot, pick = cand[cand.length - 1]; for (const x of cand) { r -= x[2]; if (r <= 0) { pick = x; break; } }
-    crates[pick[0]] += D[pick[1]]; player = crates[pick[0]] + D[pick[1]]; last = [pick[0], pick[1]]; did++;
-  }
-  const reach = flood(lv, player, blockedOf()), spots = floorList().filter(c => reach[c] >= 0 && !crates.includes(c));
-  lv.player = spots[ri(spots.length)];
-  const off = crates.filter(c => !lv.tgt[c]).length;
-  if (did < Math.max(2, Math.floor(P.pulls / 2)) || off < Math.ceil(P.crates * 0.75)) return null;
-  lv.crates = crates; lv.pulls = did;
+function gen(L) {
+  const rows = ROOMS[L - 1].split('|'), w = rows[0].length, h = rows.length, N = w * h;
+  const lv = { L, w, h, wall: new Uint8Array(N), out: new Uint8Array(N), tgt: new Uint8Array(N), targets: [], crates: [], player: 0, par: PAR[L - 1] };
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    const c = y * w + x;
+    if (ch === '#' || ch === '-') { lv.wall[c] = 1; if (ch === '-') lv.out[c] = 1; return; }
+    if (ch === '.' || ch === '*' || ch === '+') { lv.tgt[c] = 1; lv.targets.push(c); }
+    if (ch === '$' || ch === '*') lv.crates.push(c);
+    if (ch === '@' || ch === '+') lv.player = c;
+  }));
   return lv;
 }
-function genAttempt(L, attempt) {
-  for (let t = 0; t < 400; t++) { const lv = tryGen(L, L * 100003 + attempt * 7919 + t * 131 + 5); if (lv) return lv; }
-  throw new Error('level generation failed ' + L);
+// obvious dead ends right after a push: a crate where it can never reach a goal, or wedged in a 2 by 2 block
+function stuck(lv, crates, c, dist) {
+  if (dist[c] >= 1e9) return true;
+  const W = lv.w, has = x => crates.indexOf(x) >= 0, solid = x => lv.wall[x] || has(x);
+  return [0, -1, -W, -W - 1].some(o => { const q = [c + o, c + o + 1, c + o + W, c + o + W + 1]; return q.every(solid) && q.some(x => has(x) && !lv.tgt[x]); });
 }
-const attOf = L => { const a = ATT ? +ATT.split(',')[L - 1] : 0; return a > 0 ? a : 0; };
-const parOf = L => { const a = PAR ? +PAR.split(',')[L - 1] : 0; return a > 0 ? a : 0; };
-function gen(L) { const lv = genAttempt(L, attOf(L)); lv.par = parOf(L) || Math.max(6, lv.pulls * 3); return lv; }
+// small picture of a room for the level screen
+function preview(L) {
+  const lv = gen(L), m = Math.max(lv.w, lv.h), ox = (m - lv.w) / 2, oy = (m - lv.h) / 2;
+  let t = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + m + ' ' + m + '"><rect width="' + m + '" height="' + m + '" fill="#2b2620"/>';
+  const rect = (x, y, w, h, fill) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + fill + '"/>';
+  for (let c = 0; c < lv.wall.length; c++) {
+    if (lv.out[c]) continue;
+    const x = c % lv.w + ox, y = ((c / lv.w) | 0) + oy;
+    t += rect(x, y, 1.03, 1.03, lv.wall[c] ? '#a4442c' : '#cdbb96');
+    if (lv.tgt[c]) t += '<path d="M' + (x + .5) + ' ' + (y + .2) + 'l.3 .3-.3 .3-.3-.3z" fill="#c8281e"/>';
+    if (lv.crates.includes(c)) t += rect(x + .1, y + .1, .8, .8, lv.tgt[c] ? '#2f7d32' : '#7a4a1d') + rect(x + .27, y + .27, .46, .46, lv.tgt[c] ? '#58b85c' : '#c98a42');
+    if (c === lv.player) t += '<circle cx="' + (x + .5) + '" cy="' + (y + .5) + '" r=".36" fill="#2763b8"/><circle cx="' + (x + .5) + '" cy="' + (y + .5) + '" r=".2" fill="#f2c21a"/>';
+  }
+  return t + '</svg>';
+}
 function isWin(lv, crates) { return crates.every(c => lv.tgt[c]); }
 // One step of the player. st = { p, c:[crate cells] }. Returns { p, c, ci (pushed crate index or -1) } or null when blocked.
 function step(lv, st, d) {
@@ -167,11 +203,7 @@ function solveOpt(lv, cap) {
 /* ---------------- UI ---------------- */
 const CSS = `
 .g-crate-push{position:absolute;inset:0;display:flex;flex-direction:column;color:#f3ece2;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden}
-.g-crate-push .mapw{position:absolute;inset:0;display:flex;flex-direction:column}
-.g-crate-push .packs{flex:none;display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid rgba(160,180,255,.14);scrollbar-width:none}
-.g-crate-push .pk{flex:none;display:flex;flex-direction:column;align-items:flex-start;min-height:44px;padding:5px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);font-size:13px;font-weight:700;text-align:left}
-.g-crate-push .pk small{font-weight:500;font-size:11px;color:#9aa6cf;font-variant-numeric:tabular-nums}
-.g-crate-push .maph{position:relative;flex:1;min-height:0}
+.g-crate-push .mapw{position:absolute;inset:0}
 .g-crate-push .playw{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:8px;padding:10px 12px 12px;background:#2b2620}
 .g-crate-push.playing .playw{display:flex}.g-crate-push.playing .mapw{display:none}
 .g-crate-push .top{display:flex;align-items:center;gap:10px;width:100%;max-width:480px}
@@ -186,7 +218,9 @@ const CSS = `
 .g-crate-push .pad button{border-radius:12px;background:#4a4036;border:0;box-shadow:0 4px 0 #14100c;display:grid;place-items:center;color:#fff;transition:transform .08s}
 .g-crate-push .pad button:active{transform:translateY(3px);box-shadow:0 1px 0 #14100c}
 .g-crate-push .pad svg{width:24px;height:24px}
-.g-crate-push .side{display:grid;gap:8px}
+.g-crate-push .side{display:grid;grid-template-columns:auto auto;gap:8px}
+.g-crate-push .side .wide{grid-column:1/-1}
+.g-crate-push .msg{min-height:18px;margin:-2px 0;font-size:13px;text-align:center;color:#ffd166}
 .g-crate-push .win{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(10,6,3,.82);animation:cpfade .25s ease}
 .g-crate-push .wcard{width:100%;max-width:340px;padding:22px 20px 18px;border-radius:24px;text-align:center;background:#2b2620;border:1px solid rgba(255,200,140,.26);box-shadow:0 24px 70px rgba(0,0,0,.6)}
 .g-crate-push .wcard h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.03em}
@@ -205,15 +239,18 @@ const ARROWS = ['M9 5l7 7-7 7', 'M15 5l-7 7 7 7', 'M5 9l7 7 7-7', 'M5 15l7-7 7 7
 
 function mount(host, ctx) {
   const root = mk('div', 'g-crate-push', null, host);
-  const mapw = mk('div', 'mapw', null, root), packBar = mk('div', 'packs', null, mapw), mapH = mk('div', 'maph', null, mapw);
+  const mapw = mk('div', 'mapw', null, root);
+  // the rooms changed, so progress is kept under new keys and old stars do not land on different puzzles
+  const prog = { get: (k, d) => ctx.save.get('v2.' + k, d), set: (k, v) => ctx.save.set('v2.' + k, v) };
   const playw = mk('div', 'playw', null, root);
   const top = mk('div', 'top', null, playw), backB = mk('button', 'btn sm', 'Levels', top);
   const ttl = mk('div', 'ttl', null, top), t1 = mk('b', null, '', ttl), t2 = mk('span', null, '', ttl);
   const mvBox = mk('div', 'mv', null, top), mvN = mk('b', null, '0', mvBox), mvP = mk('span', null, '', mvBox);
   const canvas = mk('canvas', null, null, playw), g = canvas.getContext('2d');
+  const msg = mk('div', 'msg', '', playw);
   const ctl = mk('div', 'ctl', null, playw), pad = mk('div', 'pad', null, ctl), side = mk('div', 'side', null, ctl);
-  const bPad = mk('button', 'btn sm ghost', ''), bUndo = mk('button', 'btn sm', 'Undo', side), bRe = mk('button', 'btn sm', 'Restart', side), bHelp = mk('button', 'btn sm ghost', 'How to play', side);
-  side.appendChild(bPad);
+  const bUndo = mk('button', 'btn sm', 'Undo', side), bRe = mk('button', 'btn sm', 'Restart', side), bHint = mk('button', 'btn sm', 'Hint', side), bHelp = mk('button', 'btn sm ghost', 'Help', side);
+  const bPad = mk('button', 'btn sm ghost wide', '', side);
   const padText = () => { const on = ctx.save.get('opt.pad', true); pad.style.display = on ? '' : 'none'; bPad.textContent = on ? 'Arrows: on' : 'Arrows: off'; };
   bPad.addEventListener('click', () => { ctx.save.set('opt.pad', !ctx.save.get('opt.pad', true)); padText(); layout(); });
   padText();
@@ -225,31 +262,23 @@ function mount(host, ctx) {
     b.addEventListener('pointerdown', e => { e.preventDefault(); queue.push(d); pump(); });
     pb[d] = b;
   });
-  let pushes = 0, dead = false, lv = null, st = null, face = 2, hist = [], moves = 0, solved = false, queue = [], anim = null, S = 40, OX = 0, OY = 0, W = 0, H = 0, dpr = 1, raf = 0, dirty = true, bump = null, winT = 0, par = 0;
+  let pushes = 0, dead = false, lv = null, st = null, face = 2, hist = [], moves = 0, solved = false, queue = [], anim = null, S = 40, OX = 0, OY = 0, W = 0, H = 0, dpr = 1, raf = 0, dirty = true, bump = null, winT = 0, par = 0, hinted = false, tip = null, dist = null;
   const sfx = n => { try { ctx.sfx(n); } catch (e) {} };
 
-  const ls = Arcade.ui.levelSelect(mapH, { count: COUNT, save: ctx.save, cols: 5, title: 'Crate Push', onPick: startLevel });
+  const ls = Arcade.ui.levelSelect(mapw, { count: COUNT, pack: PACK, packs: PACKS, preview, save: prog, title: 'Crate Push', onPick: startLevel });
   const how = Arcade.ui.howTo(root, { key: 'crate-push', title: 'How to play', steps: [
     'Swipe anywhere on the floor, or use the arrows, to walk. Tap a floor tile to walk there.',
     'Walk into a crate to push it. You can push one crate at a time and never pull.',
     'Put every crate on a red goal mark. A crate turns green when it is on one.',
-    'Stuck? Undo is unlimited, and Restart resets the room. Fewer moves earn more stars.'] });
-  const chips = PACKS.map((nm, i) => {
-    const b = mk('button', 'pk', nm, packBar), sm = mk('small', null, '', b);
-    b.addEventListener('click', () => { const t = mapH.querySelector('.lv[data-l="' + (i * PACK + 1) + '"]'); if (t) t.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
-    return sm;
-  });
-  function updPacks() { chips.forEach((sm, i) => { let d = 0; for (let l = i * PACK + 1; l <= (i + 1) * PACK; l++) if (ls.starsOf(l) > 0) d++; sm.textContent = d + ' of ' + PACK; }); }
-  updPacks();
-
+    'Stuck? Undo is unlimited, and Hint marks the next push. Fewer moves without hints earn more stars.'] });
   /* ---- play state ---- */
   function startLevel(L) {
     if (dead) return;
-    lv = gen(L); par = lv.par; restartState(); root.classList.add('playing');
+    lv = gen(L); par = lv.par; dist = boxDist(lv); hinted = false; restartState(); root.classList.add('playing');
     t1.textContent = 'Level ' + L; t2.textContent = PACKS[Math.floor((L - 1) / PACK)] + '  ·  ' + lv.crates.length + (lv.crates.length > 1 ? ' crates' : ' crate');
     closeWin(); layout(); dirty = true;
   }
-  function restartState() { st = { p: lv.player, c: lv.crates.slice() }; hist = []; moves = 0; pushes = 0; solved = false; queue = []; anim = null; face = 2; refresh(); dirty = true; }
+  function restartState() { st = { p: lv.player, c: lv.crates.slice() }; hist = []; moves = 0; pushes = 0; solved = false; queue = []; anim = null; face = 2; tip = null; msg.textContent = ''; refresh(); dirty = true; }
   function refresh() { mvN.textContent = String(moves); mvP.textContent = 'moves (best ' + par + '), ' + pushes + (pushes === 1 ? ' push' : ' pushes'); bUndo.style.opacity = hist.length ? 1 : .45; }
   function pump() {
     if (anim || solved || !lv) return;
@@ -259,11 +288,23 @@ function mount(host, ctx) {
       if (!r) { sfx('bad'); bump = { t0: performance.now(), d }; queue = []; dirty = true; return; }
       hist.push({ p: st.p, c: st.c.slice(), f: face, m: moves, u: pushes });
       if (r.ci >= 0) pushes++;
+      tip = null; if (r.ci >= 0) msg.textContent = stuck(lv, r.c, r.c[r.ci], dist) ? 'That crate is stuck. Tap Undo.' : '';
       anim = { t0: performance.now(), dur: r.ci >= 0 ? 150 : 110, p0: st.p, p1: r.p, ci: r.ci, c0: r.ci >= 0 ? st.c[r.ci] : -1, c1: r.ci >= 0 ? r.c[r.ci] : -1 };
       st = { p: r.p, c: r.c }; moves++; refresh(); sfx(r.ci >= 0 ? 'place' : 'tick'); dirty = true; return;
     }
   }
-  function undo() { if (!hist.length || solved) return; const h = hist.pop(); st = { p: h.p, c: h.c }; face = h.f; moves = h.m; pushes = h.u; queue = []; anim = null; sfx('tap'); refresh(); dirty = true; }
+  function undo() { if (!hist.length || solved) return; const h = hist.pop(); st = { p: h.p, c: h.c }; face = h.f; moves = h.m; pushes = h.u; queue = []; anim = null; tip = null; msg.textContent = ''; sfx('tap'); refresh(); dirty = true; }
+  // next push of a shortest finish from the current position
+  function hint() {
+    if (!lv || solved || anim) return;
+    queue = [];
+    const r = solveOpt(Object.assign({}, lv, { crates: st.c.slice(), player: st.p }), 120000);
+    tip = null; dirty = true;
+    if (!r || r.moves < 0) { msg.textContent = r ? 'Too far to work out from here. Try Undo.' : 'No way to finish from here. Tap Undo.'; sfx('bad'); return; }
+    let s = { p: st.p, c: st.c };
+    for (const d of r.seq) { const n = step(lv, s, d); if (n.ci >= 0) { tip = { c: s.c[n.ci], d }; break; } s = n; }
+    hinted = true; msg.textContent = 'Push the marked crate in the arrow direction.'; sfx('good');
+  }
   function onAnimEnd() {
     if (anim.ci >= 0 && lv.tgt[anim.c1] && !lv.tgt[anim.c0]) sfx('good');
     anim = null;
@@ -272,10 +313,10 @@ function mount(host, ctx) {
   }
   let winEl = null;
   function closeWin() { if (winEl) { winEl.remove(); winEl = null; } }
-  function stars() { return moves <= par + Math.max(2, Math.ceil(par * 0.12)) ? 3 : moves <= Math.ceil(par * 1.6) + 6 ? 2 : 1; }
+  function stars() { const s = moves <= par + Math.max(2, Math.ceil(par * 0.12)) ? 3 : moves <= Math.ceil(par * 1.6) + 6 ? 2 : 1; return hinted ? Math.min(2, s) : s; }
   function showWin() {
-    const s = stars(); ls.complete(lv.L, s); updPacks();
-    const best = ctx.save.get('bm.' + lv.L, 0); if (!best || moves < best) ctx.save.set('bm.' + lv.L, moves);
+    const s = stars(); ls.complete(lv.L, s); msg.textContent = '';
+    const best = prog.get('bm.' + lv.L, 0); if (!best || moves < best) prog.set('bm.' + lv.L, moves);
     winEl = mk('div', 'win', null, playw); const card = mk('div', 'wcard', null, winEl);
     mk('h3', null, 'Room cleared', card); mk('p', null, moves + ' moves. Best possible: ' + par + (best && best < moves ? '. Your best: ' + best : ''), card);
     const row = mk('div', 'stars', null, card);
@@ -285,14 +326,14 @@ function mount(host, ctx) {
     mk('button', 'btn', 'Play again', wb).addEventListener('click', () => startLevel(lv.L));
     mk('button', 'btn ghost', 'Level map', wb).addEventListener('click', toMap);
   }
-  function toMap() { closeWin(); root.classList.remove('playing'); ls.refresh(); updPacks(); lv = null; }
+  function toMap() { closeWin(); root.classList.remove('playing'); ls.refresh(); lv = null; }
 
   /* ---- layout ---- */
   function layout() {
     if (!lv) return;
     const w = ctx.size.w || host.clientWidth, h = ctx.size.h || host.clientHeight;
-    const availW = Math.min(w - 20, 560), availH = Math.max(150, h - 64 - 58 - 130 - 24);
-    S = Math.max(14, Math.floor(Math.min(availW / lv.w, availH / lv.h)));
+    const availW = Math.min(w - 20, 560), availH = Math.max(150, h - 64 - 58 - 130 - 50);
+    S = Math.max(14, Math.min(64, Math.floor(Math.min(availW / lv.w, availH / lv.h))));
     W = S * lv.w; H = S * lv.h; OX = 0; OY = 0;
     dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; dirty = true;
@@ -308,14 +349,14 @@ function mount(host, ctx) {
     return { px, py, w, d };
   }
   function drawWall(x, y) {
-    g.fillStyle = '#d8cfc0'; g.fillRect(x, y, S, S);
-    g.fillStyle = '#a4442c';
+    g.fillStyle = '#6e2c1e'; g.fillRect(x, y, S, S);
     const h = S / 3, m = Math.max(1, S * .045);
     for (let row = 0; row < 3; row++) {
       const cuts = row === 1 ? [0, .5, 1] : [0, .25, .75, 1];
       for (let i = 0; i < cuts.length - 1; i++) {
         const a = cuts[i] * S, b = cuts[i + 1] * S, l = cuts[i] === 0 ? 0 : m / 2, rt = cuts[i + 1] === 1 ? 0 : m / 2;
-        g.fillRect(x + a + l, y + row * h + m / 2, b - a - l - rt, h - m);
+        g.fillStyle = '#a4442c'; g.fillRect(x + a + l, y + row * h + m / 2, b - a - l - rt, h - m);
+        g.fillStyle = 'rgba(255,215,180,.16)'; g.fillRect(x + a + l, y + row * h + m / 2, b - a - l - rt, Math.max(1, S * .045));
       }
     }
   }
@@ -358,7 +399,9 @@ function mount(host, ctx) {
       const [x, y] = cell(c), px = x * S + OX, py = y * S + OY;
       g.fillStyle = (x + y) & 1 ? '#cdbb96' : '#c6b38d'; g.fillRect(px, py, S, S);
     }
-    for (let c = 0; c < wall.length; c++) if (wall[c]) { const [x, y] = cell(c); drawWall(x * S + OX, y * S + OY); }
+    for (let c = 0; c < wall.length; c++) if (wall[c] && !lv.out[c]) { const [x, y] = cell(c); drawWall(x * S + OX, y * S + OY); }
+    // walls shade the floor below them
+    g.fillStyle = 'rgba(60,35,15,.22)'; for (let c = Wc; c < wall.length; c++) if (!wall[c] && wall[c - Wc]) { const [x, y] = cell(c); g.fillRect(x * S + OX, y * S + OY, S, S * .13); }
     // goal marks
     for (const tcell of lv.targets) {
       const [x, y] = cell(tcell), cx = x * S + OX + S / 2, cy = y * S + OY + S / 2;
@@ -370,6 +413,12 @@ function mount(host, ctx) {
     objs.push([pp[1] + .01, 2, () => drawPlayer(pp[0] * S + OX, pp[1] * S + OY, face, now)]);
     objs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     objs.forEach(o => o[2]());
+    if (tip) {
+      const [x, y] = cell(tip.c), cx = x * S + OX + S / 2, cy = y * S + OY + S / 2;
+      g.save(); g.translate(cx, cy); g.rotate([0, Math.PI, Math.PI / 2, -Math.PI / 2][tip.d]);
+      g.strokeStyle = '#ffe45c'; g.lineWidth = Math.max(3, S * .09); g.strokeRect(-S * .46, -S * .46, S * .92, S * .92);
+      g.fillStyle = '#ffe45c'; g.strokeStyle = '#3b2a00'; g.lineWidth = 2; g.beginPath(); g.moveTo(S * .34, 0); g.lineTo(-S * .04, -S * .27); g.lineTo(-S * .04, -S * .1); g.lineTo(-S * .3, -S * .1); g.lineTo(-S * .3, S * .1); g.lineTo(-S * .04, S * .1); g.lineTo(-S * .04, S * .27); g.closePath(); g.fill(); g.stroke(); g.restore();
+    }
     if (solved) { const k = Math.min(1, (now - winT) / 700); g.fillStyle = 'rgba(255,255,255,' + (.3 * (1 - k)) + ')'; g.fillRect(0, 0, W, H); }
   }
   function loop(now) {
@@ -411,7 +460,7 @@ function mount(host, ctx) {
   window.addEventListener('keydown', key);
   backB.addEventListener('click', toMap); bUndo.addEventListener('click', undo);
   bRe.addEventListener('click', () => { if (lv && !solved && (hist.length)) { restartState(); sfx('tap'); } });
-  bHelp.addEventListener('click', () => how.show());
+  bHelp.addEventListener('click', () => how.show()); bHint.addEventListener('click', hint);
   ctx.onResize(() => { if (!dead) layout(); });
   return { destroy() { dead = true; cancelAnimationFrame(raf); window.removeEventListener('keydown', key); try { how.close(); ls.destroy(); } catch (e) {} root.remove(); } };
 }
@@ -431,9 +480,9 @@ function cover() {
 
 const G = {
   id: 'crate-push', title: 'Crate Push', tagline: 'Shove every crate onto its spot.',
-  how: 'Push crates around the warehouse floor and put each one on a goal mark. You can push but never pull, so plan ahead. 120 rooms in six packs, with unlimited undo.',
+  how: 'Push crates around the warehouse floor and put each one on a goal mark. You can push but never pull, so plan ahead. 60 tight rooms that get steadily harder, with undo and hints.',
   colors: ['#a4442c', '#3b1d10'], kind: 'solo', cat: 'puzzle', players: { min: 1, max: 1 }, modes: [],
-  cover, mount, core: { gen, genAttempt, params, solveOpt, step, walk, isWin, boxDist, COUNT }
+  cover, mount, core: { gen, solveOpt, step, walk, isWin, boxDist, stuck, preview, COUNT, ROOMS }
 };
 Arcade.register(G);
 })();

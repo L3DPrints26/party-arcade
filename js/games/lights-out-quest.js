@@ -1,70 +1,55 @@
 (function () {
 'use strict';
-/* ---------------- engine ---------------- */
-function rng(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const VARIANTS = {
-  plus: { name: 'Plus', offs: [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]] },
-  x: { name: 'Diagonal', offs: [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]] },
-  knight: { name: 'Knight', offs: [[0, 0], [-2, -1], [-2, 1], [2, -1], [2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2]] },
-  king: { name: 'Block', offs: [[0, 0], [-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]] },
-  line: { name: 'Row and column', offs: null }
-};
-// stage table: size, variant, states, blocked cells, scramble presses [lo, hi]. Every level is the original
-// 5 by 5 plus-shaped puzzle; the only thing that grows is how many presses it takes.
-const STAGES = [[2, 3], [3, 4], [3, 5], [4, 6], [5, 7], [5, 8], [6, 9], [7, 10], [7, 11], [8, 12], [9, 12], [10, 13], [10, 14], [11, 15], [12, 15]]
-  .map(range => [5, 'plus', 2, 0, range]);
+/* ---------------- levels and engine ---------------- */
+// Every level is a symmetric picture on the classic 5 by 5 board, picked offline: no two are rotations, mirrors or
+// near copies of each other, and they are ordered by the fewest presses needed (1 up to the maximum of 15).
+// Each entry is the 25 lights as bits (bit 0 = top left), written in base 36.
+const DATA = '3ic 7mf4 1e3rc 8kq e41 3y7 3iep 34kb 2s222 2s7ld 2pjap cjuj 2rr3z 6sbjl 2p5gb 8tp0k aatq 9137f 963ch 6s0pr aizu 33zgx c63j 2s1td 95pi3 b5hun 34a0v jfjlr a7un 33ru6 ddw2n 2l3ou b8fmn cmkx 2s7fo f88l 40o98 67nqq dq24b 6uu9d 6g0dx 6uwmz db88v 6um3j 6l5nj jfsl js2in at3kh ay0q9 4iun0 9cwdx 95se7 6g5xb h5ccb 2kxqm 2pj72 6itf2 jp4jj 7q4f jmvhx m3jz 9aaqj m96j 90ssf 9aatb hdvy7 3ib2 mdi3 92ywe 6nq96 ap3m9 dnmnp 31944 d4c9h f4ww 8u5mn aypkv jnim 96372 2le2s 6ksa2 am5n5 34des dq4tx cmqo diy7p deehh 6v7xm b1igh b7y7l jae8 h72nv 2wyw4 a5ds dbgid 6s3my b59pt hgttn jw2gv jz6rj'.split(' ');
+const COUNT = DATA.length, PACK = 20;
+const PACKS = ['Sparks', 'Shapes', 'Figures', 'Knots', 'Blackout'];
+const PLUS = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]];
 function affected(spec, r, c) {
   const n = spec.n, out = [];
-  if (spec.variant === 'line') { for (let k = 0; k < n; k++) { out.push(r * n + k); if (k !== r) out.push(k * n + c); } }
-  else for (const [dr, dc] of VARIANTS[spec.variant].offs) { const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < n && cc >= 0 && cc < n) out.push(rr * n + cc); }
-  const bl = spec.blocked; return out.filter(i => !bl[i]);
+  for (const [dr, dc] of PLUS) { const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < n && cc >= 0 && cc < n) out.push(rr * n + cc); }
+  return out;
 }
-function pressMap(spec) { const m = []; for (let i = 0; i < spec.n * spec.n; i++) m.push(spec.blocked[i] ? [] : affected(spec, (i / spec.n) | 0, i % spec.n)); return m; }
-function applyPress(spec, map, state, i) { const p = spec.p; if (spec.blocked[i]) return false; for (const j of map[i]) state[j] = (state[j] + 1) % p; return true; }
-// Solve A x = s over GF(p); returns { x (min weight), weight, nullity } or null when unsolvable.
+function pressMap(spec) { const m = []; for (let i = 0; i < spec.n * spec.n; i++) m.push(affected(spec, (i / spec.n) | 0, i % spec.n)); return m; }
+function applyPress(spec, map, state, i) { for (const j of map[i]) state[j] ^= 1; return true; }
+// Solve A x = s over GF(2); returns { x (fewest presses), weight, nullity } or null when unsolvable.
 function solve(spec, map, state) {
-  const p = spec.p, n2 = spec.n * spec.n, act = []; for (let i = 0; i < n2; i++) if (!spec.blocked[i]) act.push(i);
-  const N = act.length, idx = new Int16Array(n2).fill(-1); act.forEach((c, k) => idx[c] = k);
-  const M = []; for (let r = 0; r < N; r++) M.push(new Int8Array(N + 1));
-  act.forEach((pc, col) => { for (const cell of map[pc]) M[idx[cell]][col] = 1; });
-  act.forEach((c, r) => { M[r][N] = (p - state[c] % p) % p; });
-  const inv = p === 2 ? [0, 1] : [0, 1, 2], piv = []; let row = 0;
+  const N = spec.n * spec.n, M = [];
+  for (let r = 0; r < N; r++) M.push(new Uint8Array(N + 1));
+  for (let col = 0; col < N; col++) for (const cell of map[col]) M[cell][col] = 1;
+  for (let r = 0; r < N; r++) M[r][N] = state[r] & 1;
+  const piv = []; let row = 0;
   for (let col = 0; col < N && row < N; col++) {
-    let s = -1; for (let r = row; r < N; r++) if (M[r][col]) { s = r; break; } if (s < 0) continue;
-    [M[row], M[s]] = [M[s], M[row]]; const iv = inv[M[row][col]]; for (let k = col; k <= N; k++) M[row][k] = (M[row][k] * iv) % p;
-    for (let r = 0; r < N; r++) if (r !== row && M[r][col]) { const f = M[r][col]; for (let k = col; k <= N; k++) M[r][k] = ((M[r][k] - f * M[row][k]) % p + p) % p; }
+    let s = -1; for (let r = row; r < N; r++) if (M[r][col]) { s = r; break; }
+    if (s < 0) continue;
+    [M[row], M[s]] = [M[s], M[row]];
+    for (let r = 0; r < N; r++) if (r !== row && M[r][col]) for (let k = col; k <= N; k++) M[r][k] ^= M[row][k];
     piv.push(col); row++;
   }
   for (let r = row; r < N; r++) if (M[r][N]) return null;
   const free = []; { const ps = new Set(piv); for (let c = 0; c < N; c++) if (!ps.has(c)) free.push(c); }
-  const x0 = new Int8Array(N); piv.forEach((c, r) => x0[c] = M[r][N]);
-  const basis = free.map(fc => { const v = new Int8Array(N); v[fc] = 1; piv.forEach((c, r) => v[c] = ((p - M[r][fc]) % p)); return v; });
-  let best = null, bw = 1e9; const cur = Int8Array.from(x0);
-  const wt = () => { let w = 0; for (let k = 0; k < N; k++) w += cur[k]; return w; };
-  (function rec(i) {
-    if (i === basis.length) { const w = wt(); if (w < bw) { bw = w; best = Int8Array.from(cur); } return; }
-    const b = basis[i]; for (let t = 0; t < p; t++) { rec(i + 1); for (let k = 0; k < N; k++) cur[k] = (cur[k] + b[k]) % p; }
-  })(0);
-  const x = new Int8Array(n2); act.forEach((c, k) => x[c] = best[k]);
-  return { x, weight: bw, nullity: free.length };
-}
-function makeLevel(L) {
-  const st = ((L - 1) / 10) | 0, k = (L - 1) % 10, [n, variant, p, nb, [lo, hi]] = STAGES[st];
-  const scr = Math.round(lo + (hi - lo) * k / 9), N2 = n * n;
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const r = rng(L * 9973 + attempt * 131 + 7), blocked = new Uint8Array(N2);
-    for (let b = 0; b < nb; b++) blocked[(r() * N2) | 0] = 1;
-    const spec = { n, variant, p, blocked, level: L }, map = pressMap(spec), state = new Int8Array(N2);
-    const act = []; for (let i = 0; i < N2; i++) if (!blocked[i]) act.push(i);
-    if (act.length < 6) continue;
-    const used = new Set(); while (used.size < Math.min(scr, act.length)) used.add(act[(r() * act.length) | 0]);
-    let presses = 0; for (const i of used) { const times = p === 2 ? 1 : 1 + ((r() * 2) | 0); for (let t = 0; t < times; t++) applyPress(spec, map, state, i); presses += (p - times) % p || 0; }
-    if (!state.some(v => v)) continue;
-    const sol = solve(spec, map, state); if (!sol) continue;
-    if (sol.weight < Math.max(2, Math.floor(scr * 0.5))) continue;
-    return { spec, map, state: Array.from(state), min: sol.weight, nullity: sol.nullity, scramble: presses, seed: L };
+  let best = null, bw = 1e9;
+  for (let mask = 0; mask < (1 << free.length); mask++) {
+    const x = new Uint8Array(N); free.forEach((c, i) => { x[c] = (mask >> i) & 1; });
+    piv.forEach((c, r) => { let v = M[r][N]; for (const fc of free) v ^= M[r][fc] & x[fc]; x[c] = v; });
+    let w = 0; for (let k = 0; k < N; k++) w += x[k];
+    if (w < bw) { bw = w; best = x; }
   }
-  throw new Error('level generation failed ' + L);
+  return { x: best, weight: bw, nullity: free.length };
+}
+function stateOf(L) { const bits = parseInt(DATA[L - 1], 36), out = []; for (let i = 0; i < 25; i++) out.push((bits >> i) & 1); return out; }
+function makeLevel(L) {
+  const spec = { n: 5, level: L }, map = pressMap(spec), state = stateOf(L), sol = solve(spec, map, state);
+  return { spec, map, state, min: sol.weight, nullity: sol.nullity };
+}
+// small picture of the starting lights for the level screen
+function preview(L) {
+  const st = stateOf(L); let t = '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="#0d0d0f"/>';
+  for (let i = 0; i < 25; i++) { const x = 6 + (i % 5) * 18, y = 6 + ((i / 5) | 0) * 18; t += '<rect x="' + (x + 1) + '" y="' + (y + 1) + '" width="14" height="14" rx="3" fill="' + (st[i] ? '#ff3b2f' : '#3d1411') + '"/>'; }
+  return t + '</svg>';
 }
 function hintPress(spec, map, state, prefer) {
   const s = solve(spec, map, Int8Array.from(state)); if (!s || !s.weight) return -1;
@@ -89,6 +74,8 @@ const CSS = `
 .g-lights-out-quest .lt{position:relative;border:0;padding:0;border-radius:12px;background:#4a1512;box-shadow:inset 0 -4px 0 rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.12);touch-action:manipulation;cursor:pointer}
 .g-lights-out-quest .lt.s1{background:#ff3b2f;box-shadow:inset 0 -4px 0 #b51d14,inset 0 2px 0 #ff9a90,0 0 8px #ff3b2f}
 .g-lights-out-quest .lt:active{transform:translateY(2px)}
+.g-lights-out-quest .lt{transition:background-color .16s ease,box-shadow .16s ease}
+.g-lights-out-quest .lt.flip{animation:loflip .22s ease}@keyframes loflip{45%{transform:scale(.9)}}
 .g-lights-out-quest .lt.hint::after{content:'';position:absolute;inset:-5px;border-radius:14px;border:4px solid #ffd51f;animation:lohint 1s ease-in-out infinite}@keyframes lohint{50%{opacity:.3}}
 .g-lights-out-quest .lo-tools{display:flex;gap:8px;width:100%;max-width:420px}
 .g-lights-out-quest .tl{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:12px;background:#55585f;border:0;color:#fff;font-size:15px;font-weight:700}.g-lights-out-quest .tl[disabled]{opacity:.4}
@@ -104,12 +91,14 @@ const IC = { undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>
 const svg = k => '<svg viewBox="0 0 24 24">' + IC[k] + '</svg>';
 
 function mount(el, ctx) {
-  const A = window.Arcade, save = ctx.save;
+  const A = window.Arcade;
+  // the level set changed, so progress is kept under new keys and old stars do not land on different puzzles
+  const lsSave = { get: (k, d) => ctx.save.get('v2.' + k, d), set: (k, v) => ctx.save.set('v2.' + k, v) }, save = lsSave;
   const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const root = mk('div', 'g-lights-out-quest'); el.append(root);
   const map = mk('div', 'lo-map'), game = mk('div', 'lo-game'); root.append(map, game);
   let ls, how = null, alive = true, lv = null, state = null, moves = 0, undoStack = [], hintCell = -1, cellsEl = [], locked = false, size = { w: ctx.size.w, h: ctx.size.h };
-  ls = A.ui.levelSelect(map, { count: 150, save, cols: 5, title: 'Lights Out', onPick: l => start(l) });
+  ls = A.ui.levelSelect(map, { count: COUNT, pack: PACK, packs: PACKS, preview, save: lsSave, title: 'Lights Out', onPick: l => start(l) });
   const top = mk('div', 'lo-top'), bBack = mk('button', 'btn ghost sm', 'Map'), bHelp = mk('button', 'btn ghost sm', 'Help'), tT = mk('b');
   top.append(bBack, tT, bHelp);
   const stats = mk('div', 'lo-stats'), sMoves = mk('div', 'lo-stat'), sTarget = mk('div', 'lo-stat'); stats.append(sMoves, sTarget);
@@ -128,17 +117,17 @@ function mount(el, ctx) {
   }
   ctx.onResize(s => { size = { w: s.w, h: s.h }; layout(); });
   function paint() {
-    cellsEl.forEach((e, i) => { const v = state[i]; e.className = 'lt' + ' s' + v + (hintCell === i ? ' hint' : ''); });
+    cellsEl.forEach((e, i) => { const v = state[i], was = e.dataset.v; e.className = 'lt s' + v + (hintCell === i ? ' hint' : ''); e.dataset.v = v; if (was !== undefined && was !== String(v)) { void e.offsetWidth; e.classList.add('flip'); } });
     sMoves.innerHTML = '<b>' + moves + '</b><small>Presses</small>'; sTarget.innerHTML = '<b>' + lv.min + '</b><small>Par</small>';
     bUndo.disabled = !undoStack.length;
   }
   function press(i) {
-    if (!lv || locked || lv.spec.blocked[i]) return;
+    if (!lv || locked) return;
     applyPress(lv.spec, lv.map, state, i); moves++; undoStack.push(i); hintCell = -1; ctx.sfx('tap');
     paint(); persist();
     if (!state.some(v => v)) win();
   }
-  function undo() { if (!undoStack.length || locked) return; const i = undoStack.pop(), p = lv.spec.p; for (const j of lv.map[i]) state[j] = (state[j] + p - 1) % p; moves = Math.max(0, moves - 1); hintCell = -1; paint(); persist(); }
+  function undo() { if (!undoStack.length || locked) return; applyPress(lv.spec, lv.map, state, undoStack.pop()); moves = Math.max(0, moves - 1); hintCell = -1; paint(); persist(); }
   function hint() { if (!lv || locked) return; const h = hintPress(lv.spec, lv.map, state, hintCell); hintCell = h; paint(); }
   function persist() { if (lv && !locked) save.set('play', { level: lv.spec.level, state: state.slice(), moves, undo: undoStack.slice() }); }
   function win() {
@@ -148,7 +137,7 @@ function mount(el, ctx) {
       card.append(mk('h3', '', 'Level ' + sp.level + ' clear'), mk('p', '', moves + ' presses. ' + (moves <= lv.min ? 'That is the fewest possible.' : 'It can be done in ' + lv.min + '.')));
       const st = mk('div', 'stars'); for (let i = 0; i < 3; i++) { const w = mk('span'); w.innerHTML = STAR; const s = w.firstChild; s.style.setProperty('--i', i); if (i < stars) s.classList.add('f'); st.append(s); } card.append(st);
       const row = mk('div', 'row');
-      if (sp.level < 150) { const n = mk('button', 'btn primary lg', 'Next level'); n.onclick = () => { ov.remove(); start(sp.level + 1, true); }; row.append(n); }
+      if (sp.level < COUNT) { const n = mk('button', 'btn primary lg', 'Next level'); n.onclick = () => { ov.remove(); start(sp.level + 1, true); }; row.append(n); }
       const r = mk('button', 'btn', 'Play again'); r.onclick = () => { ov.remove(); start(sp.level, true); }; row.append(r);
       const m = mk('button', 'btn ghost', 'Level map'); m.onclick = () => { ov.remove(); leave(); }; row.append(m); card.append(row); game.append(ov); }, 650);
   }
@@ -161,7 +150,7 @@ function mount(el, ctx) {
     const sp = lv.spec, n = sp.n; board.textContent = ''; cellsEl = [];
     for (let i = 0; i < n * n; i++) { const b = mk('button', 'lt'); b.setAttribute('aria-label', 'Tile ' + ((i / n | 0) + 1) + ',' + (i % n + 1));
       b.onclick = () => press(i); board.append(b); cellsEl.push(b); }
-    tT.textContent = 'Level ' + sp.level;
+    tT.textContent = 'Level ' + sp.level + ' · ' + PACKS[((sp.level - 1) / PACK) | 0];
     layout(); paint();
   }
   function leave() { persist(); root.classList.remove('playing'); lv = null; const o = game.querySelector('.lo-over'); if (o) o.remove(); ls.refresh(); }
@@ -170,7 +159,7 @@ function mount(el, ctx) {
 
 const SPEC = {
   id: 'lights-out-quest', title: 'Lights Out', tagline: 'Turn off all 25 lights', cat: 'puzzle', kind: 'solo',
-  how: 'Pressing a button flips it and its four neighbors. Turn all 25 lights off, in as few presses as you can. 150 levels.',
+  how: 'Pressing a button flips it and its four neighbors. Turn all 25 lights off, in as few presses as you can. 100 picture puzzles.',
   colors: ['#c62418', '#2a0b09'], players: { min: 1, max: 1 }, modes: [],
   cover() {
     const lit = '0010001110110110111000100'; let t = '';
@@ -179,7 +168,7 @@ const SPEC = {
   },
   mount
 };
-SPEC.logic = { rng, makeLevel, solve, pressMap, applyPress, affected, hintPress, starsFor, STAGES, VARIANTS };
+SPEC.logic = { makeLevel, solve, pressMap, applyPress, affected, hintPress, starsFor, preview, COUNT };
 if (typeof document !== 'undefined') Arcade.css(CSS);
 Arcade.register(SPEC);
 })();

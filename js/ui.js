@@ -117,58 +117,60 @@
 
   /* ---------- level select ---------- */
   const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
-  const LOCK = '<svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg>';
   function ensurePositioned(el){ try { if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; } catch (e) {} }
+  // Every level is open. They are grouped into packs; a game may pass preview(level) -> SVG to show each layout.
   U.levelSelect = (el, o) => {
-    const count = Math.max(1, o.count | 0 || 100), cols = Math.max(3, Math.min(8, o.cols | 0 || 5)), save = o.save, ROW = 92;
+    const count = Math.max(1, o.count | 0 || 100), per = Math.max(5, o.pack | 0 || 20), save = o.save;
     const get = (k, d) => { try { const v = save ? save.get(k, d) : d; return v == null ? d : v; } catch (e) { return d; } };
     const put = (k, v) => { try { save && save.set(k, v); } catch (e) {} };
-    const unlocked = () => Math.min(count, Math.max(1, get('lv.unlocked', 1) | 0));
+    const unlocked = () => count;
     const starsOf = (l, map) => Math.max(0, Math.min(3, (o.stars ? o.stars(l) : map[l]) | 0));
-    const current = () => Math.min(unlocked(), Math.max(1, get('lv.cur', unlocked()) | 0));
+    const current = () => Math.max(1, Math.min(count, get('lv.cur', 1) | 0));
+    const packs = Math.ceil(count / per);
+    const packName = i => (o.packs && o.packs[i]) || ['Starter', 'Easy', 'Medium', 'Tricky', 'Hard', 'Very hard', 'Expert', 'Master', 'Extreme', 'Insane'][Math.min(9, Math.floor(i * 10 / Math.max(10, packs)))] + (packs > 10 ? ' ' + (i + 1) : '');
     ensurePositioned(el);
     const root = h('div', { class: 'ls' });
     const title = h('div', { class: 'ls-title' }, o.title || 'Levels'), prog = h('div', { class: 'ls-prog' });
-    const cont = h('button', { class: 'btn primary sm', onclick: () => pick(current()) }, 'Continue');
-    const scroller = h('div', { class: 'ls-scroll' }), map = h('div', { class: 'ls-map' });
-    scroller.append(map);
-    root.append(h('div', { class: 'ls-head' }, h('div', {}, title, prog), cont), scroller);
+    const cont = h('button', { class: 'btn primary sm', onclick: () => pick(current()) }, 'Play');
+    const tabs = h('div', { class: 'ls-tabs' }), scroller = h('div', { class: 'ls-scroll' }), grid = h('div', { class: 'ls-grid' + (o.preview ? ' art' : '') });
+    scroller.append(grid);
+    root.append(h('div', { class: 'ls-head' }, h('div', {}, title, prog), cont), tabs, scroller);
     el.append(root);
-    const pos = i => { const row = Math.floor(i / cols), c = i % cols; return { row, col: row % 2 ? cols - 1 - c : c }; };
-    function pick(l){ if (l < 1 || l > unlocked()) { A.sfx('bad'); return; } put('lv.cur', l); A.sfx('tap'); o.onPick && o.onPick(l); }
-    function render(scrollTo){
-      const un = unlocked(), cur = current(), sm = get('lv.stars', {}) || {}, rows = Math.ceil(count / cols);
-      let html = '', done = 0, total = 0, pathAll = '', pathDone = '';
-      for (let l = 1; l <= count; l++) {
-        const p = pos(l - 1), s = l < un || (l === un && starsOf(l, sm) > 0) ? starsOf(l, sm) : starsOf(l, sm);
-        const st = l <= un ? (s > 0 ? 'done' : 'open') : 'locked';
-        if (s > 0) { done++; total += s; }
-        const cx = (p.col + .5) * 100, cy = (p.row + .5) * ROW;
-        pathAll += (l === 1 ? 'M' : 'L') + cx + ' ' + cy;
-        if (l <= un) pathDone += (l === 1 ? 'M' : 'L') + cx + ' ' + cy;
-        html += `<button class="lv ${st}${l === cur ? ' cur' : ''}" data-l="${l}" style="grid-row:${p.row + 1};grid-column:${p.col + 1}"${l > un ? ' aria-disabled="true"' : ''} aria-label="Level ${l}${s ? ', ' + s + ' stars' : ''}">` +
-          `<span class="lv-c">${l > un ? LOCK : l}</span><span class="lv-s">${[1, 2, 3].map(k => `<span class="${k <= s ? 'f' : ''}">${STAR}</span>`).join('')}</span></button>`;
+    let pack = Math.floor((current() - 1) / per);
+    function pick(l){ if (l < 1 || l > count) return; put('lv.cur', l); A.sfx('tap'); o.onPick && o.onPick(l); }
+    function render(){
+      const cur = current(), sm = get('lv.stars', {}) || {};
+      let done = 0, total = 0;
+      for (let l = 1; l <= count; l++) { const s = starsOf(l, sm); if (s) { done++; total += s; } }
+      tabs.textContent = '';
+      for (let i = 0; i < packs; i++) {
+        let n = 0, size = 0;
+        for (let l = i * per + 1; l <= Math.min(count, (i + 1) * per); l++) { size++; if (starsOf(l, sm)) n++; }
+        tabs.append(h('button', { class: 'ls-tab' + (i === pack ? ' on' : ''), onclick: () => { pack = i; A.sfx('tap'); render(); scroller.scrollTop = 0; } }, h('b', {}, packName(i)), h('span', {}, n + '/' + size)));
       }
-      map.style.cssText = `grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},${ROW}px)`;
-      map.innerHTML = `<svg class="ls-path" viewBox="0 0 ${cols * 100} ${rows * ROW}" preserveAspectRatio="none"><path class="a" d="${pathAll}"/><path class="b" d="${pathDone}"/></svg>` + html;
-      prog.textContent = `${done} of ${count} done  ·  ${total} of ${count * 3} stars`;
-      cont.textContent = 'Continue level ' + cur;
-      if (scrollTo !== false) requestAnimationFrame(() => {
-        const n = map.querySelector('.lv.cur'); if (!n) return;
-        const a = n.getBoundingClientRect(), b = scroller.getBoundingClientRect();
-        scroller.scrollTop += a.top - b.top - (b.height / 2 - 46);
-      });
+      grid.textContent = '';
+      for (let l = pack * per + 1; l <= Math.min(count, (pack + 1) * per); l++) {
+        const s = starsOf(l, sm), b = h('button', { class: 'lv' + (s ? ' done' : '') + (l === cur ? ' cur' : ''), 'data-l': String(l), 'aria-label': 'Level ' + l + (s ? ', ' + s + ' stars' : '') });
+        if (o.preview) { const art = h('span', { class: 'lv-art' }); U.lazy(art, () => { try { art.innerHTML = o.preview(l); } catch (e) { console.warn(e); } }); b.append(art); }
+        const stars = h('span', { class: 'lv-s' }); stars.innerHTML = [1, 2, 3].map(k => `<span class="${k <= s ? 'f' : ''}">${STAR}</span>`).join('');
+        b.append(h('span', { class: 'lv-c' }, String(l)), stars);
+        grid.append(b);
+      }
+      prog.textContent = `${done} of ${count} solved  ·  ${total} of ${count * 3} stars`;
+      cont.textContent = 'Play level ' + cur;
+      const on = tabs.querySelector('.on'); if (on) requestAnimationFrame(() => { tabs.scrollLeft = on.offsetLeft - tabs.clientWidth / 2 + on.clientWidth / 2; });
     }
-    map.addEventListener('click', e => { const b = e.target.closest('.lv'); if (b) pick(+b.dataset.l); });
+    grid.addEventListener('click', e => { const b = e.target.closest('.lv'); if (b) pick(+b.dataset.l); });
     render();
     return {
       el: root, refresh: render, unlocked, current, starsOf: l => starsOf(l, get('lv.stars', {}) || {}),
-      // Call when a level is finished. Keeps the best star count, unlocks the next level, moves the current marker.
+      // Call when a level is finished. Keeps the best star count and moves the current marker on.
       complete(level, stars){
         const sm = get('lv.stars', {}) || {}; stars = Math.max(0, Math.min(3, stars | 0));
         if (stars > (sm[level] | 0)) { sm[level] = stars; put('lv.stars', sm); }
-        if (level >= unlocked()) put('lv.unlocked', Math.min(count, level + 1));
+        if (level >= (get('lv.unlocked', 1) | 0)) put('lv.unlocked', Math.min(count, level + 1));
         put('lv.cur', Math.min(count, level + 1));
+        pack = Math.floor((current() - 1) / per);
         render();
       },
       destroy(){ root.remove(); }

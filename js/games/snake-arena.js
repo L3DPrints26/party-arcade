@@ -2,11 +2,11 @@
 (function () {
   'use strict';
   Arcade.css(`
-.g-snake-arena{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;background:#07120f;margin:0 auto}
+.g-snake-arena{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;background:#578a34;margin:0 auto}
 .g-snake-arena canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 `);
 
-  const N = 28, DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0], BASE = 0.13, FAST = 0.085, LIM = 90, MAXLEN = 70;
+  const N = 28, DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0], BASE = 0.155, FAST = 0.11, LIM = 90, MAXLEN = 70;
   const PCOL = ['#22d3ee', '#f43f9e', '#facc15', '#a78bfa'];
   const START = [[4, 4, 1], [23, 23, 3], [23, 4, 2], [4, 23, 0]];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -16,13 +16,13 @@
 
   // jitter-smoothed playback of the ~30/s snapshots (uneven network arrival must not show on screen)
   function smoother() {
-    const q = []; let iv = 33, jit = 0, last = 0;
+    const q = []; let iv = 50, jit = 0, last = 0, seen = 0;
     return {
       push(s, now) {
         let ts = now;
         if (q.length) {
           const d = now - last;
-          if (d < 200) { const c = Math.max(8, Math.min(70, d)); iv += (c - iv) * 0.05; jit += (Math.abs(c - iv) - jit) * 0.1; }
+          if (d < 250) { const c = Math.max(8, Math.min(130, d)); iv += (c - iv) * (seen++ < 10 ? 0.3 : 0.05); jit += (Math.abs(c - iv) - jit) * 0.1; }
           ts = q[q.length - 1].ts + iv; ts += (now - ts) * 0.1;
           if (Math.abs(now - ts) > 150) { ts = now; q.length = 0; }
         }
@@ -400,12 +400,12 @@
       function drawBg() {
         bgKey = cur ? keyNow() : '';
         bgc.width = cv.width; bgc.height = cv.height; const g = bg; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const gr = g.createLinearGradient(0, 0, 0, VH); gr.addColorStop(0, '#0c1c17'); gr.addColorStop(1, '#050d0a'); g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
-        const side = cs * N; g.fillStyle = 'rgba(0,0,0,0.5)'; g.beginPath(); g.roundRect(ax - 3, ay + 2, side + 6, side + 8, 12); g.fill();
-        const fg = g.createRadialGradient(VW / 2, ay + side / 2, 10, VW / 2, ay + side / 2, side * 0.75); fg.addColorStop(0, '#12342a'); fg.addColorStop(1, '#0a1f19');
-        g.fillStyle = fg; g.beginPath(); g.roundRect(ax, ay, side, side, 10); g.fill();
+        g.fillStyle = '#578a34'; g.fillRect(0, 0, VW, VH);
+        const side = cs * N; g.fillStyle = '#4a752c'; g.fillRect(ax - 5, ay - 5, side + 10, side + 10);
+        g.fillStyle = '#aad751'; g.fillRect(ax, ay, side, side);
+
         g.save(); g.clip();
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if ((x + y) & 1) { g.fillStyle = 'rgba(255,255,255,0.022)'; g.fillRect(px(x), py(y), cs, cs); }
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if ((x + y) & 1) { g.fillStyle = '#a2d149'; g.fillRect(px(x), py(y), cs, cs); }
         g.restore();
         g.strokeStyle = 'rgba(110,255,190,0.35)'; g.lineWidth = 2; g.beginPath(); g.roundRect(ax, ay, side, side, 10); g.stroke();
                 // walls and rocks are part of the background; bombs can remove rocks, so the key includes that
@@ -415,7 +415,7 @@
       function rock(c, x, y) {
         const X = px(x), Y = py(y);
         c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(X + 2, Y + 3, cs, cs);
-        const g = c.createLinearGradient(X, Y, X + cs, Y + cs); g.addColorStop(0, '#8e9aae'); g.addColorStop(1, '#475266'); c.fillStyle = g; c.beginPath(); c.roundRect(X + 0.5, Y + 0.5, cs - 1, cs - 1, cs * 0.18); c.fill();
+        c.fillStyle = '#6d7480'; c.fillRect(X + 0.5, Y + 0.5, cs - 1, cs - 1);
         c.fillStyle = 'rgba(255,255,255,0.3)'; c.fillRect(X + 1.5, Y + 1.5, cs - 3, Math.max(1.5, cs * 0.12));
       }
       function snakeDraw(pts, col, ghost, head, dir, now, boost, mg, name) {
@@ -443,9 +443,11 @@
       function paintFood(g0, big) {
         const r = cs * (big ? 0.42 : 0.34);
         g0.fillStyle = 'rgba(0,0,0,0.35)'; g0.beginPath(); g0.ellipse(1.5, r * 0.9, r * 0.9, r * 0.4, 0, 0, 6.283); g0.fill();
-        const gl = g0.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 2.2); gl.addColorStop(0, big ? 'rgba(255,220,90,0.5)' : 'rgba(255,100,110,0.4)'); gl.addColorStop(1, 'rgba(255,100,110,0)'); g0.fillStyle = gl; g0.beginPath(); g0.arc(0, 0, r * 2.2, 0, 6.283); g0.fill();
-        const g = g0.createRadialGradient(-r * 0.35, -r * 0.4, 1, 0, 0, r); if (big) { g.addColorStop(0, '#fff6c8'); g.addColorStop(0.5, '#ffc83a'); g.addColorStop(1, '#b86a08'); } else { g.addColorStop(0, '#ffd0d6'); g.addColorStop(0.5, '#ff4d63'); g.addColorStop(1, '#8e1028'); }
-        g0.fillStyle = g; g0.beginPath(); g0.arc(0, 0, r, 0, 6.283); g0.fill(); g0.fillStyle = 'rgba(255,255,255,0.75)'; g0.beginPath(); g0.ellipse(-r * 0.35, -r * 0.4, r * 0.3, r * 0.17, -0.6, 0, 6.283); g0.fill();
+        g0.fillStyle = big ? '#f2b705' : '#e7471d';
+        g0.beginPath(); g0.arc(-r * 0.3, 0.1 * r, r * 0.82, 0, 6.283); g0.arc(r * 0.3, 0.1 * r, r * 0.82, 0, 6.283); g0.fill();
+        g0.strokeStyle = '#6b4a1f'; g0.lineWidth = Math.max(1.5, r * 0.22); g0.beginPath(); g0.moveTo(0, -r * 0.5); g0.lineTo(r * 0.15, -r * 1.15); g0.stroke();
+        g0.fillStyle = '#3f8f2f'; g0.beginPath(); g0.ellipse(r * 0.55, -r * 0.95, r * 0.42, r * 0.22, -0.4, 0, 6.283); g0.fill();
+        g0.fillStyle = 'rgba(255,255,255,0.5)'; g0.beginPath(); g0.ellipse(-r * 0.45, -r * 0.2, r * 0.2, r * 0.13, -0.6, 0, 6.283); g0.fill();
       }
       function foodDraw(f, t) {
         if (!art) art = [0, 1].map((big) => sprite(cs * 2, cs * 2, dpr, (g) => paintFood(g, big)));
@@ -468,7 +470,7 @@
         if (dead) return; raf = requestAnimationFrame(frame);
         const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; clock += dt;
         const fr0 = sm.at(now);
-        if (!cur || !fr0) { c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#07120f'; c.fillRect(0, 0, VW, VH); return; }
+        if (!cur || !fr0) { c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#578a34'; c.fillRect(0, 0, VW, VH); return; }
         // entities come from one smoothed snapshot, advanced by the time since it
         const late = fr0.t >= 1, view = late ? fr0.b : fr0.a, ahead = (late ? fr0.t - 1 : fr0.t) / 30;
         if (bgKey !== keyNow()) drawBg();
@@ -507,7 +509,7 @@
         c.textAlign = 'center';
         if (cur.cd > 0) {
           const nn = Math.ceil(cur.cd), fr = nn - cur.cd, s2 = 1 + Math.max(0, 0.35 - fr) * 1.2; c.save(); c.translate(VW / 2, ay + side / 2); c.scale(s2, s2); c.font = '900 ' + side * 0.3 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = '#16a34a'; c.lineWidth = 6; c.strokeText(String(Math.min(3, nn)), 0, 0); c.fillText(String(Math.min(3, nn)), 0, 0); c.restore();
-          if (me >= 0) { c.globalAlpha = 0.6; c.fillStyle = '#fff'; c.font = '600 12px ui-sans-serif,system-ui,sans-serif'; c.fillText('Swipe or tap left and right to turn', VW / 2, ay + side + Math.min(14, (VH - ay - side) / 2)); c.globalAlpha = 1; }
+          if (me >= 0) { c.globalAlpha = 1; c.fillStyle = '#fff'; c.font = '700 14px ui-sans-serif,system-ui,sans-serif'; c.fillText(matchMedia('(pointer: coarse)').matches ? 'Swipe the way you want to go' : 'Arrow keys or WASD to turn', VW / 2, ay + side + Math.min(14, (VH - ay - side) / 2)); c.globalAlpha = 1; }
         }
         if (flash > 0 && cur.cd <= 2.6) { flash -= dt; c.globalAlpha = Math.min(1, flash * 2); c.font = '900 ' + Math.min(VW, VH) * 0.07 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 4; c.strokeText(flashTxt, VW / 2, ay + side * 0.35); c.fillText(flashTxt, VW / 2, ay + side * 0.35); c.globalAlpha = 1; }
         if (cur.er >= 0 && !cur.ov) { c.font = '900 ' + Math.min(VW, VH) * 0.065 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 4; const rt = cur.rw >= 0 ? nm(cur.rw) + ' wins the round' : 'Draw round'; c.strokeText(rt, VW / 2, ay + side / 2); c.fillText(rt, VW / 2, ay + side / 2); }

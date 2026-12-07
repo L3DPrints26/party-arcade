@@ -144,7 +144,7 @@ function botMove(g) {
 }
 
 /* ---------------- UI ---------------- */
-const PAL = { 2: ['#f6e7c1', '#e6cc90', '#4a3a12'], 4: ['#f9d38a', '#efb44a', '#4a3208'], 8: ['#ffb066', '#f58a2e', '#fff'], 16: ['#ff8a5c', '#ee522a', '#fff'], 32: ['#ff6b7e', '#de3350', '#fff'], 64: ['#ff5ca8', '#d4207c', '#fff'], 128: ['#cf86ff', '#8e3be6', '#fff'], 256: ['#9a86ff', '#5a45e6', '#fff'], 512: ['#62b0ff', '#2a6fe0', '#fff'], 1024: ['#3ad6cc', '#119e9a', '#fff'], 2048: ['#72eca6', '#22b86a', '#fff'], 4096: ['#fff0a0', '#ffd02e', '#4a3a00'] };
+const PAL = { 2: ['#eee4da', '#776e65'], 4: ['#ede0c8', '#776e65'], 8: ['#f2b179', '#f9f6f2'], 16: ['#f59563', '#f9f6f2'], 32: ['#f67c5f', '#f9f6f2'], 64: ['#f65e3b', '#f9f6f2'], 128: ['#edcf72', '#f9f6f2'], 256: ['#edcc61', '#f9f6f2'], 512: ['#edc850', '#f9f6f2'], 1024: ['#edc53f', '#f9f6f2'], 2048: ['#edc22e', '#f9f6f2'], 4096: ['#3c3a32', '#f9f6f2'] };
 const palFor = v => PAL[v] || PAL[4096];
 const CSS = `
 .g-merge-quest{position:absolute;inset:0;color:var(--text);font-family:var(--font);user-select:none;-webkit-user-select:none}
@@ -160,9 +160,17 @@ const CSS = `
 .g-merge-quest .mq-gt{flex:1;min-width:0;font-size:13.5px;font-weight:650;line-height:1.25}.g-merge-quest .mq-bar{margin-top:6px;height:6px;border-radius:4px;background:rgba(160,180,255,.15);overflow:hidden}.g-merge-quest .mq-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#fff);border-radius:4px;transition:width .25s}
 .g-merge-quest .mq-mv{flex:none;text-align:center;font-variant-numeric:tabular-nums;min-width:56px}.g-merge-quest .mq-mv b{display:block;font-size:24px;line-height:1}.g-merge-quest .mq-mv small{font-size:10.5px;color:var(--muted);letter-spacing:.05em}.g-merge-quest .mq-mv.low b{color:var(--bad)}
 .g-merge-quest .mq-wrap{flex:1;min-height:0;display:grid;place-items:center;width:100%}
-.g-merge-quest .mq-board{position:relative;border-radius:18px;background:#17122e;border:1px solid var(--line-2);box-shadow:0 22px 56px rgba(0,0,0,.5);touch-action:none;flex:none}
-.g-merge-quest .bc{position:absolute;border-radius:12%;background:linear-gradient(180deg,#221b45,#1a1536);box-shadow:0 0 0 1px rgba(255,255,255,.03) inset}
+.g-merge-quest .mq-board{position:relative;border-radius:10px;background:#bbada0;touch-action:none;flex:none}
+.g-merge-quest .bc{position:absolute;left:0;top:0;border-radius:6px;background:#cdc1b4}
 .g-merge-quest .tile{position:absolute;left:0;top:0;display:grid;place-items:center;border-radius:12%;font-weight:850;letter-spacing:-.03em;font-variant-numeric:tabular-nums;transition:transform .11s cubic-bezier(.3,.7,.3,1);will-change:transform;box-shadow:0 5px 12px rgba(0,0,0,.35),0 1px 0 rgba(255,255,255,.5) inset;z-index:2}
+.g-merge-quest .tile{border-radius:6px;box-shadow:none;font-family:'Clear Sans','Helvetica Neue',Arial,sans-serif;font-weight:800}
+.g-merge-quest .mq-game{background:#faf8ef;--text:#776e65;--muted:#8f857a;--surface:#faf8ef;--surface-2:#eee4da;--surface-3:#eee4da;--line:#d6cabd;--line-2:#cbbdae;--accent:#8f7a66;--on-accent:#f9f6f2;color:#776e65}
+.g-merge-quest .mq-game .btn,.g-merge-quest .mq-game .seg button,.g-merge-quest .mq-game .bst{background:#8f7a66;color:#f9f6f2;border-color:transparent;box-shadow:none}
+.g-merge-quest .mq-game .seg{background:#eee4da}.g-merge-quest .mq-game .seg button{background:transparent;color:#776e65}.g-merge-quest .mq-game .seg button.on{background:#f59563;color:#fff}
+.g-merge-quest .mq-game .mq-card{background:#faf8ef}.g-merge-quest .mq-game .mq-over{background:rgba(238,228,218,.78)}
+.g-merge-quest .mq-scores{display:flex;gap:8px;width:100%;max-width:440px}.g-merge-quest .mq-scores div{flex:1;background:#bbada0;border-radius:6px;text-align:center;padding:6px 0;color:#fff}
+.g-merge-quest .mq-scores small{display:block;font-size:11px;font-weight:700;color:#eee4da}.g-merge-quest .mq-scores b{font-size:22px;font-variant-numeric:tabular-nums}
+.g-merge-quest .mq-hint{font-size:13px;font-weight:600;color:#8f857a}
 .g-merge-quest .tile.spawn span{animation:mqs .2s var(--ease) .06s both}.g-merge-quest .tile.pop span{animation:mqp .2s var(--ease)}.g-merge-quest .tile.gone{z-index:1;opacity:.9}
 @keyframes mqs{0%{transform:scale(0)}100%{transform:scale(1)}}@keyframes mqp{0%{transform:scale(1)}45%{transform:scale(1.22)}100%{transform:scale(1)}}
 .g-merge-quest .tile.fz::after{content:'';position:absolute;inset:-2px;border-radius:14%;background:linear-gradient(135deg,rgba(220,245,255,.78),rgba(150,205,255,.5));border:2px solid rgba(255,255,255,.85);box-shadow:0 0 14px rgba(140,210,255,.7)}
@@ -204,6 +212,8 @@ function mount(el, ctx) {
   const goal = mk('div', 'mq-goal'), sw = mk('div', 'mq-sw'), gt = mk('div', 'mq-gt'), gtx = mk('div'), bar = mk('div', 'mq-bar'), barI = mk('i'), mv = mk('div', 'mq-mv'); bar.append(barI); gt.append(gtx, bar); goal.append(sw, gt, mv);
   const wrap = mk('div', 'mq-wrap'), board = mk('div', 'mq-board'); wrap.append(board);
   const tools = mk('div', 'mq-tools'), bU = mk('button', 'bst'), bS = mk('button', 'bst'), bR = mk('button', 'bst'); tools.append(bU, bS, bR);
+  const scores = mk('div', 'mq-scores'), box = label => { const d = mk('div'), b = mk('b', '', '0'); d.append(mk('small', '', label), b); scores.append(d); return b; }, scN = box('SCORE'), scB = box('BEST');
+  const hint = mk('div', 'mq-hint', matchMedia('(pointer: coarse)').matches ? 'Swipe to slide all the tiles' : 'Arrow keys or WASD slide all the tiles');
   // classic controls: board size, new game, undo on/off
   const classic = mk('div', 'mq-classic'), seg = mk('div', 'seg'), bNew = mk('button', 'btn sm', 'New'), bOpt = mk('button', 'btn sm ghost');
   const szB = CLASSIC_SIZES.map(n => { const b = mk('button', '', n + 'x' + n); b.onclick = () => { ctx.sfx('tap'); if (!g || g.n !== n) { keep(); startEndless(n); } }; seg.append(b); return b; });
@@ -217,7 +227,7 @@ function mount(el, ctx) {
     const s = g.over ? null : snap(g); if (s) for (const k of ['v', 'id', 'fz', 'stone']) s[k] = Array.from(s[k]);
     save.set('classic.' + g.n, s);
   }
-  game.append(top, classic, goal, wrap, tools);
+  game.append(top, classic, scores, goal, wrap, hint, tools);
   const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'merge', title: 'How to play', steps: ['Swipe or use arrow keys or WASD. Every tile slides as far as it can. Equal tiles that collide merge into one.', 'Classic: pick a board size and keep merging until no move is left. Challenges add goals, move limits and obstacles.', 'Stone blocks break when a merge happens next to them. Frozen tiles thaw the same way. Portals send tiles to their partner.', 'Boosters: Undo, Shuffle and Remove. You earn more by merging and clearing levels.'] }); };
   bBack.onclick = () => leave(); bHelp.onclick = () => { mkHow(); how.show(); };
   bU.onclick = () => useBoost('u'); bS.onclick = () => useBoost('s'); bR.onclick = () => useBoost('r');
@@ -225,7 +235,7 @@ function mount(el, ctx) {
   const pos = i => ({ x: gap + (i % g.n) * (cs + gap), y: gap + ((i / g.n) | 0) * (cs + gap) });
   const place = (e, i) => { const p = pos(i); e.style.transform = `translate(${p.x}px,${p.y}px)`; };
   function layout() {
-    if (!g) return; const n = g.n; gap = n >= 7 ? 5 : n >= 6 ? 6 : 8; const bs = Math.max(220, Math.min(size.w - 20, size.h - (endless ? 318 : 270), 520)); cs = Math.floor((bs - gap * (n + 1)) / n);
+    if (!g) return; const n = g.n; gap = n >= 7 ? 5 : n >= 6 ? 6 : 8; const vw = root.clientWidth || size.w, vh = root.clientHeight || size.h, bs = Math.max(220, Math.min(vw - 20, vh - (endless ? 330 : 270), 520)); cs = Math.floor((bs - gap * (n + 1)) / n);
     const tot = cs * n + gap * (n + 1); board.style.width = board.style.height = tot + 'px';
     board.querySelectorAll('.bc,.portal,.stone,.tile').forEach(e => { e.style.width = e.style.height = cs + 'px'; });
     board.querySelectorAll('.bc').forEach(e => place(e, +e.dataset.i));
@@ -234,7 +244,8 @@ function mount(el, ctx) {
   }
   const fs = v => Math.round(cs * (v >= 10000 ? .25 : v >= 1000 ? .3 : v >= 100 ? .38 : .46));
   ctx.onResize(s => { size = { w: s.w, h: s.h }; layout(); });
-  function styleTile(e, v, fz) { const p = palFor(v); e.style.background = `linear-gradient(180deg,${p[0]},${p[1]})`; e.style.color = p[2]; e.style.fontSize = fs(v) + 'px'; e.firstChild.textContent = v; e._v = v; e.classList.toggle('fz', !!fz); }
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => layout()) : null; if (ro) ro.observe(root);
+  function styleTile(e, v, fz) { const p = palFor(v); e.style.background = p[0]; e.style.color = p[1]; e.style.fontSize = fs(v) + 'px'; e.firstChild.textContent = v; e._v = v; e.classList.toggle('fz', !!fz); }
   function build() {
     board.textContent = ''; tileEls.clear(); stoneEls.clear(); const n = g.n;
     for (let i = 0; i < g.N; i++) { const c = mk('div', 'bc'); c.dataset.i = i; board.append(c); }
@@ -266,16 +277,16 @@ function mount(el, ctx) {
     classic.style.display = endless ? '' : 'none'; bS.style.display = bR.style.display = endless ? 'none' : ''; root.classList.toggle('classic', endless);
     bBack.textContent = endless ? 'Challenges' : 'Map';
     gtx.textContent = goalText(q) + (q.type === 'make' ? '  (' + g.made + '/' + q.count + ')' : q.type === 'score' ? '  (' + g.score + ')' : q.type === 'clear' ? '  (' + obstacles(g) + ' left)' : '');
-    const gv = q.v || 2; const p = palFor(q.type === 'tile' || q.type === 'make' ? gv : 2); sw.style.background = q.type === 'endless' ? 'var(--accent)' : `linear-gradient(180deg,${p[0]},${p[1]})`; sw.style.color = p[2]; sw.textContent = q.v || (q.type === 'score' ? 'S' : q.type === 'clear' ? '' : '');
+    const gv = q.v || 2; const p = palFor(q.type === 'tile' || q.type === 'make' ? gv : 2); sw.style.background = p[0]; sw.style.color = p[1]; sw.textContent = q.v || (q.type === 'score' ? 'S' : q.type === 'clear' ? '' : '');
     barI.style.width = (progress() * 100) + '%'; bar.style.display = q.type === 'endless' ? 'none' : '';
     mv.className = 'mq-mv' + (left <= 5 ? ' low' : ''); mv.innerHTML = q.type === 'endless' ? '<b>' + g.score + '</b><small>SCORE</small>' : '<b>' + left + '</b><small>MOVES</small>';
     if (endless) {
-      const m = maxTile(g), p2 = palFor(Math.max(2, m)); gtx.textContent = 'Best score ' + Math.max(g.score, save.get('endless.best', {})[g.n] || 0) + '  ·  top tile ' + m;
-      sw.style.background = `linear-gradient(180deg,${p2[0]},${p2[1]})`; sw.style.color = p2[2]; sw.textContent = m;
+      scN.textContent = g.score; scB.textContent = Math.max(g.score, save.get('endless.best', {})[g.n] || 0);
       szB.forEach((b, i) => b.classList.toggle('on', CLASSIC_SIZES[i] === g.n));
       const on = save.get('opt.undo', true); bOpt.textContent = on ? 'Undo: on' : 'Undo: off'; bU.style.display = on ? '' : 'none';
     } else bU.style.display = '';
-    tT.textContent = endless ? 'Merge Quest' : 'Level ' + g.spec.level; tS.textContent = endless ? 'Swipe or use arrow keys' : g.n + ' by ' + g.n + (q.type !== 'endless' ? '  ·  score ' + g.score : '');
+    goal.style.display = endless ? 'none' : ''; scores.style.display = hint.style.display = endless ? '' : 'none';
+    tT.textContent = endless ? 'Merge to 2048' : 'Level ' + g.spec.level; tS.textContent = endless ? 'Equal tiles combine' : g.n + ' by ' + g.n + (q.type !== 'endless' ? '  ·  score ' + g.score : '');
     if (endless) { bU.textContent = 'Undo last move'; bU.disabled = !undos.length; return; }
     const iv = inv(); const lab = (b, name, k, cap) => { b.textContent = name; const c = mk('b', '', iv[k]); b.append(c); b.disabled = iv[k] <= 0 || uses[k] >= 3 || !!g.over; };
     lab(bU, 'Undo', 'u'); lab(bS, 'Shuffle', 's'); lab(bR, 'Remove', 'r'); bR.classList.toggle('on', removeMode);
@@ -309,9 +320,15 @@ function mount(el, ctx) {
     const xp = save.get('xp', 0) + (g.merges - merges0); const kinds = ['u', 's', 'r']; if (Math.floor(xp / 25) > Math.floor((xp - (g.merges - merges0)) / 25)) earn(kinds[Math.floor(xp / 25) % 3]); save.set('xp', xp);
     if (endless) {
       const b = save.get('endless.best', {}); if (g.score > (b[g.n] || 0)) { b[g.n] = g.score; save.set('endless.best', b); } keep(); renderHud();
-      if (maxTile(g) >= 2048 && Math.max(...before.v) < 2048) toast('2048 reached. Keep going.');
+      if (!g.over && maxTile(g) >= 2048 && Math.max(...before.v) < 2048) reached2048();
     }
     if (g.over) finish();
+  }
+  function reached2048() {
+    ending = true; ctx.sfx('win');
+    const ov = mk('div', 'mq-over'), card = mk('div', 'mq-card'), row = mk('div', 'row'), go = mk('button', 'btn primary lg', 'Keep going'), nw = mk('button', 'btn', 'New game');
+    go.onclick = () => { ov.remove(); ending = false; }; nw.onclick = () => { ov.remove(); startEndless(g.n, true); };
+    row.append(go, nw); card.append(mk('h3', '', 'You made 2048'), mk('p', '', 'Score ' + g.score), row); ov.append(card); game.append(ov);
   }
   function finish() {
     const win = g.over === 'won'; ending = true; ctx.sfx(win ? 'win' : 'lose'); const sp = g.spec;
@@ -338,7 +355,7 @@ function mount(el, ctx) {
   function startEndless(n, fresh) { begin(endlessSpec(n), true, !!fresh); }
   function leave() { keep(); root.classList.remove('playing'); g = null; endless = false; const o = game.querySelector('.mq-over'); if (o) o.remove(); ls.refresh(); }
   startEndless(CLASSIC_SIZES.includes(save.get('classic.size', 4)) ? save.get('classic.size', 4) : 4);
-  return { destroy() { keep(); alive = false; removeEventListener('keydown', onKey); how && how.close(); ls && ls.destroy(); root.remove(); } };
+  return { destroy() { keep(); alive = false; removeEventListener('keydown', onKey); ro && ro.disconnect(); how && how.close(); ls && ls.destroy(); root.remove(); } };
 }
 
 const SPEC = {

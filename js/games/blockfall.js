@@ -398,7 +398,7 @@ ${stack}
         mode = m; curCh = n || 0;
         G = createGame({ mode: m, level: m === 'marathon' ? startLv : 1, challenge: m === 'challenge' ? n : 0, rng: Math.random, endless: true }).start();
         screen = 'play'; menu.style.display = 'none'; cv.style.display = 'block'; fit();
-        introT = 1.6; last = performance.now(); if (!raf) raf = requestAnimationFrame(frame);
+        introT = 3.5; last = performance.now(); if (!raf) raf = requestAnimationFrame(frame);
         if (G.ch) pops.push({ s: G.ch.text, t: 2.6, big: 0, y: 0.3 });
       }
       let introT = 0;
@@ -538,6 +538,13 @@ ${stack}
         }
         // previews and hud
         drawHud(g, t);
+        // controls reminder for the first few seconds of a run
+        if (introT > 0) {
+          const lines = matchMedia('(pointer: coarse)').matches ? ['Drag left or right to move', 'Tap to rotate', 'Flick down to drop, up to hold'] : ['Left / Right  move', 'Up or X  turn right, Z  turn left', 'Space  drop, Down  soft drop', 'C  hold, P  pause'];
+          g.save(); g.globalAlpha = Math.min(1, introT); g.textAlign = 'center'; g.font = '600 13px system-ui,sans-serif';
+          const hh = lines.length * 20 + 14, hy = by + bh * 0.5 - hh / 2; g.fillStyle = 'rgba(4,8,30,.85)'; rr(g, bx + 6, hy, bw - 12, hh, 10); g.fill();
+          g.fillStyle = '#e6edff'; lines.forEach((l, i) => g.fillText(l, bx + bw / 2, hy + 22 + i * 20, bw - 24)); g.restore();
+        }
         g.restore();
         if (flashA > 0.02) { g.fillStyle = 'rgba(255,255,255,' + flashA * 0.4 + ')'; g.fillRect(0, 0, VW, VH); }
       }
@@ -576,7 +583,8 @@ ${stack}
         if (!showBtns || land) return;
         btnRects().forEach(b => {
           g.fillStyle = 'rgba(20,32,100,.8)'; rr(g, b.x, b.y, b.w, b.h, 14); g.fill(); g.strokeStyle = 'rgba(138,160,255,.35)'; g.lineWidth = 1; g.stroke();
-          g.save(); g.translate(b.x + b.w / 2, b.y + b.h / 2); g.strokeStyle = '#dbe6ff'; g.fillStyle = '#dbe6ff'; g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round';
+          g.fillStyle = '#9fb2ee'; g.font = '700 10px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText({ hold: 'HOLD', rotl: 'TURN L', rotr: 'TURN R', drop: 'DROP', pause: 'PAUSE' }[b.k], b.x + b.w / 2, b.y + b.h - 6);
+          g.save(); g.translate(b.x + b.w / 2, b.y + b.h / 2 - 6); g.scale(0.85, 0.85); g.strokeStyle = '#dbe6ff'; g.fillStyle = '#dbe6ff'; g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round';
           if (b.k === 'hold') { g.strokeRect(-8, -8, 16, 16); g.beginPath(); g.moveTo(-3, 3); g.lineTo(0, -4); g.lineTo(3, 3); g.stroke(); }
           else if (b.k === 'rotl' || b.k === 'rotr') { const s = b.k === 'rotr' ? 1 : -1; g.scale(s, 1); g.beginPath(); g.arc(0, 1, 9, Math.PI * 1.1, Math.PI * 2.2); g.stroke(); g.beginPath(); g.moveTo(8, -9); g.lineTo(9, -1); g.lineTo(1, -2); g.stroke(); }
           else if (b.k === 'drop') { g.beginPath(); g.moveTo(0, -9); g.lineTo(0, 7); g.moveTo(-7, 1); g.lineTo(0, 8); g.lineTo(7, 1); g.moveTo(-9, 11); g.lineTo(9, 11); g.stroke(); }
@@ -651,10 +659,10 @@ ${stack}
       const onKey = e => {
         const k = e.key; keys[k.length === 1 ? k.toLowerCase() : k] = true;
         if (screen !== 'play' || !G) return;
-        if (e.repeat && (k === ' ' || k === 'ArrowUp' || k === 'x' || k === 'X' || k === 'z' || k === 'Z' || k === 'c' || k === 'C')) { e.preventDefault(); return; }
+        if (e.repeat && (k === ' ' || k === 'ArrowUp' || k === 'x' || k === 'X' || k === 'z' || k === 'Z' || k === 'c' || k === 'C' || k === 'Control' || k === 'Shift')) { e.preventDefault(); return; }
         if (paused) { if (k === 'p' || k === 'P' || k === 'Escape') resume(); return; }
         if (k === 'ArrowUp' || k === 'x' || k === 'X') { G.rotate(1); e.preventDefault(); }
-        else if (k === 'z' || k === 'Z') G.rotate(-1);
+        else if (k === 'z' || k === 'Z' || k === 'Control') G.rotate(-1);
         else if (k === ' ') { G.hardDrop(); e.preventDefault(); }
         else if (k === 'c' || k === 'C' || k === 'Shift') G.holdPiece();
         else if (k === 'p' || k === 'P' || k === 'Escape') pauseCard();

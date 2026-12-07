@@ -8,20 +8,20 @@
 
   const FS = 1 / 60, G = 2400, JV = 820, CUT = 470, PH = 44, SH = 22, HW = 13, COY = 0.1, JBUF = 0.12;
   const WALLT = 0.7, WALLV = 480, ZIPV = 560, RAMPV = 980, DEATHY = 1000, LIM = 170, CELL = 200;
-  const PCOL = ['#22d3ee', '#f43f9e', '#facc15', '#a78bfa'];
+  const PCOL = ['#2563eb', '#dc2626', '#eab308', '#16a34a'];
 
   const TH = [
-    { n: 'Rooftops', sky: ['#ff9a5a', '#3b2a6e'], lay: ['#6a4380', '#463068', '#2b1f4d'], kind: ['tri', 'bld', 'bld'], top: '#e6dccb', face: '#5a4f78', deep: '#2c2548', acc: '#ffd29a' },
+    { n: 'Rooftops', sky: ['#79c3ee', '#c9e8f8'], lay: ['#a7c4d6', '#7f9db3', '#5d7c93'], kind: ['tri', 'bld', 'bld'], top: '#e9e2d3', face: '#a8503c', deep: '#5c2a22', acc: '#fff3c4' },
     { n: 'Warehouse', sky: ['#3f4c62', '#171d2a'], lay: ['#2e394d', '#262f40', '#1c2331'], kind: ['bld', 'pipe', 'bld'], top: '#e0b84e', face: '#46506a', deep: '#222838', acc: '#ffcf55' },
     { n: 'Jungle Ruins', sky: ['#b8f29a', '#1f5a48'], lay: ['#4d9a62', '#2e7551', '#1b5240'], kind: ['tree', 'col', 'tree'], top: '#7ccf4f', face: '#7a6644', deep: '#3b3022', acc: '#d7ff9a' },
-    { n: 'Neon City', sky: ['#2a0f66', '#05031a'], lay: ['#3a1a7a', '#2a1360', '#1a0c45'], kind: ['bld', 'bld', 'bld'], top: '#26f2ff', face: '#1a1048', deep: '#0b0626', acc: '#ff3ec9' },
+    { n: 'Night City', sky: ['#2a0f66', '#05031a'], lay: ['#3a1a7a', '#2a1360', '#1a0c45'], kind: ['bld', 'bld', 'bld'], top: '#26f2ff', face: '#1a1048', deep: '#0b0626', acc: '#ff3ec9' },
     { n: 'Ice Caves', sky: ['#cdeeff', '#2c5a96'], lay: ['#8cc2ea', '#5f9bd0', '#3d78b4'], kind: ['tri', 'tri', 'tri'], top: '#f2fbff', face: '#79b3de', deep: '#3a6aa0', acc: '#ffffff' },
     { n: 'Factory', sky: ['#7a4630', '#1b1210'], lay: ['#4a302a', '#382420', '#271a18'], kind: ['bld', 'pipe', 'bld'], top: '#f0963c', face: '#463632', deep: '#231a18', acc: '#ffb066' }
   ];
 
   function rng(s) { let a = s >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  function vT(x, n) { const d = (n - 1) / 59; return Math.min(400 + 140 * d, 320 + 60 * d + x * 0.006); }
+  function vT(x, n) { const d = (n - 1) / 59; return Math.min(355 + 115 * d, 285 + 50 * d + x * 0.005); }
   function airT(dy) { dy = Math.max(dy, -100); return (JV + Math.sqrt(JV * JV + 2 * G * dy)) / G; }
 
   // ---------- track generation (identical on every device) ----------
@@ -404,7 +404,7 @@
         const key = th.n + vw + 'x' + vh; let s = skies.get(key); if (s) return s;
         s = D.createElement('canvas'); s.width = Math.max(1, Math.round(vw)); s.height = Math.max(1, Math.round(vh)); const k = s.getContext('2d');
         const g = k.createLinearGradient(0, 0, 0, vh); g.addColorStop(0, th.sky[0]); g.addColorStop(1, th.sky[1]); k.fillStyle = g; k.fillRect(0, 0, vw, vh);
-        const sx = vw * 0.72, sy = vh * 0.2, sg = k.createRadialGradient(sx, sy, 4, sx, sy, vw * 0.4); sg.addColorStop(0, th.acc + 'aa'); sg.addColorStop(1, th.acc + '00'); k.fillStyle = sg; k.fillRect(0, 0, vw, vh);
+        k.fillStyle = th.acc; k.globalAlpha = 0.9; k.beginPath(); k.arc(vw * 0.76, vh * 0.17, Math.min(vw, vh) * 0.055, 0, 6.283); k.fill(); k.globalAlpha = 1;
         skies.set(key, s); return s;
       }
       function fit() {
@@ -641,7 +641,15 @@
         const bw = vw - 24, by = vy + 12 + fs * 1.4;
         c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(vx + 12, by, bw, 4);
         for (let i = 0; i < n; i++) { c.fillStyle = cols(i); c.beginPath(); c.arc(vx + 12 + bw * Math.min(1, cur.P[i].x / T.fx), by + 2, i === foc ? 5 : 3.5, 0, 6.283); c.fill(); }
-        if (cur.t < 4 && cur.cd <= 0 || (cur.cd > 0)) { c.globalAlpha = cur.cd > 0 ? 0.5 : Math.max(0, 1 - (cur.t - 2) / 2) * 0.5; c.fillStyle = '#fff'; c.font = '700 ' + fs * 0.8 + 'px ui-sans-serif,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText('JUMP: tap or hold', vx + vw * 0.35, vy + vh - 12); c.fillText('SLIDE', vx + vw * 0.85, vy + vh - 12); c.globalAlpha = 1; }
+        // on-screen controls: the left side jumps, the right side slides
+        {
+          const coarse = matchMedia('(pointer: coarse)').matches, bh = Math.max(34, Math.min(50, vh * 0.08)), y = vy + vh - bh - 8;
+          [[vx + 8, vw * 0.7 - 12, coarse ? 'JUMP  (hold = higher)' : 'JUMP  Space / Up', 'j'], [vx + vw * 0.7 + 4, vw * 0.3 - 12, coarse ? 'SLIDE' : 'SLIDE  Down', 'd']].forEach((b) => {
+            const held = foc < 4 && inp[foc] && inp[foc][b[3]];
+            c.fillStyle = held ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.38)'; c.beginPath(); c.roundRect(b[0], y, b[1], bh, 10); c.fill();
+            c.fillStyle = '#fff'; c.font = '700 ' + Math.min(14, fs * 0.85) + 'px ui-sans-serif,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b[2], b[0] + b[1] / 2, y + bh / 2, b[1] - 8);
+          });
+        }
         if (P0.de) { c.fillStyle = 'rgba(255,60,60,0.18)'; c.fillRect(vx, vy, vw, vh); }
         c.restore();
       }
@@ -653,7 +661,7 @@
         c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = '#0b1020'; c.fillRect(0, 0, VW, VH);
         if (!cur) return;
         shake = Math.max(0, shake - dt * 22);
-        const tI = prv ? Math.min(1, (now - tc) / iv) : 1, tt = lerp((prv || cur).t, cur.t, tI);
+        const tI = prv ? Math.min(1.2, (now - tc) / iv) : 1, tt = lerp((prv || cur).t, cur.t, tI);
         if (me >= 0) view(0, 0, VW, VH, me, 0, now, dt, tI, tt);
         else { const n = cur.P.length, h = VH / n; for (let i = 0; i < n; i++) { view(0, i * h, VW, h, i, i, now, dt, tI, tt); if (i) { c.fillStyle = '#000'; c.fillRect(0, i * h - 1, VW, 2); } } }
         const T = gen(cur.tr), th = TH[T.th];

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   Arcade.css(`
-.g-bump-arena{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;background:#04161a;margin:0 auto}
+.g-bump-arena{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;background:#2a211c;margin:0 auto}
 .g-bump-arena canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 `);
 
@@ -12,13 +12,13 @@
 
   // jitter-smoothed playback of the ~30/s snapshots (uneven network arrival must not show on screen)
   function smoother() {
-    const q = []; let iv = 33, jit = 0, last = 0;
+    const q = []; let iv = 50, jit = 0, last = 0, seen = 0;
     return {
       push(s, now) {
         let ts = now;
         if (q.length) {
           const d = now - last;
-          if (d < 200) { const c = Math.max(8, Math.min(70, d)); iv += (c - iv) * 0.05; jit += (Math.abs(c - iv) - jit) * 0.1; }
+          if (d < 250) { const c = Math.max(8, Math.min(130, d)); iv += (c - iv) * (seen++ < 10 ? 0.3 : 0.05); jit += (Math.abs(c - iv) - jit) * 0.1; }
           ts = q[q.length - 1].ts + iv; ts += (now - ts) * 0.1;
           if (Math.abs(now - ts) > 150) { ts = now; q.length = 0; }
         }
@@ -84,7 +84,7 @@
       { id: 'wins', label: 'Rounds to win', type: 'select', choices: [{ v: 1, label: '1 round' }, { v: 2, label: '2 rounds' }, { v: 3, label: '3 rounds' }, { v: 5, label: '5 rounds' }], default: 2 },
       { id: 'shrink', label: 'Platform shrink', type: 'select', choices: [{ v: 'off', label: 'Off' }, { v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' }
     ],
-    colors: ['#14b8a6', '#06282e'],
+    colors: ['#c4955c', '#2a211c'],
     kind: 'realtime',
     cat: 'arcade',
     players: { min: 2, max: 4 },
@@ -436,27 +436,20 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       function makeArt(sc, cx, cy) {
         const k = sc * dpr, bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
         const g = bg.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const bgg = g.createRadialGradient(VW / 2, VH * 0.45, 20, VW / 2, VH * 0.45, Math.max(VW, VH) * 0.8);
-        bgg.addColorStop(0, '#08262c'); bgg.addColorStop(1, '#020b0e'); g.fillStyle = bgg; g.fillRect(0, 0, VW, VH);
-        g.strokeStyle = 'rgba(60,220,200,0.05)'; g.lineWidth = 1.5;
-        for (let r = R0 + 30; r < R0 + 330; r += 60) { g.beginPath(); g.arc(cx, cy, r * sc, 0, 6.283); g.stroke(); }
+        g.fillStyle = '#2a211c'; g.fillRect(0, 0, VW, VH);
         const box = (R0 + 40) * 2;
-        const plat = (rim, glow) => sprite(box, box, k, (g) => {
-          const R = R0;
-          g.fillStyle = 'rgba(0,0,0,0.5)'; g.beginPath(); g.arc(6, 14, R + 4, 0, 6.283); g.fill();
-          const side = g.createLinearGradient(0, R * 0.5, 0, R + 18); side.addColorStop(0, '#0c5a5f'); side.addColorStop(1, '#042a30');
-          g.fillStyle = side; g.beginPath(); g.arc(0, 12, R, 0, 6.283); g.fill();
-          const pg = g.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R * 1.05);
-          pg.addColorStop(0, '#34d9c7'); pg.addColorStop(0.55, '#14908a'); pg.addColorStop(1, '#0b5560');
-          g.fillStyle = pg; g.beginPath(); g.arc(0, 0, R, 0, 6.283); g.fill();
-          g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 2.5;
-          for (let r = 60; r < R - 10; r += 60) { g.beginPath(); g.arc(0, 0, r, 0, 6.283); g.stroke(); }
-          g.globalAlpha = 0.5; g.beginPath(); g.moveTo(-R, 0); g.lineTo(R, 0); g.moveTo(0, -R); g.lineTo(0, R); g.stroke(); g.globalAlpha = 1;
-          g.strokeStyle = glow; g.lineWidth = 16; g.beginPath(); g.arc(0, 0, R, 0, 6.283); g.stroke();
-          g.strokeStyle = rim; g.lineWidth = 6; g.stroke();
+        // a sumo ring: packed clay with a straw rope around the edge
+        const plat = (rim, edge) => sprite(box, box, k, (g) => {
+          const R = R0, disc = (y, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(0, y, r, 0, 6.283); g.fill(); };
+          disc(18, R + 8, 'rgba(0,0,0,0.4)'); disc(12, R + 6, '#8a6238'); disc(0, R + 6, '#c4955c'); disc(0, R - 6, edge);
+          for (let n = 0; n < 700; n++) { const a = n * 2.39996, r = (R - 14) * Math.sqrt((n + 0.5) / 700); g.fillStyle = n % 2 ? 'rgba(90,60,25,0.16)' : 'rgba(255,240,200,0.2)'; g.fillRect(Math.cos(a) * r, Math.sin(a) * r, 3, 3); }
+          g.fillStyle = '#f4ead6'; g.fillRect(-62, -34, 12, 68); g.fillRect(50, -34, 12, 68);
+          g.strokeStyle = rim; g.lineWidth = 14; g.beginPath(); g.arc(0, 0, R - 5, 0, 6.283); g.stroke();
+          g.strokeStyle = 'rgba(80,50,15,0.45)'; g.lineWidth = 2;
+          for (let a = 0; a < 6.283; a += 0.07) { g.beginPath(); g.moveTo(Math.cos(a) * (R - 12), Math.sin(a) * (R - 12)); g.lineTo(Math.cos(a + 0.045) * (R + 2), Math.sin(a + 0.045) * (R + 2)); g.stroke(); }
         });
         art = {
-          bg, box, calm: plat('rgba(120,255,238,0.95)', 'rgba(45,252,224,0.18)'), hot: plat('rgba(255,122,110,0.95)', 'rgba(255,107,94,0.2)'),
+          bg, box, calm: plat('#e8cf8c', '#d9b078'), hot: plat('#d9473a', '#d9a070'),
           disc: cols.map((col) => sprite(DR * 2.5, DR * 2.5, k, (g) => paintDisc(g, col))), dark: cols.map((col) => shade(col, -0.45))
         };
       }
@@ -483,7 +476,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
         const f = sm.at(now);
-        if (!cur || !f) { c.fillStyle = '#04161a'; c.fillRect(0, 0, VW, VH); return; }
+        if (!cur || !f) { c.fillStyle = '#2a211c'; c.fillRect(0, 0, VW, VH); return; }
         const A = f.a, B = f.b, t = f.t, port = portrait();
         const topH = Math.max(56, VH * 0.09), botH = port ? VH * 0.24 : 24;
         const availH = VH - topH - botH, avail = Math.min(VW - 10, availH);
@@ -557,9 +550,10 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
           if (!rdy) { c.strokeStyle = cols[me]; c.lineWidth = 5; c.beginPath(); c.arc(d.x, d.y, d.r - 3, -1.5708, -1.5708 + 6.283 * (1 - P.c / DASH_CD)); c.stroke(); }
           c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 2; c.beginPath(); c.arc(d.x, d.y, d.r, 0, 6.283); c.stroke();
           c.fillStyle = '#fff'; c.font = '800 ' + d.r * 0.34 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillText('DASH', d.x, d.y);
+          if (!touch && cur.ph <= 1) { c.fillStyle = 'rgba(255,255,255,0.85)'; c.font = '600 14px ui-sans-serif,system-ui,sans-serif'; c.fillText('WASD or arrows move. Space dashes.', VW / 2, VH - 16); }
           if (touch && Object.keys(joy).length === 0 && cur.ph <= 1) {
-            c.fillStyle = 'rgba(255,255,255,0.35)'; c.font = '600 ' + fs * 0.7 + 'px ui-sans-serif,system-ui,sans-serif';
-            c.fillText('Drag to move. Tap to dash.', VW * 0.4, VH - 34);
+            c.fillStyle = 'rgba(255,255,255,0.8)'; c.font = '600 ' + fs * 0.9 + 'px ui-sans-serif,system-ui,sans-serif';
+            c.fillText(matchMedia('(pointer: coarse)').matches ? 'Drag to move. DASH to shove.' : 'WASD or arrows move. Space dashes.', VW * 0.4, VH - 34);
           }
         }
         if (cur.ph === 0) {

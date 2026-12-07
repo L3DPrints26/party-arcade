@@ -7,20 +7,20 @@
 `);
 
   const TS = 40, GW = 24, GH = 14, W = TS * GW, H = TS * GH, R = 13, SPD = 125, MAXSH = 22;
-  const PCOL = ['#22d3ee', '#f43f9e', '#facc15', '#a78bfa'];
+  const PCOL = ['#3b82f6', '#ef4444', '#eab308', '#22c55e'];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const angd = (a, b) => { let d = (b - a) % 6.28319; if (d > 3.14159) d -= 6.28319; if (d < -3.14159) d += 6.28319; return d; };
   function hash(a) { const x = Math.sin(a * 78.233 + 1.7) * 43758.5453; return x - Math.floor(x); }
 
   // jitter-smoothed playback of the ~30/s snapshots (uneven network arrival must not show on screen)
   function smoother() {
-    const q = []; let iv = 33, jit = 0, last = 0;
+    const q = []; let iv = 50, jit = 0, last = 0, seen = 0;
     return {
       push(s, now) {
         let ts = now;
         if (q.length) {
           const d = now - last;
-          if (d < 200) { const c = Math.max(8, Math.min(70, d)); iv += (c - iv) * 0.05; jit += (Math.abs(c - iv) - jit) * 0.1; }
+          if (d < 250) { const c = Math.max(8, Math.min(130, d)); iv += (c - iv) * (seen++ < 10 ? 0.3 : 0.05); jit += (Math.abs(c - iv) - jit) * 0.1; }
           ts = q[q.length - 1].ts + iv; ts += (now - ts) * 0.1;
           if (Math.abs(now - ts) > 150) { ts = now; q.length = 0; }
         }
@@ -138,7 +138,7 @@
     if (T.w === 0) {
       let n = 0; S.sh.forEach((s) => { if (s[4] === i && s[5] === 0) n++; });
       if (n >= 3) return;
-      S.sh.push([mx, my, dx * 340, dy * 340, i, 0, S.bn, 0]); T.rl = 0.42; ev(S, 1, mx, my, i);
+      S.sh.push([mx, my, dx * 300, dy * 300, i, 0, S.bn, 0]); T.rl = 0.42; ev(S, 1, mx, my, i);
     } else if (T.w === 1) {
       for (let k = -2; k <= 2; k++) { const a = T.a + k * 0.11 + (rnd(S) - 0.5) * 0.05; S.sh.push([mx, my, Math.cos(a) * 470, Math.sin(a) * 470, i, 1, 0, 0]); }
       T.rl = 0.75; T.am--; ev(S, 1, mx, my, i);
@@ -383,7 +383,7 @@
         let aim = null;
         if (seen) {
           let px = tg.x, py = tg.y;
-          if (df >= 5) { const t = bd / (me.w === 2 ? 400 : me.w === 1 ? 470 : 340); px += tg.mx * SPD * t * 0.8; py += tg.my * SPD * t * 0.8; }
+          if (df >= 5) { const t = bd / (me.w === 2 ? 400 : me.w === 1 ? 470 : 300); px += tg.mx * SPD * t * 0.8; py += tg.my * SPD * t * 0.8; }
           aim = Math.atan2(py - me.y, px - me.x) + (r(1) - 0.5) * 2 * B.err;
         } else if (df >= 4 && me.rl <= 0.2) {
           for (let k = 0; k < 28; k++) { const a = (k / 28) * 6.2832 + r(5) * 0.2; if (trace(S, L, me.x + Math.cos(a) * 18, me.y + Math.sin(a) * 18, a, tg.x, tg.y)) { aim = a; break; } }
@@ -707,10 +707,21 @@
           c.fillStyle = q.role === 'a' ? 'rgba(255,170,90,0.55)' : 'rgba(255,255,255,0.4)'; c.beginPath(); c.arc(q.ox + Math.cos(a) * m, q.oy + Math.sin(a) * m, 20, 0, 6.283); c.fill();
         }
         if (me < 0) for (let p = 0; p < nz(); p++) { const b = btnPos(p), z = zoneRect(p); c.strokeStyle = cols(p); c.globalAlpha = 0.45; c.lineWidth = 3; c.beginPath(); c.arc(b[0], b[1], 30, 0, 6.283); c.stroke(); c.fillStyle = cols(p); c.globalAlpha = 0.12; c.fill(); c.globalAlpha = 1; }
-        else if (touch && (cur.cd > 0 || cur.rd === 1 && cur.tm < 5)) { c.globalAlpha = 0.4; c.fillStyle = '#fff'; c.font = '700 12px ui-sans-serif,system-ui,sans-serif'; c.textAlign = 'center'; c.fillText('DRIVE', VW * 0.25, VH - 22); c.fillText('AIM + FIRE', VW * 0.75, VH - 22); c.globalAlpha = 1; }
+        else {
+          // resting thumb pads so the two controls are always visible
+          if (touch) ['DRIVE', 'AIM / FIRE'].forEach((t, k) => {
+            const side = k ? 'a' : 'm'; for (const id in ptr) if (ptr[id].role === side) return;
+            const x = VW * (k ? 0.8 : 0.2), y = VH - 58; c.globalAlpha = 0.5; c.strokeStyle = k ? '#ffb060' : '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 38, 0, 6.283); c.stroke();
+            c.fillStyle = c.strokeStyle; c.textAlign = 'center'; c.font = '700 11px ui-sans-serif,system-ui,sans-serif'; c.fillText(t, x, y); c.globalAlpha = 1;
+          });
+          if (cur.cd > 0 || cur.rd === 1 && cur.tm < 6) {
+            c.textAlign = 'center'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,0.7)'; c.lineWidth = 4; c.font = '700 14px ui-sans-serif,system-ui,sans-serif';
+            (touch ? ['Left thumb drives', 'Right thumb aims, push far to fire'] : ['WASD or arrows drive', 'Mouse aims, click or Space fires']).forEach((t, k) => { c.strokeText(t, VW / 2, VH * 0.66 + k * 20); c.fillText(t, VW / 2, VH * 0.66 + k * 20); });
+          }
+        }
         c.textAlign = 'center';
         if (cur.cd > 0) {
-          const nn = Math.ceil(cur.cd), fr = nn - cur.cd, s2 = 1 + Math.max(0, 0.35 - fr) * 1.2; c.save(); c.translate(VW / 2, VH / 2); c.scale(s2, s2); c.font = '900 ' + Math.min(VW, VH) * 0.3 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = '#f97316'; c.lineWidth = 6; c.strokeText(String(Math.min(3, nn)), 0, 0); c.fillText(String(Math.min(3, nn)), 0, 0); c.restore();
+          const nn = Math.ceil(cur.cd), fr = nn - cur.cd, s2 = 1 + Math.max(0, 0.35 - fr) * 1.2; c.save(); c.translate(VW / 2, VH / 2); c.scale(s2, s2); c.font = '900 ' + Math.min(VW, VH) * 0.3 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = '#1b1e26'; c.lineWidth = 8; c.strokeText(String(Math.min(3, nn)), 0, 0); c.fillText(String(Math.min(3, nn)), 0, 0); c.restore();
         }
         if (flash > 0 && cur.cd <= 2.6) { flash -= dt; c.globalAlpha = Math.min(1, flash * 2); c.font = '900 ' + Math.min(VW, VH) * 0.08 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 4; c.strokeText(flashTxt, VW / 2, VH * 0.3); c.fillText(flashTxt, VW / 2, VH * 0.3); c.globalAlpha = 1; }
         if (cur.er >= 0 && !cur.ov) { c.font = '900 ' + Math.min(VW, VH) * 0.07 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 4; const rt = cur.rw >= 0 ? nm(cur.rw) + ' wins the round' : 'Draw round'; c.strokeText(rt, VW / 2, VH * 0.5); c.fillText(rt, VW / 2, VH * 0.5); }

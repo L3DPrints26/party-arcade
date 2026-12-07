@@ -65,7 +65,7 @@
         let a = null;
         try { a = this.g.ai(this.state, p, this.diff(p)); } catch (e) { console.error(e); }
         if (a == null || !this.act(p, a)) this.bt = setTimeout(() => { this.bt = 0; this._bot(); }, 1000);
-      }, 600 + Math.random() * 300 + (3 - this.diff(this.state.turn)) * 130);
+      }, (this.g.pace || 1500) + Math.random() * 400 + (3 - this.diff(this.state.turn)) * 120);
     }
     stop(){ clearInterval(this.iv); clearTimeout(this.bt); this.iv = 0; this.bt = 0; }
     destroy(){ this.over = true; this.stop(); }

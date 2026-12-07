@@ -16,6 +16,8 @@
     insight: { n: 'Insight', c: 4, q: 1, t: 0, d: 'Draw 2 cards. Quick.', col: '#ffd36b' }
   };
   var IDS = Object.keys(SP);
+  // the few words printed on each card
+  var SHORT = { fireball: '4 damage', frost: '2 damage, no draw', mend: 'Heal 4', ward: 'Blocks 1 spell', mirror: 'Bounces 1 spell', siphon: 'Steal 3 health', chain: '2 to everyone', hex: 'They lose 2 cards', swap: 'Trade hands', spark: '1 damage', insight: 'Draw 2' };
 
   /* ---------------- rules ---------------- */
   function shuffle(a) {
@@ -301,14 +303,22 @@
     return ('<svg viewBox="0 0 48 48" width="' + size + '" height="' + size + '"><defs><linearGradient id="sdg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + lighten(c) + '"/><stop offset="1" stop-color="' + c + '"/></linearGradient></defs>' + GLYPH[id] + '</svg>').split('sdg').join('sdg' + id);
   }
   function sigil(color) {
-    var gid = 'sds' + color.slice(1), ticks = '', i;
-    for (i = 0; i < 12; i++) {
-      var a = i * Math.PI / 6, x1 = 32 + Math.cos(a) * 27, y1 = 32 + Math.sin(a) * 27, x2 = 32 + Math.cos(a) * (i % 3 ? 30 : 31.5), y2 = 32 + Math.sin(a) * (i % 3 ? 30 : 31.5);
-      ticks += '<path d="M' + x1.toFixed(1) + ' ' + y1.toFixed(1) + 'L' + x2.toFixed(1) + ' ' + y2.toFixed(1) + '"/>';
-    }
-    return '<svg viewBox="0 0 64 64"><defs><radialGradient id="' + gid + '" cx=".38" cy=".32" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="' + color + '"/><stop offset="1" stop-color="#1a0b3d"/></radialGradient></defs>' +
-      '<circle cx="32" cy="32" r="22" fill="url(#' + gid + ')"/><circle cx="32" cy="32" r="26" fill="none" stroke="' + color + '" stroke-width="1.6" stroke-dasharray="3 3" opacity=".9"/>' +
-      '<g stroke="' + color + '" stroke-width="2" stroke-linecap="round" opacity=".9">' + ticks + '</g><ellipse cx="25" cy="23" rx="7" ry="4" fill="#fff" opacity=".45" transform="rotate(-30 25 23)"/></svg>';
+    var id = 'sdw' + color.slice(1);
+    return '<svg viewBox="0 0 80 96"><defs>' +
+      '<linearGradient id="' + id + 'r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + color + '"/><stop offset="1" stop-color="#160a36"/></linearGradient>' +
+      '<radialGradient id="' + id + 'o"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="' + color + '"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></radialGradient></defs>' +
+      '<ellipse cx="40" cy="90" rx="30" ry="5.5" fill="#000" opacity=".45"/>' +
+      '<path d="M65 91L63 30" stroke="#8a5a33" stroke-width="4" stroke-linecap="round"/><path d="M65 91L63 30" stroke="#c18a55" stroke-width="1.4" stroke-linecap="round"/>' +
+      '<circle cx="63" cy="24" r="15" fill="url(#' + id + 'o)"/><circle cx="63" cy="24" r="5.5" fill="#fff"/>' +
+      '<path d="M16 90C22 68 26 51 40 49C54 51 58 68 64 90Q52 94 40 90Q28 94 16 90Z" fill="url(#' + id + 'r)" stroke="#0c0522" stroke-width="1.5"/>' +
+      '<path d="M40 52L36 90M27 70Q40 76 53 70" stroke="#ffd36b" stroke-width="2.2" fill="none"/>' +
+      '<path d="M47 56Q58 60 66 56L66 65Q55 70 45 64Z" fill="url(#' + id + 'r)" stroke="#0c0522" stroke-width="1.2"/><circle cx="64.5" cy="59" r="4" fill="#f0c29a"/>' +
+      '<circle cx="40" cy="41" r="11" fill="#f0c29a"/>' +
+      '<path d="M28 43Q30 62 40 71Q50 62 52 43Q46 51 40 47Q34 51 28 43Z" fill="#eef0fb"/><path d="M33 48Q40 44 47 48Q40 51 33 48Z" fill="#cdd2ea"/>' +
+      '<circle cx="35.5" cy="39" r="1.8" fill="#1a1030"/><circle cx="44.5" cy="39" r="1.8" fill="#1a1030"/><path d="M31 35L38 36M49 35L42 36" stroke="#eef0fb" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<path d="M23 33Q33 22 37 11Q41 1 55 5Q45 7 46 14Q49 25 57 33Z" fill="url(#' + id + 'r)" stroke="#0c0522" stroke-width="1.5" stroke-linejoin="round"/>' +
+      '<ellipse cx="40" cy="33" rx="23" ry="5" fill="url(#' + id + 'r)" stroke="#0c0522" stroke-width="1.5"/>' +
+      '<path d="M27 29Q40 33 53 29" stroke="#ffd36b" stroke-width="3" fill="none"/><path d="M38 14L40 19L45 20L41 23L42 28L38 25L34 28L35 23L31 20L36 19Z" fill="#ffe58a"/></svg>';
   }
   function cover() {
     var runes = '', i;
@@ -340,10 +350,10 @@
   var CSS = '.g-spell-duel{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;color:#f1ecff;font-family:Inter,"Segoe UI",system-ui,sans-serif;background:radial-gradient(110% 70% at 50% 25%,#34176f 0%,#190b43 55%,#0a0420 100%);user-select:none;-webkit-user-select:none;touch-action:manipulation}' +
     '.g-spell-duel .arena{position:relative;flex:1;min-height:200px;background:radial-gradient(60% 28% at 50% 86%,rgba(92,240,255,.16),transparent 70%),radial-gradient(50% 24% at 50% 24%,rgba(154,123,255,.14),transparent 70%)}' +
     '.g-spell-duel .wz{position:absolute;width:104px;transform:translate(-50%,-50%);text-align:center;transition:opacity .4s,filter .4s}' +
-    '.g-spell-duel .wz .sg{width:56px;height:56px;margin:0 auto;border-radius:50%;position:relative;transition:box-shadow .25s}' +
+    '.g-spell-duel .wz .sg{width:clamp(56px,9.5vh,88px);aspect-ratio:80/96;margin:0 auto;position:relative;transition:filter .25s;animation:sdbob 2.8s ease-in-out infinite alternate}' +
     '.g-spell-duel .wz .sg svg{width:100%;height:100%;display:block}' +
-    '.g-spell-duel .wz.turn .sg{box-shadow:0 0 0 2px rgba(255,255,255,.7),0 0 26px 4px var(--wc)}' +
-    '.g-spell-duel .wz.tg .sg{box-shadow:0 0 0 3px #ffd966,0 0 28px 6px rgba(255,217,102,.7);animation:sdpulse .8s infinite alternate;cursor:pointer}' +
+    '.g-spell-duel .wz.turn .sg{filter:drop-shadow(0 0 6px #fff) drop-shadow(0 0 16px var(--wc))}' +
+    '.g-spell-duel .wz.tg .sg{filter:drop-shadow(0 0 5px #ffd966) drop-shadow(0 0 18px #ffd966);animation:sdpulse .8s infinite alternate;cursor:pointer}' +
     '.g-spell-duel .wz.tg{cursor:pointer}' +
     '.g-spell-duel .wz.dead{opacity:.28;filter:grayscale(1)}' +
     '.g-spell-duel .wz b{display:block;font-size:12px;font-weight:700;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
@@ -356,7 +366,7 @@
     '.g-spell-duel .orb{position:absolute;left:0;top:0;border-radius:50%}' +
     '.g-spell-duel .rg{position:absolute;left:0;top:0;width:60px;height:60px;border-radius:50%;margin:-30px 0 0 -30px}' +
     '.g-spell-duel .fn{position:absolute;left:0;top:0;font-size:22px;font-weight:900;text-shadow:0 2px 6px rgba(0,0,0,.8);white-space:nowrap}' +
-    '.g-spell-duel .log{padding:6px 14px;min-height:62px;font-size:12px;line-height:1.35;color:#cdbfff;background:rgba(0,0,0,.25);border-top:1px solid rgba(255,255,255,.08)}' +
+    '.g-spell-duel .log{padding:5px 14px;min-height:42px;font-size:12px;line-height:1.35;color:#cdbfff;background:rgba(0,0,0,.25);border-top:1px solid rgba(255,255,255,.08)}' +
     '.g-spell-duel .log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.55}.g-spell-duel .log div:last-child{opacity:1;color:#fff}' +
     '.g-spell-duel .info{padding:6px 12px 2px;text-align:center;font-size:13px;min-height:36px;font-weight:600}' +
     '.g-spell-duel .info small{display:block;font-weight:500;opacity:.8;font-size:12px}' +
@@ -367,10 +377,15 @@
     '.g-spell-duel .cd{position:relative;flex:none;border-radius:10px;background:linear-gradient(180deg,#2c2160,#140d33);border:1.5px solid var(--cc);box-shadow:0 4px 10px rgba(0,0,0,.5),inset 0 0 14px -6px var(--cc);cursor:pointer;transition:transform .2s cubic-bezier(.2,.8,.2,1),box-shadow .2s;text-align:center;overflow:hidden;animation:sdin .35s cubic-bezier(.2,.8,.2,1) backwards}' +
     '.g-spell-duel .cd.sel{transform:translateY(-16px);box-shadow:0 0 0 2px #fff,0 0 20px var(--cc),0 8px 14px rgba(0,0,0,.5)}' +
     '.g-spell-duel .cd.off{opacity:.55}' +
-    '.g-spell-duel .cd .gl{margin:7% auto 0;width:62%}.g-spell-duel .cd .gl svg{width:100%;height:auto;display:block;filter:drop-shadow(0 0 5px var(--cc))}' +
+    '.g-spell-duel .cd .gl{margin:9% auto 0;width:54%}.g-spell-duel .cd .gl svg{width:100%;height:auto;display:block;filter:drop-shadow(0 0 5px var(--cc))}' +
     '.g-spell-duel .cd em{position:absolute;left:4px;top:3px;font-style:normal;font-size:10px;font-weight:900;color:var(--cc)}' +
     '.g-spell-duel .cd .qk{position:absolute;right:4px;top:4px;width:7px;height:7px;background:var(--cc);transform:rotate(45deg);border-radius:1px}' +
-    '.g-spell-duel .cd .nm{position:absolute;left:2px;right:2px;bottom:4px;font-size:9px;font-weight:700;line-height:1.05}' +
+    '.g-spell-duel .cd .nm{position:absolute;left:2px;right:2px;bottom:3px;font-size:10px;font-weight:800;line-height:1.05}' +
+    '.g-spell-duel .cd .nm small{display:block;margin-top:2px;font-size:9px;font-weight:600;color:var(--cc);line-height:1.1}' +
+    '.g-spell-duel .cd .qk2{position:absolute;right:3px;top:3px;font-size:8px;font-weight:900;background:var(--cc);color:#0d0724;border-radius:5px;padding:1px 3px}' +
+    '.g-spell-duel .cast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(250px,64%);display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:rgba(10,5,32,.92);border:2px solid var(--cc);box-shadow:0 0 26px -4px var(--cc);pointer-events:none;animation:sdpop .35s cubic-bezier(.2,1.4,.4,1)}' +
+    '.g-spell-duel .cast svg{flex:none;width:46px;height:46px}.g-spell-duel .cast b{display:block;font-size:14px;line-height:1.2}.g-spell-duel .cast span{display:block;font-size:12px;color:#cdbfff;margin-top:3px;line-height:1.25}' +
+    '@keyframes sdpop{from{transform:translate(-50%,-50%) scale(.6);opacity:0}}@keyframes sdbob{from{translate:0 0}to{translate:0 -5px}}' +
     '.g-spell-duel .shk{animation:sdshake .3s}' +
     '@keyframes sdpulse{from{transform:scale(1)}to{transform:scale(1.07)}}@keyframes sdin{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}' +
     '@keyframes sdshake{0%,100%{translate:0}20%{translate:-7px}60%{translate:7px}}';
@@ -388,7 +403,7 @@
     function later(f, ms) { var t = setTimeout(function () { if (!dead) f(); }, ms); timers.push(t); }
     function pos(n, p) {
       var rel = (p - me + n) % n;
-      var T = { 2: [[50, 80], [50, 20]], 3: [[50, 82], [24, 26], [76, 26]], 4: [[50, 82], [16, 40], [50, 14], [84, 40]] }[n] || [[50, 80], [50, 20]];
+      var T = { 2: [[50, 76], [50, 24]], 3: [[50, 76], [22, 30], [78, 30]], 4: [[50, 76], [15, 50], [50, 23], [85, 50]] }[n] || [[50, 76], [50, 24]];
       return T[rel];
     }
     function center(p) { var r = wz[p].el, a = arena.getBoundingClientRect(), b = r.querySelector('.sg').getBoundingClientRect(); return { x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2 }; }
@@ -434,15 +449,14 @@
     }
     function renderHand(s, prev) {
       var h = s.hands[me], n = h.length, W = handEl.clientWidth || 370;
-      var cw = Math.max(40, Math.min(66, (W - 16 - (n - 1) * 5) / Math.max(n, 1))), ch = cw * 1.5;
+      var cw = Math.max(50, Math.min(80, (W - 16 - (n - 1) * 5) / Math.max(n, 1))), ch = cw * 1.65;
       var grew = prev && prev.hands[me] && n > prev.hands[me].length ? prev.hands[me].length : (prev ? 1e9 : 0);
       handEl.textContent = '';
       h.forEach(function (id, i) {
         var c = document.createElement('div'), sp = SP[id];
         c.className = 'cd' + (i === sel ? ' sel' : '') + (!myTurn(s) ? ' off' : '');
         c.style.cssText = 'width:' + cw + 'px;height:' + ch + 'px;--cc:' + sp.col + (i >= grew ? ';animation-delay:' + ((i - grew) * 80 + 150) + 'ms' : ';animation:none');
-        c.innerHTML = '<em>' + (sp.t ? '' : '') + '</em>' + (sp.q ? '<span class="qk"></span>' : '') + '<div class="gl">' + glyphSvg(id, 48) + '</div><div class="nm"></div>';
-        c.querySelector('.nm').textContent = sp.n;
+        c.innerHTML = (sp.q ? '<span class="qk2">+1</span>' : '') + '<div class="gl">' + glyphSvg(id, 48) + '</div><div class="nm">' + sp.n + '<small>' + SHORT[id] + '</small></div>';
         c.onclick = function () {
           if (!myTurn(s)) { ctx.sfx('bad'); c.classList.add('shk'); return; }
           if (s.phase === 'play' && s.plays >= 1 && !s.again) { ctx.sfx('bad'); c.classList.add('shk'); return; }
@@ -456,9 +470,9 @@
       if (s.over) { var r = result(s); m = r.text; }
       else if (!s.alive[me]) m = 'You were defeated. Watching the duel.';
       else if (!myTurn(s)) m = ctx.name(s.turn) + ' is casting';
-      else if (s.phase === 'discard') { m = 'Discard down to ' + HAND + ' cards'; sub = id ? SP[id].n + ': ' + SP[id].d : 'Tap a card to discard'; }
+      else if (s.phase === 'discard') { m = 'Too many cards (the limit is ' + HAND + ')'; sub = id ? SP[id].n + ': ' + SP[id].d : 'Tap one to throw away'; }
       else if (s.again) { m = 'Quick spell. Cast one more or end your turn'; sub = id ? SP[id].n + ': ' + SP[id].d : ''; }
-      else { m = 'Your turn'; sub = id ? SP[id].n + ': ' + SP[id].d : 'Pick a spell card'; if (id && SP[id].t) sub += ' Tap a wizard.'; }
+      else { m = 'Your turn: play one card'; sub = id ? SP[id].n + ': ' + SP[id].d : 'Tap a card to see what it does. Cards marked +1 let you play another.'; if (id && SP[id].t) sub += ' Now tap a wizard.'; }
       infoEl.innerHTML = '<div></div><small></small>'; infoEl.firstChild.textContent = m; infoEl.lastChild.textContent = sub;
       btnsEl.textContent = '';
       var add = function (t, hot, f) { var b = document.createElement('button'); b.textContent = t; if (hot) b.className = 'hot'; b.onclick = f; btnsEl.appendChild(b); };
@@ -470,7 +484,7 @@
         }
       }
       logEl.textContent = '';
-      s.log.slice(-4).forEach(function (t) { var d = document.createElement('div'); d.textContent = t; logEl.appendChild(d); });
+      s.log.slice(-4).forEach(function (t) { var d = document.createElement('div'); d.textContent = t.replace(/^You (hit|freeze|spark|siphon|mend|raise|draw|call|swap|reflect|discard)s/, 'You $1').replace(/^You is/, 'You are').replace(/You's/g, 'Your'); logEl.appendChild(d); });
     }
     function refresh() { if (!S) return; renderHand(S, null); updWiz(S); renderUI(S); }
 
@@ -479,8 +493,8 @@
     function proj(a, b, col) {
       var A = center(a), B = center(b);
       for (var k = 0; k < 4; k++) {
-        var sz = 22 - k * 4, o = spawn('orb', 'width:' + sz + 'px;height:' + sz + 'px;margin:' + (-sz / 2) + 'px 0 0 ' + (-sz / 2) + 'px;background:radial-gradient(circle,#fff,' + col + ' 55%,transparent 75%);box-shadow:0 0 ' + (18 - k * 3) + 'px ' + col + ';opacity:' + (1 - k * 0.22));
-        var an = o.animate([{ transform: 'translate(' + A.x + 'px,' + A.y + 'px) scale(.6)' }, { transform: 'translate(' + B.x + 'px,' + B.y + 'px) scale(1)' }], { duration: 320, delay: k * 28, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'both' });
+        var sz = 34 - k * 6, o = spawn('orb', 'width:' + sz + 'px;height:' + sz + 'px;margin:' + (-sz / 2) + 'px 0 0 ' + (-sz / 2) + 'px;background:radial-gradient(circle,#fff,' + col + ' 55%,transparent 75%);box-shadow:0 0 ' + (18 - k * 3) + 'px ' + col + ';opacity:' + (1 - k * 0.22));
+        var an = o.animate([{ transform: 'translate(' + A.x + 'px,' + A.y + 'px) scale(.6)' }, { transform: 'translate(' + B.x + 'px,' + B.y + 'px) scale(1)' }], { duration: 560, delay: k * 40, easing: 'cubic-bezier(.4,0,.8,.6)', fill: 'both' });
         (function (o) { an.onfinish = function () { o.remove(); }; })(o);
       }
     }
@@ -505,13 +519,27 @@
       an.onfinish = function () { d.remove(); };
     }
     function shake(p) { var e = wz[p].el.querySelector('.sg'); e.classList.remove('shk'); void e.offsetWidth; e.classList.add('shk'); }
+    var banner = null;
+    function announce(e, s) {
+      if (banner) banner.remove();
+      var sp = SP[e.s], aim = null;
+      s.fx.ev.forEach(function (x) { if (!aim && x.t === 'proj' && x.a === e.a) aim = x.b; });
+      var who = e.a === me ? 'You cast ' : ctx.name(e.a) + ' casts ';
+      var on = e.s === 'chain' ? ' on everyone' : aim === null ? '' : aim === me ? ' on YOU' : ' on ' + ctx.name(aim);
+      banner = document.createElement('div'); banner.className = 'cast'; banner.style.setProperty('--cc', sp.col);
+      banner.innerHTML = glyphSvg(e.s, 46) + '<div><b></b><span></span></div>';
+      banner.querySelector('b').textContent = who + sp.n + on;
+      banner.querySelector('span').textContent = sp.d + (sp.q ? ' (Quick: may cast again.)' : '');
+      arena.appendChild(banner);
+      var mine = banner; later(function () { if (banner === mine) { mine.remove(); banner = null; } }, 2600);
+    }
     function playFx(s) {
       var acc = 0, i;
       s.fx.ev.forEach(function (e) {
         var at = acc;
         (function (e) {
           later(function () {
-            if (e.t === 'cast') { ctx.sfx('whoosh'); float(e.a, SP[e.s].n, SP[e.s].col, -26); }
+            if (e.t === 'cast') { ctx.sfx('whoosh'); announce(e, s); }
             else if (e.t === 'proj') proj(e.a, e.b, SP[e.s].col);
             else if (e.t === 'hit') { if (e.v) { ring(e.b, '#ff6a6a'); float(e.b, '-' + e.v, '#ff7a7a'); shake(e.b); ctx.sfx(e.b === me ? 'bad' : 'pop'); } setHp(e.b, e.hp); }
             else if (e.t === 'heal') { if (e.v) { glow(e.b, '#55f08a'); float(e.b, '+' + e.v, '#7dffa8'); ctx.sfx('good'); } setHp(e.b, e.hp); }
@@ -525,9 +553,9 @@
             else if (e.t === 'ko') { ctx.sfx(e.b === me ? 'lose' : 'pop'); float(e.b, 'Defeated', '#fff'); }
           }, at);
         })(e);
-        if (e.t === 'proj') acc += 340;
-        else if (e.t === 'cast') acc += 160;
-        else if (e.t === 'hit' || e.t === 'heal') acc += 140;
+        if (e.t === 'proj') acc += 580;
+        else if (e.t === 'cast') acc += 750;
+        else if (e.t === 'hit' || e.t === 'heal') acc += 260;
       });
       later(function () { for (var p = 0; p < s.n; p++) setHp(p, s.hp[p]); }, acc + 250);
     }
@@ -548,7 +576,7 @@
 
   Arcade.register({
     id: 'spell-duel', title: 'Spell Duel', tagline: 'Cast spells. Last wizard standing.',
-    how: 'Each wizard has 20 health (changeable) and a hand of 5 spell cards. On your turn you draw one card and cast one spell. Quick spells let you cast a second card. Discard down to 5 at the end. Ward blocks the next spell at you and Mirror sends it back.',
+    how: 'Knock the other wizards to 0 health. On your turn, play one card. A card marked +1 lets you play a second one. Keep at most 5 cards.', pace: 2800,
     colors: ['#22d3ee', '#2a0f6b'], kind: 'turn', cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
     options: [{ id: 'hp', label: 'Health', hint: 'Less health means a shorter duel', type: 'select', choices: [{ v: 12, label: 'Quick, 12' }, { v: 20, label: 'Normal, 20' }, { v: 30, label: 'Long, 30' }], default: 20 }],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: mount

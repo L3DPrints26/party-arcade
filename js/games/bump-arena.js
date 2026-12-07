@@ -10,6 +10,44 @@
   const ACC = 1100, DAMP = 3.0, DASH_V = 680, DASH_CD = 1.4, DASH_T = 0.28, SUB = 3;
   const PAL = ['#ff5a6e', '#3ec6ff', '#ffc83d', '#7cf06a'];
 
+  // The arenas. Everything keeps clear of the ring the discs start on (150 out).
+  // holes: fall in. posts: solid. bumpers: kick you away. square: square deck. min: smallest the platform gets.
+  const ring = (n, d, r, a0) => Array.from({ length: n }, (_, i) => { const a = a0 + i * 6.283185 / n; return [Math.round(Math.cos(a) * d), Math.round(Math.sin(a) * d), r]; });
+  const ARENAS = [
+    { name: 'Classic Ring' },
+    { name: 'Three Posts', posts: ring(3, 78, 24, -1.5708) },
+    { name: 'The Pit', holes: [[0, 0, 38]], min: 160, start: 165 },
+    { name: 'Bumper Corners', bumpers: ring(4, 214, 22, 0.7854) },
+    { name: 'Square Deck', square: 0.86, min: 110 },
+    { name: 'Trapdoors', holes: ring(3, 74, 24, 1.5708), min: 150, start: 165 }
+  ];
+  const arenaOf = (S) => ARENAS[S.ar] || ARENAS[0];
+  // how far a point is from falling, and which way is safe
+  function room(S, x, y) {
+    const M = arenaOf(S), d = Math.hypot(x, y) || 1;
+    let best;
+    if (M.square) {
+      const h = S.R * M.square, dx = h - Math.abs(x), dy = h - Math.abs(y);
+      best = [Math.min(dx, dy), -x / d, -y / d];
+    } else best = [S.R - d, -x / d, -y / d];
+    for (const o of M.holes || []) {
+      const e = Math.hypot(x - o[0], y - o[1]) || 1;
+      if (e - o[2] < best[0]) best = [e - o[2], (x - o[0]) / e, (y - o[1]) / e];
+    }
+    return best;
+  }
+  // a hole in the way from (x, y) towards (tx, ty), within reach
+  function holeAhead(S, x, y, tx, ty, reach) {
+    const dx = tx - x, dy = ty - y, len = Math.hypot(dx, dy) || 1;
+    for (const o of arenaOf(S).holes || []) {
+      const along = ((o[0] - x) * dx + (o[1] - y) * dy) / len;
+      if (along <= 0 || along > Math.min(reach, len + o[2])) continue;
+      const side = ((o[0] - x) * dy - (o[1] - y) * dx) / len;
+      if (Math.abs(side) < o[2] + 14) return [o, side];
+    }
+    return null;
+  }
+
   // jitter-smoothed playback of the ~30/s snapshots (uneven network arrival must not show on screen)
   function smoother() {
     const q = []; let iv = 50, jit = 0, last = 0, seen = 0;
@@ -45,10 +83,11 @@
     if (S.ev.length > 4) S.ev.shift();
   }
   function setupRound(S) {
+    S.ar = S.a0 ? S.a0 - 1 : S.rd % ARENAS.length;
     const n = S.p.length, off = (S.rd * 0.9) % 6.283;
     for (let i = 0; i < n; i++) {
       const a = off + i * 6.283185 / n, P = S.p[i];
-      P.x = Math.cos(a) * 150; P.y = Math.sin(a) * 150; P.u = 0; P.v = 0; P.a = 1; P.f = 0; P.c = 0; P.d = 0; P.i = 0; P.j = 0;
+      P.x = Math.cos(a) * (arenaOf(S).start || 150); P.y = Math.sin(a) * (arenaOf(S).start || 150); P.u = 0; P.v = 0; P.a = 1; P.f = 0; P.c = 0; P.d = 0; P.i = 0; P.j = 0;
       P.g = Math.atan2(-P.y, -P.x);
     }
     S.R = R0; S.t = 0; S.ph = 0; S.cd = S.rd === 0 ? 3 : 2; S.rp = 0; S.rw = -1;
@@ -79,8 +118,9 @@
     id: 'bump-arena',
     title: 'Bump Arena',
     tagline: 'Shove rivals off a shrinking disc.',
-    how: 'Steer your disc with the joystick, or WASD and the arrow keys. Tap or press Space to dash into rivals. The platform keeps shrinking. Last disc standing wins the round. First to the chosen number of rounds wins.',
+    how: 'Steer your disc with the joystick, or WASD and the arrow keys. Tap or press Space to dash into rivals. The platform keeps shrinking, and some arenas have holes, posts or bumpers. Last disc standing wins the round. First to the chosen number of rounds wins.',
     options: [
+      { id: 'arena', label: 'Arena', type: 'select', choices: [{ v: 0, label: 'New each round' }].concat(ARENAS.map((a, i) => ({ v: i + 1, label: a.name }))), default: 0 },
       { id: 'wins', label: 'Rounds to win', type: 'select', choices: [{ v: 1, label: '1 round' }, { v: 2, label: '2 rounds' }, { v: 3, label: '3 rounds' }, { v: 5, label: '5 rounds' }], default: 2 },
       { id: 'shrink', label: 'Platform shrink', type: 'select', choices: [{ v: 'off', label: 'Off' }, { v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' }
     ],
@@ -130,7 +170,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       const wins = [1, 2, 3, 5].indexOf(+opts.wins) >= 0 ? +opts.wins : 2;
       const S = {
         need: wins, mr: wins * 3 + 1, sr: SHRINK * ({ off: 0, slow: 0.5, fast: 1.8 }[opts.shrink] ?? 1),
-        ph: 0, cd: 3, rd: 0, t: 0, R: R0, rp: 0, rw: -1, ov: 0, w: -1, k: 0, en: 0, ev: [],
+        a0: Math.max(0, Math.min(ARENAS.length, opts.arena | 0)), ar: 0, ph: 0, cd: 3, rd: 0, t: 0, R: R0, rp: 0, rw: -1, ov: 0, w: -1, k: 0, en: 0, ev: [],
         sc: [], p: []
       };
       for (let i = 0; i < n; i++) { S.sc.push(0); S.p.push({ x: 0, y: 0, u: 0, v: 0, a: 1, f: 0, c: 0, d: 0, i: 0, j: 0, g: 0 }); }
@@ -176,7 +216,8 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       }
       // play
       S.t += dt;
-      S.R = Math.max(RMIN, R0 - Math.max(0, S.t - SHRINK_AT) * S.sr);
+      const M = arenaOf(S);
+      S.R = Math.max(M.min || RMIN, R0 - Math.max(0, S.t - SHRINK_AT) * S.sr);
       const h = dt / SUB;
       for (let j = 0; j < SUB; j++) {
         for (let i = 0; i < n; i++) {
@@ -208,7 +249,19 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         }
         for (let i = 0; i < n; i++) {
           const P = S.p[i];
-          if (P.a && Math.hypot(P.x, P.y) > S.R) { P.a = 0; P.f = 0; P.i = 0; P.j = 0; ev(S, 3, P.x, P.y, 0, i); }
+          if (!P.a) continue;
+          // posts and bumpers (the ones the platform still reaches)
+          for (const kick of [0, 1]) for (const o of (kick ? M.bumpers : M.posts) || []) {
+            if (Math.hypot(o[0], o[1]) > S.R) continue;
+            let dx = P.x - o[0], dy = P.y - o[1]; const d = Math.hypot(dx, dy) || 1;
+            if (d >= DR + o[2]) continue;
+            dx /= d; dy /= d;
+            P.x = o[0] + dx * (DR + o[2]); P.y = o[1] + dy * (DR + o[2]);
+            const into = P.u * dx + P.v * dy;
+            if (into < 0) { P.u -= 1.7 * into * dx; P.v -= 1.7 * into * dy; }
+            if (kick) { P.u += dx * 300; P.v += dy * 300; ev(S, 1, o[0] + dx * o[2], o[1] + dy * o[2], 400); }
+          }
+          if (room(S, P.x, P.y)[0] < 0) { P.a = 0; P.f = 0; P.i = 0; P.j = 0; if (Math.hypot(P.x, P.y) < S.R - 40) { P.u *= 0.15; P.v *= 0.15; } ev(S, 3, P.x, P.y, 0, i); }
         }
       }
       const al = aliveList(S);
@@ -235,23 +288,28 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         if (d < bestD) { bestD = d; O = S.p[i]; }
       }
       if (!O) return null;
-      const edge = S.R - dc;
+      const safe = room(S, P.x, P.y), edge = safe[0], hole = arenaOf(S).holes;
       const jit = (hr(Math.floor(S.k / 12)) - 0.5) * lv.jit;
       const slip = hr(Math.floor(S.k / 15) + 500) < lv.mis; // a mistake: wanders off for about half a second
-      if (!slip && edge < (55 + Math.hypot(P.u, P.v) * 0.18) * lv.edge) {
-        ox = -P.x / dc; oy = -P.y / dc;
+      // back off early from the rim (counting speed towards it), later from a hole, where room is tight anyway
+      const warn = (55 + Math.hypot(P.u, P.v) * 0.18) * lv.edge, rim = S.R - dc, inward = hole && rim < warn;
+      if (!slip && (inward || edge < (hole ? warn * 0.8 : warn))) {
+        ox = inward ? -P.x / dc : safe[1]; oy = inward ? -P.y / dc : safe[2];
       } else {
         const od = Math.hypot(O.x, O.y) || 1;
         let tx = O.x + O.u * lv.lead - (O.x / od) * 30, ty = O.y + O.v * lv.lead - (O.y / od) * 30;
         if (slip) { tx = P.x + Math.cos(jit * 9) * 100; ty = P.y + Math.sin(jit * 9) * 100; }
         if (O.d > 0 && bestD < 130) { const px = -(O.y - P.y), py = O.x - P.x, pm = Math.hypot(px, py) || 1; tx = P.x + px / pm * 80; ty = P.y + py / pm * 80; }
+        const block = !slip && lv.edge >= 0.9 && holeAhead(S, P.x, P.y, tx, ty, 150);
         let dx = tx - P.x, dy = ty - P.y; const dm = Math.hypot(dx, dy) || 1;
         dx /= dm; dy /= dm;
+        if (block) { const k = block[1] > 0 ? -1 : 1; const nx = dx * 0.4 + dy * k, ny = dy * 0.4 - dx * k, m = Math.hypot(nx, ny) || 1; dx = nx / m; dy = ny / m; }
         const c = Math.cos(jit), s = Math.sin(jit);
         ox = dx * c - dy * s; oy = dx * s + dy * c;
         const facing = Math.cos(P.g) * (O.x - P.x) / (bestD || 1) + Math.sin(P.g) * (O.y - P.y) / (bestD || 1);
         const od2 = Math.hypot(O.x, O.y);
-        if (P.c <= 0 && bestD < 120 && facing > 0.8 && edge > 70 && hr(S.k) < lv.dash && od2 > dc * 0.5) dash = 1;
+        const pit = lv.edge >= 0.9 && holeAhead(S, P.x, P.y, P.x + Math.cos(P.g) * 200, P.y + Math.sin(P.g) * 200, 200);
+        if (P.c <= 0 && bestD < 120 && facing > 0.8 && edge > (hole ? 35 : 70) && rim > 70 && !pit && hr(S.k) < lv.dash && od2 > (hole ? dc * 0.85 : dc * 0.5)) dash = 1;
       }
       ox = Math.round(ox * lv.cap * 10) / 10; oy = Math.round(oy * lv.cap * 10) / 10;
       if (!dash && Math.abs(ox - P.i) < 0.05 && Math.abs(oy - P.j) < 0.05) return null;
@@ -439,17 +497,24 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         g.fillStyle = '#2a211c'; g.fillRect(0, 0, VW, VH);
         const box = (R0 + 40) * 2;
         // a sumo ring: packed clay with a straw rope around the edge
+        const deck = (rim, edge) => sprite(box, box, k, (g) => {
+          const h = R0 * ARENAS[4].square, sq = (y, e, f) => { g.fillStyle = f; g.beginPath(); g.rect(-h - e, -h - e + y, (h + e) * 2, (h + e) * 2); g.fill(); };
+          sq(18, 8, 'rgba(0,0,0,0.4)'); sq(12, 6, '#8a6238'); sq(0, 6, '#c4955c'); sq(0, -6, edge);
+          for (let n = 0; n < 700; n++) { g.fillStyle = n % 2 ? 'rgba(90,60,25,0.16)' : 'rgba(255,240,200,0.2)'; g.fillRect(((n * 0.618034) % 1 - 0.5) * (h - 14) * 2, ((n + 0.5) / 700 - 0.5) * (h - 14) * 2, 3, 3); }
+          g.strokeStyle = rim; g.lineWidth = 14; g.strokeRect(-h + 5, -h + 5, (h - 5) * 2, (h - 5) * 2);
+          g.strokeStyle = 'rgba(80,50,15,0.45)'; g.lineWidth = 2;
+          for (let a = -h; a < h - 8; a += 18) for (const e of [-h + 5, h - 5]) { g.beginPath(); g.moveTo(a, e - 7); g.lineTo(a + 9, e + 7); g.moveTo(e - 7, a); g.lineTo(e + 7, a + 9); g.stroke(); }
+        });
         const plat = (rim, edge) => sprite(box, box, k, (g) => {
           const R = R0, disc = (y, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(0, y, r, 0, 6.283); g.fill(); };
           disc(18, R + 8, 'rgba(0,0,0,0.4)'); disc(12, R + 6, '#8a6238'); disc(0, R + 6, '#c4955c'); disc(0, R - 6, edge);
           for (let n = 0; n < 700; n++) { const a = n * 2.39996, r = (R - 14) * Math.sqrt((n + 0.5) / 700); g.fillStyle = n % 2 ? 'rgba(90,60,25,0.16)' : 'rgba(255,240,200,0.2)'; g.fillRect(Math.cos(a) * r, Math.sin(a) * r, 3, 3); }
-          g.fillStyle = '#f4ead6'; g.fillRect(-62, -34, 12, 68); g.fillRect(50, -34, 12, 68);
           g.strokeStyle = rim; g.lineWidth = 14; g.beginPath(); g.arc(0, 0, R - 5, 0, 6.283); g.stroke();
           g.strokeStyle = 'rgba(80,50,15,0.45)'; g.lineWidth = 2;
           for (let a = 0; a < 6.283; a += 0.07) { g.beginPath(); g.moveTo(Math.cos(a) * (R - 12), Math.sin(a) * (R - 12)); g.lineTo(Math.cos(a + 0.045) * (R + 2), Math.sin(a + 0.045) * (R + 2)); g.stroke(); }
         });
         art = {
-          bg, box, calm: plat('#e8cf8c', '#d9b078'), hot: plat('#d9473a', '#d9a070'),
+          bg, box, calm: plat('#e8cf8c', '#d9b078'), hot: plat('#d9473a', '#d9a070'), sqCalm: deck('#e8cf8c', '#d9b078'), sqHot: deck('#d9473a', '#d9a070'),
           disc: cols.map((col) => sprite(DR * 2.5, DR * 2.5, k, (g) => paintDisc(g, col))), dark: cols.map((col) => shade(col, -0.45))
         };
       }
@@ -470,6 +535,25 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         }
       }
 
+      // holes, posts and bumpers of this round's arena
+      function furniture(M, R) {
+        const circle = (x, y, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); };
+        const rim = (x, y, r, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.stroke(); };
+        for (const o of M.holes || []) {
+          circle(o[0], o[1], o[2] + 5, '#8a6238'); circle(o[0], o[1], o[2], '#1a120d'); circle(o[0], o[1] + 7, o[2] - 9, '#2a211c');
+          rim(o[0], o[1], o[2] + 3, '#e8cf8c', 6); rim(o[0], o[1], o[2] + 3, 'rgba(80,50,15,0.45)', 2);
+        }
+        for (const o of M.posts || []) {
+          if (Math.hypot(o[0], o[1]) > R) continue;
+          circle(o[0] + 5, o[1] + 11, o[2], 'rgba(0,0,0,0.38)'); circle(o[0], o[1] + 5, o[2], '#4f3418'); circle(o[0], o[1] - 3, o[2], '#8a5c2e');
+          rim(o[0], o[1] - 3, o[2] * 0.66, '#a97a45', 2.5); rim(o[0], o[1] - 3, o[2] * 0.33, '#a97a45', 2.5); rim(o[0], o[1] - 3, o[2] - 1.5, '#d8ab70', 3);
+        }
+        for (const o of M.bumpers || []) {
+          if (Math.hypot(o[0], o[1]) > R) continue;
+          circle(o[0] + 4, o[1] + 9, o[2], 'rgba(0,0,0,0.38)'); circle(o[0], o[1], o[2], '#b8342a'); rim(o[0], o[1], o[2] - 3, '#f4ead6', 5); circle(o[0], o[1], o[2] * 0.42, '#f4ead6'); circle(o[0] - 3, o[1] - 3, o[2] * 0.16, '#fff');
+        }
+      }
+
       let raf = 0, dead = false, lastT = performance.now();
       function frame(now) {
         if (dead) return; raf = requestAnimationFrame(frame);
@@ -484,12 +568,15 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         const cx = VW / 2, cy = topH + availH / 2;
         if (!art) makeArt(sc, cx, cy);
         c.drawImage(art.bg, 0, 0, VW, VH);
-        const R = A.rd === B.rd ? Math.max(RMIN, lerp(A.R, B.R, t)) : B.R;
+        const R = A.rd === B.rd ? Math.max(RMIN, lerp(A.R, B.R, t)) : B.R, M = arenaOf(B);
         shake = Math.max(0, shake - dt * 28);
         c.save();
         c.translate(cx + (Math.random() - 0.5) * shake, cy + (Math.random() - 0.5) * shake); c.scale(sc, sc);
         const shrinking = R < R0 - 0.5 && cur.ph === 1, ps = art.box * R / R0;
-        c.drawImage(shrinking ? art.hot : art.calm, -ps / 2, -ps / 2, ps, ps);
+        c.drawImage(M.square ? (shrinking ? art.sqHot : art.sqCalm) : shrinking ? art.hot : art.calm, -ps / 2, -ps / 2, ps, ps);
+        // starting lines, only where nothing stands in the middle
+        if (!M.holes && !M.posts) { const q = R / R0; c.fillStyle = '#f4ead6'; c.fillRect(-62 * q, -34 * q, 12 * q, 68 * q); c.fillRect(50 * q, -34 * q, 12 * q, 68 * q); }
+        furniture(M, R);
 
         // discs (fallen first)
         const order = []; for (let i = 0; i < B.p.length; i++) order.push(i);
@@ -534,7 +621,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
           if (!cur.p[i].a && cur.ph !== 0) { c.fillStyle = 'rgba(2,11,14,0.55)'; c.fillRect(x - slot * 0.46, y - fs * 1.2, slot * 0.92, fs * 3.1); }
         }
         c.font = '700 ' + fs * 0.62 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = 'rgba(255,255,255,0.55)';
-        c.fillText('Round ' + (cur.rd + (cur.ov ? 0 : 1)) + ', first to ' + need, VW / 2, Math.max(topH * 0.9, topH * 0.42 + fs * 2.4));
+        c.fillText('Round ' + (cur.rd + (cur.ov ? 0 : 1)) + ' · ' + arenaOf(cur).name + ' · first to ' + need, VW / 2, Math.max(topH * 0.9, topH * 0.42 + fs * 2.4));
         // joysticks and dash button
         for (const k in joy) {
           const q = joy[k];

@@ -45,23 +45,26 @@
   }
 
   // ---------- maps ----------
+  // 1 Four Stones, 2 The Block, 3 Pillars, 4 Cross, 5 Courtyard, 6 Pinwheel, 7 Lanes, 8 Diamond, 9 Four Rooms, 10 Switchback
   const MC = {};
   function obst(m) {
     if (MC[m]) return MC[m];
     const o = new Uint8Array(N * N), set = (x, y) => { if (x >= 0 && y >= 0 && x < N && y < N) o[y * N + x] = 1; };
-    const sym = (x, y) => { set(x, y); set(N - 1 - x, y); set(x, N - 1 - y); set(N - 1 - x, N - 1 - y); };
     const rect = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y); };
-    if (m === 2) rect(11, 11, 16, 16);
-    else if (m === 3) { [[6, 6], [6, 20], [20, 6], [20, 20]].forEach((q) => rect(q[0], q[1], q[0] + 1, q[1] + 1)); }
-    else if (m === 4) { for (let x = 3; x <= 9; x++) { sym(x, 13); sym(x, 14); } for (let y = 3; y <= 9; y++) { sym(13, y); sym(14, y); } }
-    else if (m === 5) { for (let i = 8; i <= 19; i++) { if (i >= 12 && i <= 15) continue; set(i, 8); set(i, 19); set(8, i); set(19, i); } }
-    else if (m === 6) { for (let i = 6; i <= 21; i++) { if (i >= 11 && i <= 16) continue; set(i, i); set(i, N - 1 - i); } }
-    else if (m === 7) { for (let y = 3; y <= 10; y++) { set(9, y); set(18, y); set(9, N - 1 - y); set(18, N - 1 - y); } }
-    else if (m === 8) { for (let i = 0; i < 6; i++) { sym(4 + i, 4); sym(4, 4 + i); } sym(8, 8); }
-    else if (m === 9) { const R = (function () { let a = 4242; return () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; }; })(); for (let i = 0; i < 16; i++) sym(3 + Math.floor(R() * 11), 3 + Math.floor(R() * 11)); }
-    else if (m === 10) { for (let x = 4; x <= 12; x++) { set(x, 6); set(N - 1 - x, N - 7); } for (let y = 14; y <= 22; y++) { set(6, y); set(N - 7, N - 1 - y); } }
-    // keep spawn corners clear
-    START.forEach((s) => { for (let y = s[1] - 4; y <= s[1] + 4; y++) for (let x = s[0] - 4; x <= s[0] + 4; x++) if (x >= 0 && y >= 0 && x < N && y < N) o[y * N + x] = 0; });
+    // the same shape for all four corners, turned a quarter each time, so every start is equal
+    const turn = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { set(x, y); set(N - 1 - y, x); set(N - 1 - x, N - 1 - y); set(y, N - 1 - x); } };
+    if (m === 1) turn(9, 9, 10, 10);
+    else if (m === 2) rect(11, 11, 16, 16);
+    else if (m === 3) { turn(13, 6, 14, 7); turn(8, 8, 9, 9); rect(13, 13, 14, 14); }
+    else if (m === 4) turn(13, 3, 14, 10);
+    else if (m === 5) { turn(8, 8, 11, 8); turn(8, 9, 8, 11); }
+    else if (m === 6) turn(11, 5, 11, 11);
+    else if (m === 7) { [9, 18].forEach((x) => { rect(x, 7, x, 11); rect(x, 16, x, 20); }); rect(13, 11, 14, 16); }
+    else if (m === 8) { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = Math.abs(x - 13.5), dy = Math.abs(y - 13.5); if (dx + dy === 10 && dx > 2 && dy > 2) { set(x, y); set(x + (x < 14 ? 1 : -1), y); } } }
+    else if (m === 9) { turn(13, 0, 14, 2); turn(13, 7, 14, 11); }
+    else if (m === 10) { rect(0, 9, 16, 9); rect(11, 18, 27, 18); }
+    // keep each start and the few cells ahead of it clear
+    START.forEach((s) => { for (let k = -4; k <= 5; k++) for (let j = -1; j <= 1; j++) { const x = s[0] + DX[s[2]] * k + DY[s[2]] * j, y = s[1] + DY[s[2]] * k + DX[s[2]] * j; if (x >= 0 && y >= 0 && x < N && y < N) o[y * N + x] = 0; } });
     return (MC[m] = o);
   }
 

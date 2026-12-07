@@ -42,20 +42,33 @@
     const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, w * k / 2, h * k / 2); draw(g); return cv;
   }
 
-  // Half-arena designs: rows 1..6 (11 chars after the border column), mirrored to a full 24x14 grid. # steel, b brick
+  // Quarter-arena designs: rows 1..6, 11 columns inside the border, mirrored to the full 24x14 grid. # steel, b brick.
+  // The last row and column are the middle of the arena; the 4x4 corner next to each spawn is always left open.
   const DES = [
-    ['', '', '....b', '...#b', '', '.....#bb'],
-    ['', '.##..##', '.##..##', '', '.##..##', '.##..##'],
-    ['', '...b', '...b', '.bbb.bb', '', '...b..#'],
-    ['', '.####', '.#', '.#..bb', '.#..b', ''],
-    ['', '.########', '', '...#######', '', '.####.##'],
-    ['', '....#', '...#b#', '..#b.b#', '...#b#', '....#'],
-    ['', '.bbbbbbb', '.b.....b', '.b.###.b', '.b.#', '.b'],
-    ['', '', '....#', '....#', '..##b#', '....b'],
-    ['', '.#####', '........#', '..#####', '.#', '...#####'],
-    ['', '..b..#..b', '.#...b...#', 'b...#...b', '..b...#', '.#..b...b.#'],
-    ['', '', 'bbbb.bbbb', '', '..#.#.#.#', ''],
-    ['', '..#...#', '...b.b', '....#', '...b.b', '..#...#']
+    // 1 Gatepost: a steel post in the middle, brick cover on the way in
+    ['', '', '......bb...', '......b....', '..bb......#', '..........#'],
+    // 2 Four Blocks: solid cover, one big block to fight around
+    ['', '.....##....', '.....##....', '', '.##......##', '.##......##'],
+    // 3 Brickworks: a brick shell you shoot your way through
+    ['', '', '.....bbbb..', '.....b.....', '..bb.b...##', '.....b.....'],
+    // 4 Bunkers: two strongpoints and a split center
+    ['.....#.....', '.....#.....', '.....b...bb', '', '.##b.....#b', '.........#b'],
+    // 5 Three Lanes: long walls, with brick plugs in the middle
+    ['', '', '', '....#####.b', '', '..bb.....##'],
+    // 6 Diamond: a broken ring round the middle
+    ['', '..........#', '........##.', '......bb...', '....##.....', '...#.....bb'],
+    // 7 Courtyard: one room, four doors
+    ['', '', '.......###.', '.......#...', '..bb...#...', '.........b.'],
+    // 8 The Divide: a wall down the middle with two open ends and brick windows
+    ['..........#', '', '..........b', '......##..b', '..........#', '..##......#'],
+    // 9 Switchback: staggered walls that force a weaving route
+    ['....#......', '....#...b..', '....#...b..', '........b..', '..###...b.#', '..........#'],
+    // 10 Pillar Field: even rows of posts
+    ['', '....b..#..b', '', '', '.#..#..b..#', ''],
+    // 11 Corridors: slats that make firing alleys
+    ['', '......####.', '', '.....bbbb..', '', '..####...bb'],
+    // 12 Stronghold: a walled prize position in the middle
+    ['.......b...', '.......b...', '', '......##...', '...b..#..bb', '...b.....b#']
   ];
   const LC = {};
   function layout(ar) {

@@ -29,53 +29,307 @@ const UNIVERSES = [
   { name: 'Flipping Gravity', note: 'Pull turns to push and back', color: '#d58cff', has: ['flip'] },
   { name: 'Chaos', note: 'Everything at once', color: '#ff4f6d', has: ['mix'] }
 ];
-const MIXABLE = ['wall', 'well', 'push', 'hole', 'warp', 'wind', 'orbit', 'cloud', 'spin', 'fort', 'pulsar', 'flip'];
-const PATTERNS = ['scatter', 'ring', 'lanes', 'diamond', 'cluster', 'bridge'];
-const NAMES = ['Dawn', 'Ember', 'Halo', 'Drift', 'Crown', 'Rift', 'Beacon', 'Spiral', 'Vault', 'Tide', 'Summit', 'Core'];
+/* ---------- maps ---------- */
+// Every world is composed by hand: 'Name|symmetry|planets|things', in units from the middle of the map.
+// Symmetry: m = mirrored both ways, r = turned half round, y = turned in thirds, v = mirrored left to right.
+// The first planet (two for v) is a home; the rest are empty. '!' giant, '@' circles the middle, '~n' sways n.
+// Things: W wall x1,y1,x2,y2 · T turnstile x,y,length,way · G pull / P push x,y,reach · H black hole x,y
+// Q wormhole in x,y out x,y · V wind y,height,way,x,width · C cloud x,y,r · Z pulsar x,y,r
+// One block per universe, one line per world. Everything written is copied round by the symmetry.
+const MAPS = [
+// 1
+`One Road|m|0,470 0,230 0,0
+Two Lanes|m|0,470 220,270 220,0
+Diamond|m|0,470 0,240 300,0
+Staircase|r|-230,460 20,340 240,170 0,0
+Crossroads|m|0,470 0,210 210,0 0,0 280,350
+Great Ring|m|0,470 0,290 260,260 340,0
+Hourglass|m|0,470 280,430 150,230 0,0
+Two Camps|m|0,470 190,390 200,200 0,0 330,0
+Far Flanks|m|0,470 330,330 330,110 0,150
+Honeycomb|m|0,470 200,350 100,170 300,170 0,0
+Spiral|r|0,470 230,390 330,190 210,10 40,150
+First Crown|m|0,470 220,400 0,280 220,180 0,90 330,0`,
+// 2
+`The Gate|m|0,470 220,260 0,130 330,430|W 90,0,360,0
+The Spine|m|0,470 230,0 240,270 0,300|W 0,-190,0,190
+Three Doors|m|0,470 0,0 350,0 180,230|W 110,0,260,0
+Spoked Wheel|y|0,420 0,0 0,220 200,300|W 0,-130,0,-330
+Switchback|r|-250,460 0,330 270,150 0,0 -290,290|W -450,170,90,170
+The Keep|m|0,470 0,0 0,300 300,0 280,300|W -100,125,100,125
+Three Lanes|m|0,470 0,0 300,0 270,260|W 150,-130,150,130 0,210,0,340
+Courtyards|y|0,420 0,0 -200,300 200,300|W -90,200,90,200
+Long Way Round|m|0,470 340,0 200,230 0,170 280,420|W -240,0,240,0
+Slalom|m|0,470 0,140 300,130 200,390|W 170,270,450,270 -110,0,110,0
+Strongrooms|m|0,470 250,200 0,0 250,430|W 160,95,360,95 -90,290,90,290
+Four Wards|m|290,430 0,430 290,0 0,0 140,225|W 0,170,0,320 85,0,200,0`,
+// 3
+`The Sink|m|0,470 0,260 290,0 240,310|G 0,0
+Twin Sinks|m|0,470 0,0 0,240 330,250|G 220,0
+Slingshot|r|0,470 -250,300 0,160 280,60 270,350|G 170,230 -240,60
+Eye of Three|y|0,420 0,210 -200,300 0,-300|G 0,0
+Side Pull|m|0,470 0,0 0,230 230,360|G 330,0
+The Orrery|m|0,470 0,290 260,230 300,0|G 0,0,260
+Four Drains|m|0,470 0,0 0,250 320,0 330,380|G 190,200
+Whirl Triangle|y|0,420 0,0 0,210 200,300|G 0,-230
+The Ladder|m|0,470 260,0 260,250 0,0|G 0,215
+The Pinch|m|0,470 340,0 300,250 0,260|G 130,0
+Tide Pools|r|-220,460 60,340 300,200 0,0 -260,230|G -90,170 300,20
+Maelstrom|m|290,430 0,430 320,0 130,150|G 0,0,250 150,290`,
+// 4
+`The Bumper|m|0,470 0,260 270,0 250,310|P 0,0
+Gatekeepers|m|0,470 0,0 340,0 200,270|P 180,0
+Front Yard|m|0,470 220,380 250,180 0,0|P 0,250
+Three Shoves|y|0,420 0,0 0,220 200,300|P 0,-240
+Side Rails|m|0,470 0,0 0,240 220,130 270,390|P 350,160
+Pinball|m|0,470 0,0 0,260 330,0 320,380|P 180,190
+Split Stream|m|0,470 0,300 270,230 330,0|P 0,0,300
+Triple Guard|y|0,420 0,0 -200,300 200,300|P 0,170
+The Funnel|m|0,470 0,0 0,220 330,130|P 170,300
+Guarded Prize|m|0,470 0,0 340,0 0,310 290,340|P 175,165
+Offset|r|-230,460 80,350 290,200 0,0 -270,200|P -90,200 230,30
+Storm Front|m|290,430 0,430 320,0 0,0|P 0,200 170,0`,
+// 5
+`Event Horizon|m|0,470 0,260 250,0 250,310|H 0,0
+Two Mouths|m|0,470 0,0 0,260 330,200|H 200,0
+The Narrows|m|0,470 0,0 0,210 260,300|H 280,0
+Hollow Heart|y|0,420 0,220 -200,300 200,300|H 0,0
+The Pillar|m|0,470 240,0 250,260 0,0|H 0,230
+Four Eyes|m|0,470 0,0 0,310 350,0 300,370|H 190,185
+Diagonal|r|-240,460 60,380 280,240 0,0 -270,240|H -130,120 300,10
+Three Pits|y|0,420 0,0 0,220 200,300|H 0,-220
+Eclipse|m|0,470 0,290 260,250 330,0 0,110|H 160,0
+The Gauntlet|m|0,470 340,0 340,230 200,400 0,0|H 150,170
+Crossfire|r|0,470 240,380 -250,300 0,150 310,60|H 80,300 -190,60
+Singularity|m|290,430 0,430 340,0 0,0 0,190 175,0|H 160,270`,
+// 6
+`Shortcut|m|0,470 0,240 230,220 0,0|Q 330,380,330,-110
+Back Door|m|0,470 200,300 0,130 290,0|Q 340,200,200,-460
+Grand Central|m|0,470 0,0 180,200 0,310|Q 350,320,140,0
+Three Tunnels|y|0,420 0,0 0,220 200,300|Q -170,230,0,-330
+Cross Over|r|0,470 250,360 0,230 -260,200 280,80|Q 340,200,-140,-390
+The Long Wall|m|0,470 0,0 320,300 220,130|Q 150,400,330,-60
+Outposts|m|0,470 330,440 330,0 0,250|Q 170,340,330,-150
+Round Trip|y|0,420 0,0 -200,300 200,300|Q 0,200,0,-340
+Leapfrog|m|0,470 0,150 260,150 260,380|Q 130,290,0,0
+The Drain|m|0,470 0,310 270,240 350,0 130,100|Q 140,420,0,0
+Mirror Gates|r|-230,460 90,370 290,220 0,0 -270,220|Q -100,230,320,-80
+Switchboard|m|290,430 0,430 310,0 0,0 150,200|Q 350,250,-120,90`,
+// 7
+`First Breeze|r|0,470 0,260 270,260 -270,260 0,0|V 140,130,1
+Headwinds|r|0,470 230,350 -230,350 300,0 0,150|V 250,140,-1
+The Jet Stream|m|0,470 270,0 270,250 0,250|V 0,160,1
+Crosswind Three|v|0,470 -300,-330 0,0 0,250 200,200 330,-100 0,-340|V -170,130,1,225,430 -170,130,-1,-225,430
+Two Currents|r|0,470 300,330 -300,330 0,220 270,0|V 330,120,1 110,100,-1
+Updraft Lanes|m|0,470 0,0 330,0 220,230 220,420|V 120,100,1,225,450 120,100,-1,-225,450
+Trade Winds|r|-250,460 40,360 290,240 0,0 -290,200|V 280,130,-1 90,110,1
+Three Gusts|v|0,470 -310,-340 0,190 230,330 0,-70 280,-110 0,-330|V 60,150,1,-220,440 60,150,-1,220,440
+The Divide|m|0,470 0,300 280,250 150,130 340,0|V 0,150,1,-225,450 0,150,-1,225,450
+Whirlwind|r|0,470 230,400 330,180 0,150 -310,260|V 290,110,1 60,90,-1
+Gale Force|r|0,470 -280,370 280,370 0,230 300,30 -100,60|V 140,120,1 360,70,-1
+Solar Storm|m|290,430 0,430 320,0 0,0 140,210|V 215,120,1,-230,440 215,120,-1,230,440`,
+// 8
+`First Orbit|r|0,470 220,0@ 270,390 -270,390
+The Carousel|r|0,470 270,0@ 135,234@ -135,234@ 0,0
+Pendulum|m|0,470 200,220~120 0,0 280,420
+Spinning Triad|y|0,420 185,0@ 0,0 200,300
+Twin Rings|r|0,470 140,0@ 0,310@- 268,155@- 268,-155@-
+Shuttles|m|0,470 230,0~110 220,300~130 0,150
+Moon Pair|r|0,470 250,40@ 90,0@ 260,390 -260,390
+Ferry Lines|y|0,420 150,0@ 0,-330 200,300
+The Clock|r|0,470 300,0@ 150,260@ -150,260@ 0,110@ 110,0@ 300,390
+Crossing Guards|m|0,470 0,300~250 0,0 300,130
+Gyroscope|r|0,470 310,0@ 219,219@ 0,310@ -219,219@ 140,0@-
+Grand Orrery|m|290,430 0,0 170,0@ 0,170@ 0,430~60 340,0`,
+// 9
+`The Veil|m|0,470 0,250 270,250 290,0|C 0,0,150
+Foggy Flanks|m|0,470 0,0 0,230 330,300|C 300,0,165
+Clear Channel|m|0,470 0,140 260,360 340,0|C 200,150,130
+Three Clouds|y|0,420 0,0 0,220 200,300|C 0,-230,130
+Home Haze|m|0,470 220,200 320,0 0,0|C 0,300,140
+Checkers|r|-210,460 90,360 280,180 0,0 -280,230|C -120,230,120 120,60,100 250,380,100
+The Wide Murk|m|0,470 0,0 310,0 190,310|C 0,170,150 310,190,100
+Cloud Ring|y|0,420 0,0 -200,300 200,300|C 0,180,110 0,-170,120
+Hidden Garden|m|0,470 0,0 168,0 85,150 300,360|C 0,0,230
+Thick and Thin|r|0,470 270,350 -270,350 0,200 300,0|C -150,170,170 330,170,100
+Smoke Lanes|m|0,470 0,0 0,310 340,0 240,230|C 140,0,100 140,190,100
+Great Nebula|m|290,430 0,430 320,0 0,0 140,210|C 0,0,160 0,300,100 210,0,90`,
+// 10
+`First Turn|m|0,470 230,200 290,0 0,230|T 0,0,260,1
+Two Rotors|m|0,470 0,0 0,250 300,300|T 220,0,240,1
+Revolving Doors|m|0,470 0,0 320,0 280,330|T 0,230,230,1
+Triple Fan|y|0,420 0,0 0,220 200,300|T 0,-240,220,1
+Cogwheels|m|0,470 0,0 0,300 340,0 340,380|T 175,190,210,1
+The Mill|r|0,470 280,300 -280,300 0,140 300,0|T -110,250,200,1 160,150,150,-1
+Paddle Wall|m|0,470 0,150 240,300 340,0|T 130,0,220,1
+Propellers|y|0,420 0,0 -200,300 200,300|T 0,170,170,1
+Threshing Floor|m|0,470 0,0 230,140 330,390|T 0,270,220,-1 340,0,180,1
+Windmills|r|-230,460 70,370 290,230 0,0 -280,220|T -110,190,220,1 190,60,200,1
+Clockwork|m|0,470 0,110 250,230 330,0 200,420|T 130,100,150,1
+The Engine|m|290,430 0,430 320,0 130,140|T 0,0,200,1 0,275,190,1`,
+// 11
+`The Citadel|m|0,470 0,0! 240,250 300,0|W 90,130,200,40
+Twin Forts|m|0,470 220,0! 0,230 290,330|W 0,-100,0,100
+Behind the Line|m|0,470 0,210! 280,330 300,0|W 120,100,360,100
+Three Castles|y|0,420 0,0 0,-250! 200,300|W -80,110,80,110
+Gatehouse|m|0,470 0,0! 330,0 220,320|W 140,-110,140,110 70,200,230,200
+Corner Keeps|m|0,470 320,320! 0,250 250,0 0,0|W 190,220,190,420
+Warden|r|-230,460 0,0! 270,310 60,310 -300,170|W -150,150,40,150 170,-70,170,110
+Siege Ring|y|0,420 0,0! -200,300 200,300|W 0,-150,0,-300 -90,220,90,220
+Double Bastion|m|0,470 0,150! 280,0 270,330|W 130,50,130,260
+The Rampart|m|0,470 330,0! 0,0! 220,260|W 165,-90,165,90 0,200,0,330
+Inner Sanctum|m|0,470 0,0! 240,0! 150,290 320,420|W -90,140,90,140 180,120,300,165
+Four Crowns|m|290,430 0,0! 0,330! 330,0 150,190|W 0,120,0,210 130,0,230,0`,
+// 12
+`First Pulse|m|0,470 0,260 280,200 300,0|Z 0,0,160
+Two Beats|m|0,470 0,0 0,250 330,290|Z 210,0,150
+Safe Harbor|m|0,470 0,0 300,330 150,200|Z 330,0,170
+Triple Pulse|y|0,420 0,0 0,220 200,300|Z 0,-300,130
+Heartbeat|m|0,470 260,0 230,260 0,0|Z 0,225,130
+The Prize|m|0,470 0,0 330,0 160,280 300,420|Z 190,130,120
+Lighthouse|r|-240,460 60,380 280,240 -280,220 0,0|Z -90,190,140 260,-10,120
+Beacon Triad|y|0,420 -200,300 200,300 0,-230|Z 0,0,150
+Strobe|m|0,470 0,0 0,310 330,0 290,350|Z 150,170,130
+Sweep|r|0,470 270,360 -270,360 0,180 320,60|Z -170,190,140 120,0,100
+Danger Close|m|0,470 220,390 260,190 0,160 340,0 0,0|Z 135,95,95
+Supernova|m|290,430 0,430 340,0 0,200 180,0|Z 0,0,150 165,270,90`,
+// 13
+`Lights Out|m|0,470 0,230 260,200 0,0|W 100,90,330,90
+Blind Corners|m|0,470 0,0 300,330 280,0|W 150,130,150,330
+The Hallway|m|0,470 0,160 0,0 300,200 300,430|W 150,-200,150,200
+Three Shadows|y|0,420 0,0 0,230 200,300|W 0,-120,0,-340 -70,140,70,140
+Hide and Seek|r|-250,460 0,340 270,180 0,0 -280,260|W -450,150,-120,150 90,60,90,250
+Catacombs|m|0,470 0,0 200,150 340,330 0,300|W 90,230,260,230 270,-80,270,80
+The Curtain|m|0,470 0,180 250,250 350,0|W -150,0,150,0 270,110,450,110
+Night Watch|y|0,420 -200,300 200,300 0,0|W 0,130,0,230 -70,-150,70,-150
+Pitch Black|m|0,470 0,0 260,0 130,230 340,380|W 130,-100,130,100 0,120,0,330
+Ambush|r|0,470 270,340 -270,340 0,170 280,0|W -200,230,-60,230 140,90,360,230
+The Labyrinth|m|0,470 0,0 340,0 190,200 260,420|W 100,90,100,290 200,100,330,100 0,130,0,250
+Midnight|m|290,430 0,430 320,0 0,0 140,215|W 0,130,0,290 80,0,210,0 310,200,450,200`,
+// 14
+`First Flip|m|0,470 0,260 280,200 290,0|G 0,0,250
+Polarity|m|0,470 0,0 0,250 330,300|G 220,0
+Push and Pull|r|0,470 270,300 -270,300 0,0|G 200,100 P -140,230
+Alternating Three|y|0,420 0,0 0,220 200,300|G 0,-230
+The Breathing Ring|m|0,470 0,290 260,240 330,0|G 0,0,260
+Checkerboard|r|-230,460 90,370 290,200 0,0 -280,230|G -110,220 P 210,20
+Opposites|m|0,470 0,0 330,0 220,330|G 0,230 P 175,0
+Tides of Three|y|0,420 0,0 -200,300 200,300|P 0,170
+Pendulum Wells|m|0,470 150,150 260,330 340,0|G 0,250 P 0,0
+The Reversal|m|0,470 0,230 340,0 330,390 150,0|G 180,200 P 0,0
+Inversion|r|0,470 250,360 -270,320 0,170 300,40|G 150,200 -180,50
+Polar Finale|m|290,430 0,430 320,0 0,0|G 150,0 P 0,230`,
+// 15
+`Open Season|m|0,470 0,0! 250,250 330,0|W 90,140,210,140|G 190,0
+Wind and Void|r|0,470 270,340 -270,340 0,210 270,0|V 120,110,1|H -100,0
+The Short Fuse|m|0,470 0,0 230,200 0,300|Z 330,0,130|Q 330,380,200,-90
+Chaos Triad|y|0,420 0,0 0,220 200,300|H 0,-230|C 0,0,120
+Merry-Go-Round|r|0,470 260,0@ 130,225@ -130,225@ 0,0|G 290,330 -290,330
+Pulse and Murk|m|0,470 0,0 0,250 330,260|Z 220,0,140|C 170,370,100
+Meat Grinder|m|0,470 0,170 260,260 340,0|T 190,115,160,1|H 0,0
+Wormfront|y|0,420 0,0! -200,300 200,300|W 0,-150,0,-320|Q 0,230,0,-370
+Gravity Fort|m|0,470 0,0! 330,0 200,300|P 180,110|W -90,150,90,150
+The Crucible|r|-240,460 60,370 280,230 0,0! -280,220|T -120,200,200,1|Z 270,20,110
+Last Stand|m|0,470 0,310 260,200 340,0 0,110|H 150,0|C 130,330,90
+Heat Death|m|290,430 0,430 340,0! 0,0! 140,220|H 170,0|T 0,285,180,1`
+];
 
-function thingsOf(u, w) {
-  const has = UNIVERSES[u - 1].has;
-  if (has[0] !== 'mix') return has;
-  const R = rng(77 + w * 31), pool = MIXABLE.slice(), out = [];
-  for (let i = 0; i < 3 + (w > 6 ? 1 : 0); i++) out.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
+const SYM = {
+  m: [[-1, 1], [1, -1], [1, 1], [-1, -1]], r: [[1, 1], [-1, -1]], v: [[1, 1], [-1, 1]],
+  y: [0, 1, 2].map(k => k * 2 * Math.PI / 3)
+};
+const parsed = {};
+function mapOf(u, w) {
+  const key = u + '-' + w;
+  if (parsed[key]) return parsed[key];
+  const part = MAPS[u - 1].split('\n')[w - 1].split('|');
+  const planets = part[2].trim().split(' ').map(t => {
+    const m = /^(-?\d+),(-?\d+)(.*)$/.exec(t);
+    return { x: +m[1], y: +m[2], f: m[3] === '!' ? 1 : 0, spin: m[3][0] === '@' ? (m[3] === '@-' ? -1 : 1) : 0, sway: m[3][0] === '~' ? +m[3].slice(1) : 0 };
+  });
+  const things = [];
+  let kind = '';
+  for (const t of part.slice(3).join(' ').split(' ')) { if (/^[A-Z]$/.test(t)) kind = t; else if (t) things.push([kind, t.split(',').map(Number)]); }
+  const sym = part[1], homes = sym === 'v' ? 2 : 1;
+  const seats = copies(sym, planets.slice(0, homes).map(p => [p.x, p.y])).length;
+  return (parsed[key] = { name: part[0], sym, planets, homes, seats, things });
+}
+// the places a point ends up, each with the transform that put it there
+function moveBy(sym, k, x, y) {
+  if (sym === 'y') { const c = Math.cos(SYM.y[k]), s = Math.sin(SYM.y[k]); return [x * c - y * s, x * s + y * c]; }
+  return [x * SYM[sym][k][0], y * SYM[sym][k][1]];
+}
+function copies(sym, points) {
+  const out = [];
+  for (const p of points) for (let k = 0; k < SYM[sym].length; k++) {
+    const q = moveBy(sym, k, p[0], p[1]);
+    if (!out.some(o => Math.abs(o[0] - q[0]) < 3 && Math.abs(o[1] - q[1]) < 3)) out.push([q[0], q[1], k, p]);
+  }
   return out;
 }
-
-/* ---------- maps: every seat gets the same layout, turned round the middle ---------- */
-function turner(seats) {
-  const cx = W / 2, cy = H / 2;
-  return (p, k) => {
-    if (seats === 2) return k ? [W - p[0], H - p[1]] : [p[0], p[1]];
-    const a = k * 2 * Math.PI / seats, dx = (p[0] - cx) / (cx - 90), dy = (p[1] - cy) / (cy - 90);
-    return [cx + (dx * Math.cos(a) - dy * Math.sin(a)) * (cx - 90), cy + (dx * Math.sin(a) + dy * Math.cos(a)) * (cy - 90)];
-  };
-}
-function layout(seats, neutrals, seed, pattern) {
-  const R = rng(seed), cx = W / 2, cy = H / 2, turn = turner(seats);
-  const home = seats === 2 ? [cx + (R() - .5) * 360, H - 130] : seats === 4 ? [130, H - 150] : [cx, H - 120];
+// turn a written map into planets and things; `hard` (0..1) only changes how strong the things are
+function build(map, hard, flip, fog) {
+  const sym = map.sym, cx = W / 2, cy = sym === 'y' ? H / 2 + 40 : H / 2;
+  const X = { walls: [], spins: [], wells: [], holes: [], warps: [], winds: [], clouds: [], pulsars: [], tracks: [], orbit: 0, flip: flip ? 8 : 0, fog: fog ? 1 : 0 };
+  const at = (x, y) => [Math.round(cx + x), Math.round(cy + y)];
   const suns = [], homes = [];
-  for (let k = 0; k < seats; k++) { const p = turn(home, k); homes.push(suns.length); suns.push({ x: p[0], y: p[1] }); }
-  const free = (p, gap) => p[0] > 80 && p[0] < W - 80 && p[1] > 80 && p[1] < H - 80 && suns.every(s => Math.hypot(s.x - p[0], s.y - p[1]) > gap);
-  let made = 0;
-  const add = p => {
-    const set = [];
-    for (let k = 0; k < seats; k++) set.push(turn(p, k));
-    if (!set.every(q => free(q, 150)) || !set.every((a, i) => set.every((b, j) => i === j || Math.hypot(a[0] - b[0], a[1] - b[1]) > 150))) return false;
-    set.forEach(q => suns.push({ x: q[0], y: q[1] })); made++; return true;
-  };
-  const jit = () => (R() - .5) * 60;
-  const shapes = {
-    ring: i => [cx + Math.cos(.35 + i * 2.8 / neutrals) * 330 + jit(), cy + Math.sin(.35 + i * 2.8 / neutrals) * 400],
-    lanes: i => [(i % 2 ? 170 : W - 170) + jit(), cy + 90 + (i >> 1) * 190],
-    diamond: i => [cx + [-300, 300, -150, 150, 0, -320][i % 6] + jit(), cy + [140, 140, 320, 320, 190, 400][i % 6]],
-    cluster: i => [(R() < .5 ? 200 : W - 200) + (R() - .5) * 260, cy + 80 + R() * 380],
-    bridge: i => [cx + (i % 2 ? 1 : -1) * (60 + i * 55) + jit(), cy + 100 + i * 75]
-  };
-  const shape = shapes[pattern];
-  if (shape) for (let i = 0; i < neutrals * 3 && made < neutrals; i++) add(shape(i));
-  for (let t = 0; t < 600 && made < neutrals; t++) add([90 + R() * (W - 180), cy + R() * (cy - 90)]);
-  if (R() < .6 && free([cx, cy], 150)) suns.push({ x: cx, y: cy });
-  return { suns: suns.map(s => ({ x: Math.round(s.x), y: Math.round(s.y), o: -1, l: 0, h: 0, u: 0, c: -1, a: 0, f: 0 })), homes };
+  map.planets.forEach((p, i) => {
+    for (const q of copies(sym, [[p.x, p.y]])) {
+      const xy = at(q[0], q[1]), s = { x: xy[0], y: xy[1], o: -1, l: 0, h: 0, u: 0, c: -1, a: 0, f: p.f };
+      if (p.spin) {
+        const d = Math.hypot(q[0], q[1]);
+        s.orb = { c: [cx, cy, d, Math.atan2(q[1], q[0]), (.05 + hard * .05) * p.spin] };
+        if (!X.tracks.some(t => t.length === 3 && Math.abs(t[2] - d) < 3)) X.tracks.push([cx, cy, Math.round(d)]);
+        X.orbit = 1;
+      }
+      if (p.sway) {
+        const amp = p.sway * (sym === 'm' ? SYM.m[q[2]][0] : q[0] < 0 ? -1 : 1);
+        s.orb = { s: [xy[0], amp] }; X.tracks.push([xy[0] - p.sway, xy[1], xy[0] + p.sway, xy[1]]); X.orbit = 1;
+      }
+      if (i < map.homes) homes.push(suns.length);
+      suns.push(s);
+    }
+  });
+  const seen = {};
+  const once = (kind, vals) => { const k = kind + vals.map(Math.round).join(); if (seen[k]) return false; return (seen[k] = true); };
+  const n = SYM[sym].length;
+  for (const [kind, v] of map.things) for (let k = 0; k < n; k++) {
+    const move = (x, y) => moveBy(sym, k, x, y), p = move(v[0], v[1]), xy = at(p[0], p[1]);
+    if (kind === 'W') {
+      const q = move(v[2], v[3]), a = xy, b = at(q[0], q[1]), turned = a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
+      if (once('W', turned ? b.concat(a) : a.concat(b))) X.walls.push(a.concat(b));
+    } else if (kind === 'Q') {
+      const q = move(v[2], v[3]), b = at(q[0], q[1]);
+      if (once('Q', xy.concat(b))) X.warps.push(xy.concat(b));
+    } else if (kind === 'V') {
+      // wind only follows the move from one player's side to the other
+      if (k > 1 || (sym === 'v' && k) || sym === 'y') continue;
+      const turn = k && sym === 'r' ? -1 : 1, wide = v[4] || W, x = W / 2 + (v[3] || 0) * turn, y = H / 2 + v[0] * (k ? -1 : 1);
+      if (once('V', [x, y])) X.winds.push([Math.round(x - wide / 2), Math.round(y - v[1] / 2), wide, v[1], Math.round((40 + hard * 25) * v[2] * turn), 0]);
+    } else if (once(kind, xy)) {
+      if (kind === 'T') {
+        const way = sym === 'm' ? SYM.m[k][0] * SYM.m[k][1] : sym === 'v' && k ? -1 : 1, d = move(1, 0);
+        X.spins.push([xy[0], xy[1], v[2], Math.atan2(d[1], d[0]), (.35 + hard * .4) * v[3] * way]);
+      }
+      if (kind === 'G') X.wells.push([xy[0], xy[1], v[2] || 210, Math.round(48 + hard * 18)]);
+      if (kind === 'P') X.wells.push([xy[0], xy[1], v[2] || 190, -Math.round(55 + hard * 20)]);
+      if (kind === 'H') X.holes.push([xy[0], xy[1], 34 + Math.round(hard * 12)]);
+      if (kind === 'C') X.clouds.push([xy[0], xy[1], v[2]]);
+      if (kind === 'Z') X.pulsars.push([xy[0], xy[1], v[2], Math.round((9 - hard * 2.5) * 10) / 10, 0]);
+    }
+  }
+  return { suns, homes, x: X };
+}
+// a map for a free-for-all or a computer match: right number of homes, size as asked
+function pickMap(u, seats, size, seed) {
+  const find = uu => { const out = []; for (let w = 1; w <= WORLDS; w++) { const m = mapOf(uu, w); if (m.seats === seats) out.push(m); } return out; };
+  let list = find(u);
+  // the first universe has no crowded maps of its own: borrow the wall maps without their walls
+  if (!list.length) list = find(2).map(m => Object.assign({}, m, { things: [] }));
+  const count = m => copies(m.sym, m.planets.map(p => [p.x, p.y])).length;
+  list.sort((a, b) => count(a) - count(b));
+  const third = Math.max(1, Math.round(list.length / 3)), from = size <= 2 ? 0 : size >= 6 ? list.length - third : Math.floor((list.length - third) / 2);
+  return list[from + seed % third];
 }
 
 // distance from point to a segment
@@ -90,54 +344,6 @@ const crosses = (ax, ay, bx, by, w) => {
   return d(ax, ay, bx, by, w[0], w[1]) * d(ax, ay, bx, by, w[2], w[3]) <= 0;
 };
 
-// place walls, wells, holes and so on, mirrored like the planets and clear of them
-function decorate(S, things, seats, seed, hard) {
-  const R = rng(seed + 991), turn = turner(seats);
-  const X = { walls: [], spins: [], wells: [], holes: [], warps: [], winds: [], clouds: [], pulsars: [], orbit: 0, flip: 0, fog: 0 };
-  const taken = [];
-  // find a spot whose mirror images are all clear of planets and other things
-  const spot = (r, tries) => {
-    for (let t = 0; t < (tries || 300); t++) {
-      const p = [110 + R() * (W - 220), H / 2 - 60 + R() * (H / 2 - 200)];
-      const set = [];
-      for (let k = 0; k < seats; k++) set.push(turn(p, k));
-      if (set.every(q => S.suns.every(s => Math.hypot(s.x - q[0], s.y - q[1]) > r + 62) && taken.every(o => Math.hypot(o[0] - q[0], o[1] - q[1]) > r + o[2] + 20))
-        && set.every((a, i) => set.every((b, j) => i === j || Math.hypot(a[0] - b[0], a[1] - b[1]) > r * 2))) { set.forEach(q => taken.push([q[0], q[1], r])); return set.map(q => [Math.round(q[0]), Math.round(q[1])]); }
-    }
-    return null;
-  };
-  const count = 1 + (hard > .45 ? 1 : 0);
-  for (const th of things) {
-    if (th === 'wall') for (let i = 0; i < count + 1; i++) {
-      const len = 150 + R() * 90 + hard * 60, c = spot(len / 2);
-      if (!c) continue;
-      const a = R() < .6 ? (R() - .5) * .5 : Math.PI / 2 + (R() - .5) * .5;
-      c.forEach((q, k) => { const ang = a + k * (seats === 2 ? Math.PI : 2 * Math.PI / seats); X.walls.push([Math.round(q[0] - Math.cos(ang) * len / 2), Math.round(q[1] - Math.sin(ang) * len / 2), Math.round(q[0] + Math.cos(ang) * len / 2), Math.round(q[1] + Math.sin(ang) * len / 2)]); });
-    }
-    if (th === 'spin') for (let i = 0; i < count; i++) { const c = spot(110); if (c) { const sp = (.35 + hard * .4) * (R() < .5 ? -1 : 1), a = R() * 3; c.forEach(q => X.spins.push([q[0], q[1], 200, a, sp])); } }
-    if (th === 'well' || th === 'flip') for (let i = 0; i < count; i++) { const c = spot(70); if (c) { const sign = th === 'flip' && i ? -1 : 1; c.forEach(q => X.wells.push([q[0], q[1], 210, (48 + hard * 18) * sign])); } if (th === 'flip') X.flip = 8; }
-    if (th === 'push') for (let i = 0; i < count; i++) { const c = spot(70); if (c) c.forEach(q => X.wells.push([q[0], q[1], 190, -(55 + hard * 20)])); }
-    if (th === 'hole') for (let i = 0; i < count; i++) { const c = spot(70); if (c) c.forEach(q => X.holes.push([q[0], q[1], 34 + Math.round(hard * 12)])); }
-    if (th === 'warp') for (let i = 0; i < count; i++) {
-      const a = spot(46), b = spot(46);
-      if (a && b) a.forEach((q, k) => X.warps.push([q[0], q[1], b[(k + (seats === 2 ? 1 : 0)) % b.length][0], b[(k + (seats === 2 ? 1 : 0)) % b.length][1]]));
-    }
-    if (th === 'wind') { const y = Math.round(H / 2 + 120 + R() * 160), f = (40 + hard * 25) * (R() < .5 ? -1 : 1); X.winds.push([0, y, W, 150, f, 0], [0, H - y - 150, W, 150, -f, 0]); }
-    if (th === 'cloud') for (let i = 0; i < count + 1; i++) { const c = spot(90) || spot(60); if (c) c.forEach(q => X.clouds.push([q[0], q[1], 125])); }
-    if (th === 'pulsar') { const c = spot(60); if (c) c.forEach((q, k) => X.pulsars.push([q[0], q[1], 190, Math.round((9 - hard * 3) * 10) / 10, k * 2])); }
-    if (th === 'orbit') {
-      X.orbit = 1;
-      S.suns.forEach(s => { if (s.o >= 0) return; const dx = s.x - W / 2, dy = s.y - H / 2, d = Math.hypot(dx, dy); if (d > 40 && d < W / 2 - 60) s.orb = [d, Math.atan2(dy, dx), (.05 + hard * .05)]; else if (d > 40) s.orb = [s.x, s.y, .5, 60]; });
-    }
-    if (th === 'fort') {
-      const mid = S.suns.filter(s => s.o < 0).sort((a, b) => Math.hypot(a.x - W / 2, a.y - H / 2) - Math.hypot(b.x - W / 2, b.y - H / 2));
-      const d0 = mid.length ? Math.hypot(mid[0].x - W / 2, mid[0].y - H / 2) : 0;
-      mid.forEach(s => { if (Math.hypot(s.x - W / 2, s.y - H / 2) < d0 + 12) s.f = 1; });
-    }
-    if (th === 'fog') X.fog = 1;
-  }
-  S.x = X;
-}
 // walls right now, spinning ones included
 function wallsOf(S) {
   const X = S.x;
@@ -175,10 +381,9 @@ function route(S, walls, u, gx, gy) {
 // a light: [x, y, owner, goal x, goal y, goal planet, vx, vy, warp cooldown, planet it circles, id, bounce until]
 const AGGRO = 90, LEASH = 190, BOUNCE = .45;
 function create(n, active, cfg) {
-  const seats = Math.max(2, active.length), m = layout(seats, cfg.neutrals, cfg.seed, cfg.pattern);
-  const S = { t: 0, n, suns: m.suns, u: [], live: Array(n).fill(false), rate: cfg.rate || 1, boost: cfg.boost || [], limit: cfg.limit || 420, w: null, bot: Array(n).fill(0), seen: Array(n).fill(0), alarm: null, fx: [], fxn: 0, seed: cfg.seed, k: 0 };
-  active.forEach((p, i) => { S.suns[m.homes[i]].o = p; });
-  decorate(S, cfg.things || [], seats, cfg.seed, cfg.hard || 0);
+  const seats = Math.max(2, active.length), map = cfg.map || pickMap(1, seats, cfg.neutrals, cfg.seed);
+  const m = build(map, cfg.hard || 0, cfg.flip, cfg.fog);
+  const S = { t: 0, n, suns: m.suns, u: [], live: Array(n).fill(false), rate: cfg.rate || 1, boost: cfg.boost || [], limit: cfg.limit || 420, w: null, bot: Array(n).fill(0), seen: Array(n).fill(0), alarm: null, fx: [], fxn: 0, seed: cfg.seed, k: 0, x: m.x };
   active.forEach((p, i) => {
     const s = S.suns[m.homes[i]];
     s.o = p; s.l = 1; s.h = HP; S.live[p] = true;
@@ -252,8 +457,8 @@ function advance(S, dt) {
   if (X.orbit) for (const s of S.suns) {
     if (!s.orb) continue;
     const ox = s.x, oy = s.y, o = s.orb;
-    if (o.length === 3) { const a = o[1] + o[2] * S.t; s.x = W / 2 + Math.cos(a) * o[0]; s.y = H / 2 + Math.sin(a) * o[0]; }
-    else s.x = o[0] + Math.sin(S.t * o[2]) * o[3] * (o[0] < W / 2 ? 1 : -1);
+    if (o.c) { const c = o.c, a = c[3] + c[4] * S.t; s.x = c[0] + Math.cos(a) * c[2]; s.y = c[1] + Math.sin(a) * c[2]; }
+    else s.x = o.s[0] + Math.sin(S.t * .5) * o.s[1];
     s.dx = s.x - ox; s.dy = s.y - oy;
   }
   S.suns.forEach((s, i) => {
@@ -312,7 +517,7 @@ function advance(S, dt) {
       const gx = g[0] - u[0], gy = g[1] - u[1], gd = Math.hypot(gx, gy);
       if (gd < g[2] && gd > 6) { const f = g[3] * flip * (1 - gd / g[2]) * dt / gd; u[0] += gx * f; u[1] += gy * f; }
     }
-    for (const w of X.winds) if (u[1] > w[1] && u[1] < w[1] + w[3] && d > 8) u[0] += w[4] * dt;
+    for (const w of X.winds) if (u[1] > w[1] && u[1] < w[1] + w[3] && u[0] >= w[0] && u[0] <= w[0] + w[2] && d > 8) u[0] += w[4] * dt;
     let eaten = false;
     for (const h of X.holes) {
       const gx = h[0] - u[0], gy = h[1] - u[1], gd = Math.hypot(gx, gy);
@@ -373,7 +578,7 @@ function advance(S, dt) {
 }
 
 /* ---------- computer player ---------- */
-const BRAIN = [null, { every: 5, part: .45, slip: .6, raid: 0 }, { every: 3.4, part: .6, slip: .35, raid: 45 }, { every: 2.2, part: .75, slip: .15, raid: 65 }, { every: 1.4, part: .85, slip: .05, raid: 80 }, { every: .9, part: .95, slip: 0, raid: 90 }];
+const BRAIN = [null, { every: 5, part: .45, slip: .6, raid: 0 }, { every: 3.4, part: .6, slip: .35, raid: 45 }, { every: 2.2, part: .75, slip: .15, raid: 65 }, { every: 1.9, part: .75, slip: .1, raid: 80, grab: 16 }, { every: 1.6, part: .75, slip: .08, raid: 90, grab: 30 }];
 // someone just sent a big group away: hit their emptiest planet from one of ours close by
 function raid(S, p, victim, busy) {
   const guard = S.suns.map(() => 0), force = S.suns.map(() => 0);
@@ -417,7 +622,7 @@ function think(S, p, diff) {
     let weak = null, w = 1e9;
     for (const s of S.suns) if (s.o >= 0 && s.o !== p) { const v = s.h + s.l * 15 + Math.hypot(s.x - mine[0][0], s.y - mine[0][1]) * .04; if (v < w) { w = v; weak = s; } }
     if (!weak) { const u = S.u.find(x => x[2] !== p); if (u) weak = { x: u[0], y: u[1] }; }
-    if (weak) return { k: 'go', x: W / 2, y: H / 2, r: 3000, tx: weak.x, ty: weak.y, part: level >= 4 ? .95 : .8 };
+    if (weak) return { k: 'go', x: W / 2, y: H / 2, r: 3000, tx: weak.x, ty: weak.y, part: level >= 4 ? .85 : .8 };
   }
   const send = most * B.part;
   let best = null, score = -1e9, bestGuard = 0;
@@ -431,7 +636,7 @@ function think(S, p, diff) {
       else if (s.h < HP) v = 55;
       else if (s.l < 3) v = send >= 14 ? 62 - s.l * 8 : -50;   // upgrade
       else continue;
-    } else if (s.o < 0) v = 90 - (claimCost(s) - s.h) * .3 - guard + (send > claimCost(s) - s.h ? 25 : -20) + (s.f ? 12 : 0);
+    } else if (s.o < 0) v = 90 - (claimCost(s) - s.h) * .3 - guard + (send > claimCost(s) - s.h ? 25 : -20) + (s.f ? 12 : 0) + (B.grab || 0);
     else v = (send > s.h + guard + 6 ? 110 : 10) - s.h * .4 - guard - s.l * 4;
     v -= d * .07;
     if (B.slip) v += (((S.k + s.x * 7 + s.y) % 101) / 101 - .5) * 220 * B.slip;
@@ -459,23 +664,22 @@ function snapshot(S) {
   return { t: Math.round(S.t * 100) / 100, n: S.n, u, w: S.w, live: S.live, limit: S.limit,
     suns: S.suns.map((s, i) => [s.x | 0, s.y | 0, s.o, s.l, s.h, s.u, s.c, s.f, coming[i]]),
     fx: S.fx.map(f => [f[0], f[1], f[2], f[3]]),
-    x: { walls: wallsOf(S).map(w => w.map(Math.round)), wells: X.wells, holes: X.holes, warps: X.warps, winds: X.winds, clouds: X.clouds, pulsars: X.pulsars, flip: X.flip, fog: X.fog } };
+    x: { walls: wallsOf(S).map(w => w.map(Math.round)), wells: X.wells, holes: X.holes, warps: X.warps, winds: X.winds, clouds: X.clouds, pulsars: X.pulsars, tracks: X.tracks, spins: X.spins.map(p => [p[0], p[1], p[2]]), flip: X.flip, fog: X.fog } };
 }
 
 /* ---------- worlds ---------- */
 function worldInfo(u, w) {
   u = clamp(u | 0, 1, UNIVERSES.length); w = clamp(w | 0, 1, WORLDS);
-  const hard = ((u - 1) * WORLDS + w - 1) / (UNIVERSES.length * WORLDS - 1);
-  const foes = u === 1 ? 1 : 1 + (w % 4 === 0 ? 1 : 0) + (w === WORLDS && u > 6 ? 1 : 0);
+  const map = mapOf(u, w), hard = ((u - 1) * WORLDS + w - 1) / (UNIVERSES.length * WORLDS - 1);
   const diff = clamp(1 + Math.floor((u - 1) / 4) + (w > 8 ? 1 : 0), 1, 5);
-  const neutrals = foes === 1 ? (u === 1 && w < 4 ? 2 : 3 + (w * 7 + u) % 4) : 2 + (w + u) % 2;
-  return { u, w, name: NAMES[w - 1], foes, diff, neutrals, hard, seed: 4000 + u * 977 + w * 131, pattern: PATTERNS[(u + w * 5) % PATTERNS.length], things: thingsOf(u, w),
-    boost: clamp((hard - .45) * .3, 0, .15), head: u === 1 && w <= 3 ? .35 : 0 };
+  return { u, w, name: map.name, foes: map.seats - 1, diff, hard, seed: 4000 + u * 977 + w * 131, map,
+    boost: clamp((hard - .6) * .15, 0, .06), head: u === 1 && w <= 3 ? .35 : 0 };
 }
+const flips = u => UNIVERSES[u - 1].has[0] === 'flip', dark = u => UNIVERSES[u - 1].has[0] === 'fog';
 function worldState(u, w) {
   const c = worldInfo(u, w), n = c.foes + 1, boost = Array(n).fill(c.boost);
   boost[0] = c.head;
-  return create(n, [...Array(n).keys()], { neutrals: c.neutrals, seed: c.seed, boost, limit: 600, things: c.things, pattern: c.pattern, hard: c.hard });
+  return create(n, [...Array(n).keys()], { map: c.map, seed: c.seed, boost, limit: 600, hard: c.hard, flip: flips(c.u), fog: dark(c.u) });
 }
 
 // small picture of a world's layout
@@ -485,13 +689,27 @@ function preview(u, w) {
   let o = '<defs>' + C.concat('#7d86a0').map((c, i) => `<radialGradient id="${id}p${i}" cx=".34" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".28" stop-color="${c}"/><stop offset="1" stop-color="#10121d"/></radialGradient>`).join('') + `<radialGradient id="${id}g"><stop offset=".35" stop-color="${UNIVERSES[u - 1].color}" stop-opacity=".28"/><stop offset="1" stop-color="${UNIVERSES[u - 1].color}" stop-opacity="0"/></radialGradient></defs><circle cx="620" cy="360" r="520" fill="url(#${id}g)"/>`;
   const star = rng(u * 100 + w);
   for (let i = 0; i < 40; i++) o += `<circle cx="${star() * W | 0}" cy="${star() * H | 0}" r="${2 + star() * 3 | 0}" fill="#cfd8ff" opacity=".5"/>`;
-  for (const c of X.clouds) o += `<circle cx="${c[0]}" cy="${c[1]}" r="${c[2]}" fill="#ff7ac8" opacity=".2"/>`;
-  for (const v of X.winds) o += `<rect x="0" y="${v[1]}" width="${W}" height="${v[3]}" fill="#ffe066" opacity=".14"/>`;
-  for (const g of X.wells) o += `<circle cx="${g[0]}" cy="${g[1]}" r="${g[2] * .6}" fill="none" stroke="${g[3] > 0 ? '#b085ff' : '#ff9f5a'}" stroke-width="12" stroke-dasharray="24 22"/>`;
-  for (const h of X.holes) o += `<circle cx="${h[0]}" cy="${h[1]}" r="${h[2] + 14}" fill="#000" stroke="#8e6bff" stroke-width="14"/>`;
-  for (const p of X.pulsars) o += `<circle cx="${p[0]}" cy="${p[1]}" r="30" fill="#66e0ff"/><circle cx="${p[0]}" cy="${p[1]}" r="${p[2]}" fill="none" stroke="#66e0ff" stroke-width="6" opacity=".4"/>`;
-  for (const p of X.warps) o += `<circle cx="${p[0]}" cy="${p[1]}" r="30" fill="none" stroke="#4dffd2" stroke-width="14"/>`;
-  for (const l of wallsOf(S)) o += `<line x1="${l[0].toFixed(0)}" y1="${l[1].toFixed(0)}" x2="${l[2].toFixed(0)}" y2="${l[3].toFixed(0)}" stroke="#c7ccd9" stroke-width="20" stroke-linecap="round"/>`;
+  const num = v => Math.round(v);
+  // little arrow head pointing along (dx, dy)
+  const head = (x, y, dx, dy, k, c) => `<path d="M${num(x - dx * k - dy * k)} ${num(y - dy * k + dx * k)}L${num(x)} ${num(y)}L${num(x - dx * k + dy * k)} ${num(y - dy * k - dx * k)}" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round"/>`;
+  for (const c of X.clouds) o += `<circle cx="${c[0]}" cy="${c[1]}" r="${c[2]}" fill="#ff7ac8" opacity=".22"/><circle cx="${c[0]}" cy="${c[1]}" r="${c[2] * .6}" fill="#b45cff" opacity=".18"/>`;
+  for (const v of X.winds) {
+    o += `<rect x="${v[0]}" y="${v[1]}" width="${v[2]}" height="${v[3]}" fill="#ffe066" opacity=".13"/>`;
+    const dir = v[4] > 0 ? 1 : -1;
+    for (let x = v[0] + 70; x < v[0] + v[2] - 40; x += 150) o += head(x, v[1] + v[3] / 2, dir, 0, 22, 'rgba(255,230,120,.75)');
+  }
+  for (const t of X.tracks) o += t.length === 3 ? `<circle cx="${t[0]}" cy="${t[1]}" r="${t[2]}" fill="none" stroke="#7ee081" stroke-width="5" stroke-dasharray="6 20" opacity=".55"/>` : `<line x1="${t[0]}" y1="${t[1]}" x2="${t[2]}" y2="${t[3]}" stroke="#7ee081" stroke-width="6" stroke-dasharray="6 20" opacity=".6"/>`;
+  for (const g of X.wells) {
+    const pull = g[3] > 0, c = pull ? '#b085ff' : '#ff9f5a';
+    o += `<circle cx="${g[0]}" cy="${g[1]}" r="${g[2] * .6}" fill="${c}" fill-opacity=".1" stroke="${c}" stroke-width="7" stroke-dasharray="20 20"/><circle cx="${g[0]}" cy="${g[1]}" r="18" fill="${c}"/>`;
+    for (let k = 0; k < 4; k++) { const dx = Math.round(Math.cos(k * Math.PI / 2)), dy = Math.round(Math.sin(k * Math.PI / 2)), d = pull ? 44 : 78; o += head(g[0] + dx * d, g[1] + dy * d, pull ? -dx : dx, pull ? -dy : dy, 17, c); }
+  }
+  for (const h of X.holes) o += `<circle cx="${h[0]}" cy="${h[1]}" r="${h[2] * 2.2}" fill="#7a4dff" opacity=".18"/><circle cx="${h[0]}" cy="${h[1]}" r="${h[2] + 8}" fill="#000" stroke="#a98bff" stroke-width="11"/>`;
+  for (const p of X.pulsars) o += `<circle cx="${p[0]}" cy="${p[1]}" r="${p[2]}" fill="#66e0ff" fill-opacity=".1" stroke="#66e0ff" stroke-width="6" stroke-dasharray="12 14"/><circle cx="${p[0]}" cy="${p[1]}" r="${p[2] * .55}" fill="none" stroke="#66e0ff" stroke-width="4" opacity=".5"/><circle cx="${p[0]}" cy="${p[1]}" r="22" fill="#dffaff"/>`;
+  for (const p of X.warps) o += `<line x1="${p[0]}" y1="${p[1]}" x2="${p[2]}" y2="${p[3]}" stroke="#4dffd2" stroke-width="4" stroke-dasharray="3 22" stroke-linecap="round" opacity=".55"/><circle cx="${p[0]}" cy="${p[1]}" r="32" fill="#4dffd2" fill-opacity=".35" stroke="#8dffe4" stroke-width="11"/><circle cx="${p[2]}" cy="${p[3]}" r="22" fill="none" stroke="#4dffd2" stroke-width="6" stroke-dasharray="14 10"/>`;
+  for (const p of X.spins) o += `<circle cx="${p[0]}" cy="${p[1]}" r="${p[2] / 2}" fill="none" stroke="#ff6b5e" stroke-width="4" stroke-dasharray="8 16" opacity=".6"/>`;
+  for (const l of wallsOf(S)) o += `<line x1="${num(l[0])}" y1="${num(l[1])}" x2="${num(l[2])}" y2="${num(l[3])}" stroke="#c7ccd9" stroke-width="20" stroke-linecap="round"/>`;
+  for (const p of X.spins) o += `<circle cx="${p[0]}" cy="${p[1]}" r="17" fill="#ff6b5e"/>`;
   for (const s of S.suns) {
     if (s.o >= 0) for (let k = 0; k < 3; k++) o += `<ellipse cx="${s.x}" cy="${s.y}" rx="92" ry="34" fill="none" stroke="${C[s.o]}" stroke-width="6" opacity=".7" transform="rotate(${k * 60 + 28} ${s.x} ${s.y})"/>`;
     o += `<circle cx="${s.x}" cy="${s.y}" r="${s.o >= 0 ? 52 : s.f ? 60 : 38}" fill="url(#${id}p${s.o >= 0 ? s.o : 4})"/>`;
@@ -693,10 +911,24 @@ function view(el, opt) {
   function things() {
     const X = snap.x, t = snap.t;
     for (const c of X.clouds) { glow(c[0], c[1], c[2] * 1.15, '#ff5fbf', .3); glow(c[0] + 38, c[1] - 30, c[2] * .75, '#b45cff', .25); glow(c[0] - 34, c[1] + 26, c[2] * .6, '#ff8ad6', .2); }
+    // wind: a soft band with arrow heads drifting the way it blows
     for (const v of X.winds) {
-      const step = 130, off = ((t * v[4] * 1.6) % step + step) % step;
-      for (let y = v[1] + 25; y < v[1] + v[3]; y += 50) for (let x = off - step; x < W; x += step) if (x > 0 && x < W - 50) { line(x, y, x + 46, y, 'rgba(255,224,102,.14)', 5); line(x + 20, y, x + 46, y, 'rgba(255,236,150,.5)', 1.5); }
+      const a = toScreen(v[0], v[1]), b = toScreen(v[0] + v[2], v[1] + v[3]), dir = v[4] > 0 ? 1 : -1;
+      g.fillStyle = 'rgba(255,224,102,.055)'; g.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+      const step = 130, off = ((t * v[4] * 1.6) % step + step) % step, rows = Math.max(1, Math.round(v[3] / 55));
+      for (let r = 0; r < rows; r++) for (let x = v[0] + off - step + (r % 2) * 65; x < v[0] + v[2]; x += step) {
+        if (x < v[0] + 20 || x > v[0] + v[2] - 20) continue;
+        const y = v[1] + (r + .5) * v[3] / rows;
+        line(x - dir * 16, y - 12, x, y, 'rgba(255,236,150,.45)', 2); line(x, y, x - dir * 16, y + 12, 'rgba(255,236,150,.45)', 2);
+        line(x - dir * 52, y, x - dir * 14, y, 'rgba(255,224,102,.14)', 3);
+      }
     }
+    // the paths moving planets follow
+    for (const k of X.tracks) {
+      if (k.length === 3) ringAt(k[0], k[1], k[2], 'rgba(126,224,129,.22)', 1.5, [3, 9]);
+      else { g.setLineDash([3, 9]); line(k[0], k[1], k[2], k[3], 'rgba(126,224,129,.3)', 1.5); g.setLineDash([]); }
+    }
+    for (const q of X.spins) ringAt(q[0], q[1], q[2] / 2, 'rgba(255,107,94,.25)', 1.5, [4, 9]);
     const turn = X.flip && Math.floor(t / X.flip) % 2 ? -1 : 1;
     for (const q of X.wells) {
       const f = q[3] * turn, c = f > 0 ? '#a874ff' : '#ff9a4d';
@@ -709,7 +941,12 @@ function view(el, opt) {
       for (let k = 0; k < 3; k++) ringAt(q[0], q[1], q[2] + 8 + k * 8, ['#e0c8ff', '#9d6bff', 'rgba(110,70,220,.5)'][k], 3 - k * .8, [14 - k * 3, 6 + k * 4], (k % 2 ? 1 : -1) * t * (55 - k * 12));
       disc(q[0], q[1], q[2] + 3, '#000');
     }
-    for (const q of X.warps) for (const e of [[q[0], q[1]], [q[2], q[3]]]) { glow(e[0], e[1], 52, '#35f0c0', .45); ringAt(e[0], e[1], 30, '#8dffe4', 3, [14, 7], t * 36); ringAt(e[0], e[1], 19, 'rgba(77,255,210,.7)', 2, [6, 6], -t * 44); disc(e[0], e[1], 9, '#021512'); }
+    // wormholes work one way: bright mouth in, quiet ring out, and dots running from one to the other
+    for (const q of X.warps) {
+      g.setLineDash([2, 14]); g.lineDashOffset = -t * 30; line(q[0], q[1], q[2], q[3], 'rgba(77,255,210,.28)', 2); g.setLineDash([]);
+      glow(q[0], q[1], 56, '#35f0c0', .5); ringAt(q[0], q[1], 30, '#8dffe4', 3, [14, 7], t * 36); ringAt(q[0], q[1], 19, 'rgba(77,255,210,.7)', 2, [6, 6], t * 44); disc(q[0], q[1], 9, '#021512');
+      ringAt(q[2], q[3], 22, 'rgba(77,255,210,.65)', 2, [7, 7], -t * 20); disc(q[2], q[3], 5, 'rgba(160,255,230,.8)');
+    }
     for (const q of X.pulsars) {
       const until = q[3] - ((t + q[4]) % q[3]), since = q[3] - until;
       glow(q[0], q[1], 48 + Math.sin(t * 5) * 6, '#66e0ff', .7); disc(q[0], q[1], 12, '#eaffff');
@@ -718,6 +955,7 @@ function view(el, opt) {
       if (since < .3) glow(q[0], q[1], q[2] * 1.1, '#c8f6ff', +(.9 * (1 - since / .3)).toFixed(2));
     }
     for (const q of X.walls) { const k = Math.max(3, 13 * sc); line(q[0], q[1], q[2], q[3], 'rgba(120,170,255,.22)', k * 2.4); line(q[0], q[1], q[2], q[3], '#6d7897', k); line(q[0], q[1], q[2], q[3], '#e7ecfa', k * .35); disc(q[0], q[1], 9, '#aab4d0'); disc(q[2], q[3], 9, '#aab4d0'); }
+    for (const q of X.spins) { disc(q[0], q[1], 15, '#3a2630'); disc(q[0], q[1], 8, '#ff8a7e'); }
   }
   // the three paths the lights run on, drawn faintly like an atom
   function orbitPaths(s, color) {
@@ -982,9 +1220,9 @@ Arcade.register({
     let bots = 0;
     const active = [];
     players.forEach((p, i) => { if (p.bot && /^b\d/.test(p.id) && ++bots > rivals) return; active.push(i); });
-    const per = active.length > 2 ? Math.max(1, Math.round((opts.size || 4) / 2)) : (opts.size || 4);
-    const seed = 1 + Math.floor(Math.random() * 1e6), u = clamp(opts.universe | 0 || 1, 1, UNIVERSES.length), w = 1 + seed % WORLDS;
-    return create(players.length, active, { neutrals: per, seed, rate: opts.speed || 1.5, things: thingsOf(u, w), pattern: PATTERNS[seed % PATTERNS.length], hard: .5 });
+    const seed = 1 + Math.floor(Math.random() * 1e6), u = clamp(opts.universe | 0 || 1, 1, UNIVERSES.length);
+    const map = pickMap(u, Math.max(2, active.length), opts.size || 4, seed);
+    return create(players.length, active, { map, seed, rate: opts.speed || 1.5, hard: .5, flip: flips(u), fog: dark(u) });
   },
   action(s, p, a) { return order(s, p, a) ? s : null; },
   tick(s, dt) { advance(s, Math.min(.05, dt)); },
@@ -994,6 +1232,6 @@ Arcade.register({
     if (s.w === null) return null;
     return { winner: s.w < 0 ? null : s.w, draw: s.w < 0, text: s.w < 0 ? 'Nobody came out ahead' : 'Planets taken in ' + Math.round(s.t) + ' seconds' };
   },
-  sim: { orbitPoint, create, order, advance, think, snapshot, layout, worldInfo, worldState, wallsOf, preview, segDist, UNIVERSES, WORLDS, CEILING }
+  sim: { orbitPoint, create, order, advance, think, snapshot, mapOf, pickMap, worldInfo, worldState, wallsOf, preview, segDist, UNIVERSES, WORLDS, CEILING }
 });
 })();

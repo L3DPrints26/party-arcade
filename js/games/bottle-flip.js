@@ -1,11 +1,11 @@
 (function () {
 'use strict';
 // Bottle Flip: tap to flip a water bottle across the furniture without hitting the floor.
-// Physics and level generation are pure (testable in Node); drawing is a small hand-written WebGL renderer.
+// Physics and level layouts are pure (testable in Node); drawing is a small hand-written WebGL renderer.
 
 /* ================= physics ================= */
 const R = { g: 21, J1: 8.4, J2: 8.2, B: 10.6, VX: 3.7, W1: 9, W2: 13, EDGE: .24, DT: 1 / 120, IN: .3, CM: .42, MID: .6, I: .15, MU: .65, E: .3 };
-const PI = Math.PI, TAU = PI * 2, LEVELS = 80;
+const PI = Math.PI, TAU = PI * 2, LEVELS = 40, PER = 8;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const wrap = a => a - TAU * Math.round(a / TAU);
 // outline of the bottle around its centre of mass (low, because of the water): [across, along]
@@ -167,66 +167,68 @@ function checkPlatform(plats, i, minWin, dx) {
 
 /* ================= levels ================= */
 function rng32(seed) { let a = (seed >>> 0) || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const KINDS = { // width range, top range
-  table: { w: [1.5, 2.9], h: [1.3, 1.8] }, counter: { w: [1.6, 3.2], h: [1.8, 2.1] }, shelf: { w: [1.2, 2.4], h: [2.2, 3.3] },
-  sofa: { w: [2.2, 3.2], h: [.9, 1.1], bounce: 1 }, bed: { w: [2.6, 3.6], h: [.8, 1], bounce: 1 }, chair: { w: [1, 1.4], h: [1, 1.3] },
-  books: { w: [.95, 1.5], h: [1.3, 2.4] }, stool: { w: [.9, 1.15], h: [1.3, 1.9] }, tvstand: { w: [1.8, 2.8], h: [.8, 1] },
-  washer: { w: [1.3, 1.7], h: [1.6, 1.7] }, piano: { w: [2, 2.8], h: [1.9, 2.1] }, cabinet: { w: [1.1, 1.9], h: [2.4, 3.1] }, toybox: { w: [1.3, 2], h: [.9, 1.3] }
-};
-const WORLDS = [
-  { name: 'Living Room', set: ['table', 'table', 'sofa', 'tvstand', 'chair', 'books', 'shelf', 'cabinet'] },
-  { name: 'Kitchen', set: ['counter', 'counter', 'table', 'chair', 'stool', 'washer', 'shelf', 'cabinet'] },
-  { name: 'Bedroom', set: ['bed', 'bed', 'table', 'chair', 'books', 'shelf', 'cabinet', 'toybox'] },
-  { name: 'Study', set: ['books', 'books', 'table', 'piano', 'chair', 'shelf', 'stool', 'sofa'] },
-  { name: 'Playroom', set: ['toybox', 'bed', 'books', 'stool', 'shelf', 'sofa', 'table', 'cabinet'] }
+const WORLDS = ['Living Room', 'Kitchen', 'Bedroom', 'Study', 'Playroom'];
+// Hand-built levels, 8 per room. "Name|start top|kind gap width top|...|goal gap top". Sofas and beds bounce.
+const MAPS = [
+  'First Flips|table 1.5|table 0.6 2.8 1.7|table 0.6 2.8 1.3|table 0.8 2.6 1.5|table 0.8 2.6 1.7|goal 1.1 1.3',
+  'Soft Landing|table 1.5|tvstand 0.7 2.6 0.8|sofa 0.7 3 1.0|table 0.7 2.6 1.5|sofa 0.8 3 1.0|table 0.7 2.6 1.5|goal 1.1 1.7',
+  'Step Up|table 1.4|tvstand 0.85 2.4 1.0|chair 1.37 2.08 1.3|table 1.05 2.2 1.9|cabinet 1.5 1.9 2.4|table 1.05 2.2 1.7|chair 1.37 1.88 1.3|goal 1.8 1',
+  'Stretch|table 1.5|table 1 2.4 1.7|table 1 2.4 1.3|table 1.4 2.4 1.5|table 1.8 2.4 1.5|table 2.2 2.6 1.5|goal 1.55 1.5',
+  'Wall Shelves|table 1.6|shelf 0.85 2.4 2.2|shelf 1.2 2.2 2.4|shelf 1.4 2 2.6|shelf 1.4 2 2.8|shelf 1.05 2.2 2.1|goal 1.1 1.4',
+  'The Way Down|table 1.8|cabinet 1.4 1.85 2.6|shelf 1.4 1.85 1.9|table 1.4 2 2|chair 1.4 1.85 1.3|tvstand 1.95 2.2 1|goal 1.1 1.1',
+  'Cushion Run|table 1.5|sofa 0.8 2.8 1.0|sofa 1.2 2.8 1.0|sofa 1.4 2.6 1.0|sofa 1.6 2.6 1.0|goal 1.55 1.4',
+  'Movie Night|table 1.5|tvstand 1.05 2.2 1.1|sofa 0.9 2.8 1.0|shelf 1.42 1.83 2.4|table 1.25 2 1.5|books 1.42 1.83 1.9|sofa 1.1 2.6 1.0|tvstand 1.25 2 1.1|goal 1.1 1.8',
+  'Countertop|counter 1.9|counter 0.9 3 1.9|counter 1.1 2.4 1.9|counter 1.45 2 1.9|counter 1.5 2 1.9|counter 1.43 2.02 1.9|goal 1.2 1.9',
+  'Bar Stools|counter 1.9|stool 1.55 1.7 1.2|stool 1.55 1.7 1.6|stool 1.55 1.9 1.6|counter 1.25 2 1.9|stool 1.55 1.7 1.2|stool 1.55 1.7 1.6|goal 1.1 1.6',
+  'Laundry Day|table 1.5|washer 1.45 1.8 1.7|table 1.35 1.9 1.3|washer 1.45 1.8 1.7|table 1.45 1.8 1.3|washer 1.45 1.8 1.7|chair 1.45 1.8 0.9|washer 1.45 1.8 1.7|goal 1.1 1.3',
+  'Pantry Climb|table 1.3|chair 1.46 1.79 1.4|table 1.45 1.8 1.6|counter 1.45 1.8 2.0|shelf 1.6 1.8 2.5|cabinet 1.61 1.79 3|shelf 1.46 1.79 2.2|counter 1.45 1.8 1.5|goal 1.2 1.6',
+  'Dinner Table|table 1.5|chair 1.47 1.78 1.1|table 0.8 2.6 1.6|chair 1.47 1.78 0.9|chair 1.47 1.78 1.1|table 1 2.6 1.6|chair 1.47 1.78 0.9|goal 1.1 1.6',
+  'High and Low|counter 1.9|shelf 1.48 1.77 2.8|chair 1.48 1.77 1.1|shelf 1.48 1.77 2.4|stool 1.55 1.7 1.4|cabinet 1.48 1.77 2.6|chair 1.48 1.77 1.1|goal 1.3 1.9',
+  'Tip Toe|counter 1.9|stool 1.7 1.7 2|stool 1.55 1.7 1.6|stool 1.55 1.7 1.2|stool 1.55 1.7 1.6|stool 1.55 1.7 1.8|counter 1.49 1.76 1.9|goal 1.2 1.5',
+  'Rush Order|counter 1.9|counter 1.75 1.75 1.9|stool 1.55 1.7 1.5|shelf 1.5 1.75 2.5|washer 1.5 1.75 1.7|chair 1.5 1.75 1|cabinet 1.5 1.75 2.5|counter 1.7 1.75 1.7|stool 1.55 1.7 1.3|goal 1.2 1.7',
+  'Big Bed|table 1.5|bed 0.8 3.4 .9|table 1.4 2 1.6|bed 1 3.2 .9|shelf 1.25 2 2.4|bed 1 3 .9|goal 1.2 1.8',
+  'Trampoline|table 1.4|bed 0.9 2.8 .9|shelf 1.8 2 2.8|bed 1.2 2.8 .9|cabinet 1.8 1.9 2.8|bed 1.2 2.8 .9|shelf 1.8 1.8 3.0|goal 1.4 1.8',
+  'Bunk Hop|table 1.5|bed 1 2.8 1.0|bed 1.4 2.8 1.0|bed 1.8 2.6 1.0|bed 2 2.6 1.0|goal 1.8 1.4',
+  'Toy Steps|table 1.2|toybox 2.44 1.71 0.9|toybox 1.54 1.71 1.3|books 1.54 1.71 1.7|books 1.54 1.71 2.1|books 1.54 1.71 2.4|bed 1.3 2.8 .9|toybox 1.54 1.71 1.2|goal 1.1 1.5',
+  'Pillow Hop|table 1.5|bed 1 2.6 .9|chair 1.56 1.69 1.2|bed 1.1 2.6 .9|chair 1.56 1.69 1.2|bed 1.1 2.6 .9|chair 1.7 1.69 1.2|goal 1.2 1.4',
+  'Over the Gap|table 1.8|table 2.2 1.9 1.8|bed 1.5 2.6 .9|table 2 1.8 1.6|bed 1.6 2.6 .9|shelf 2 1.88 2.4|table 2.2 1.8 1.5|goal 1.8 1.5',
+  'Night Light|table 1.5|books 1.58 1.67 1.8|shelf 1.58 1.67 2.4|bed 1.4 2.6 .9|books 1.7 1.67 2.2|cabinet 1.58 1.67 2.7|bed 1.5 2.6 .9|chair 1.6 1.67 1.2|goal 1.3 2.0',
+  'Sleepover|table 1.5|bed 1.2 2.6 .9|bed 1.7 2.6 .9|shelf 1.8 1.86 2.7|toybox 1.59 1.66 1.2|books 1.59 1.66 1.8|bed 1.5 2.6 .9|cabinet 1.95 1.66 2.6|bed 1.5 2.6 .9|goal 1.6 1.6',
+  'Book Stacks|table 1.5|books 1.6 1.65 1.5|books 1.6 1.65 1.8|books 1.6 1.65 2.1|books 1.6 1.65 1.7|books 1.6 1.65 1.3|books 1.6 1.65 1.8|goal 1.8 1.5',
+  'Grand Piano|table 1.5|chair 1.61 1.64 0.8|piano 1 2.6 2.0|stool 1.61 1.64 1.2|piano 1.1 2.4 2.0|books 1.61 1.64 1.3|piano 1.2 2.2 2.0|goal 1.4 1.2',
+  'Reading Nook|table 1.5|sofa 1.2 2.4 1.0|books 1.62 1.63 2.0|shelf 1.62 1.63 2.6|sofa 1.5 2.4 1.0|books 1.8 1.63 2.2|stool 1.62 1.63 1.4|sofa 1.4 2.4 1.0|goal 1.7 1.8',
+  'Library Ladder|table 1.4|books 1.63 1.62 1.7|shelf 1.63 1.62 2.2|shelf 1.63 1.62 2.7|cabinet 1.63 1.62 3.1|shelf 1.63 1.62 2.4|shelf 1.63 1.62 1.7|books 1.63 1.62 1.3|goal 1.7 1',
+  'Pencil Thin|table 1.5|books 1.64 1.61 1.6|books 1.64 1.61 1.6|books 1.64 1.61 1.6|books 1.64 1.61 1.6|books 1.8 1.61 1.6|books 1.64 1.61 1.6|goal 1.4 1.6',
+  'Skyline|table 1.5|books 1.65 1.6 2|stool 1.65 1.6 1.2|cabinet 1.65 1.6 2.6|books 1.65 1.6 1.4|shelf 1.65 1.6 2.4|stool 1.65 1.6 1.4|cabinet 1.65 1.6 2.5|books 1.65 1.6 1.8|goal 1.3 2.2',
+  'Recital|piano 2.0|piano 2.3 1.9 2.0|stool 1.7 1.59 1.3|books 1.66 1.59 1.7|piano 1.45 1.8 2.0|shelf 1.8 1.59 2.8|chair 1.8 1.59 1.2|piano 1.45 1.8 2.0|goal 2 1.6',
+  'Final Exam|table 1.5|books 1.67 1.58 1.8|shelf 1.67 1.58 2.5|books 1.8 1.58 1.7|sofa 1.5 2.2 1.0|cabinet 1.8 1.78 2.7|stool 1.7 1.58 1.8|books 2.6 1.58 1.5|piano 1.45 1.8 2.0|books 2.5 1.58 1.7|goal 1.6 1.5',
+  'Toy Box|table 1.5|toybox 1.65 1.6 1.1|toybox 1.68 1.57 1.1|bed 1.4 2.4 .9|toybox 1.9 1.57 1.3|stool 1.68 1.57 1.5|toybox 1.68 1.57 0.8|sofa 1.7 2.4 1.0|toybox 1.9 1.57 1.2|goal 1.5 1.5',
+  'Bounce House|table 1.5|sofa 1.2 2.4 1.0|bed 1.8 2.4 .9|sofa 2 2.4 1.0|shelf 2 1.56 2.8|bed 1.5 2.4 .9|cabinet 2 1.56 2.8|sofa 1.6 2.4 1.0|bed 2 2.4 .9|goal 2 1.8',
+  'Balance Beam|table 1.8|stool 1.7 1.55 1.8|shelf 1.7 1.55 2.2|stool 1.7 1.55 1.8|shelf 1.7 1.55 2.4|books 1.8 1.55 2.0|shelf 1.7 1.55 2.6|stool 1.9 1.55 1.8|books 1.7 1.55 1.4|shelf 1.7 1.55 2.0|goal 1.9 1.5',
+  'Zig Zag|table 1.5|cabinet 1.71 1.54 2.6|toybox 1.71 1.54 1.0|books 1.71 1.54 2.2|toybox 1.8 1.54 1.0|cabinet 1.71 1.54 2.4|stool 1.8 1.54 1.4|shelf 1.71 1.54 2.7|toybox 1.71 1.54 1.0|books 1.71 1.54 2.0|goal 1.7 1.3',
+  'Long Jumps|table 1.8|table 2.4 1.7 1.8|table 2.5 1.6 1.7|stool 2.2 1.53 1.6|table 2.4 1.53 1.6|books 2.2 1.53 1.5|table 2.4 1.53 1.5|stool 2.3 1.53 1.4|goal 2.2 1.4',
+  'Tall Tower|table 1.3|toybox 1.73 1.52 1.2|books 1.73 1.52 1.8|stool 1.73 1.52 1.9|shelf 1.73 1.52 2.5|cabinet 1.73 1.52 3.1|bed 1.8 2.4 .9|books 1.9 1.52 2.0|shelf 1.73 1.52 2.7|cabinet 1.73 1.52 3.1|sofa 2 2.4 1.0|goal 1.8 2.0',
+  'Gauntlet|table 1.5|books 1.8 1.51 1.6|stool 1.9 1.51 1.6|bed 1.6 2.2 .9|cabinet 2 1.51 2.7|shelf 1.8 1.51 2.6|toybox 2 1.51 1.0|stool 1.74 1.51 1.7|books 2 1.51 1.6|sofa 1.7 2.2 1.0|books 2 1.51 2.0|goal 1.95 1.5',
+  'The Grand Tour|table 1.5|sofa 1.4 2.2 1.0|stool 1.9 1.5 1.6|counter 1.65 1.6 1.9|shelf 1.75 1.5 2.7|bed 1.7 2.4 .9|books 1.9 1.5 2.1|piano 1.45 1.8 2.0|stool 2.1 1.5 1.3|cabinet 1.75 1.5 2.6|bed 1.9 2.4 .9|books 2 1.5 1.8|stool 1.8 1.5 1.4|goal 1.9 1.8'
 ];
-const minWindow = d => Math.round(10 - 4 * d);
 const r2 = v => Math.round(v * 100) / 100;
 const CACHE = {};
+function layout(L) {
+  const parts = MAPS[L - 1].split('|'), world = Math.floor((L - 1) / PER), first = parts[1].split(' ');
+  const plats = [{ k: first[0], x0: -1.2, x1: 1, top: +first[1], bounce: 0 }];
+  for (const part of parts.slice(2)) {
+    const a = part.split(' '), k = a[0], goal = k === 'goal', x0 = plats[plats.length - 1].x1 + +a[1], w = goal ? 2.4 : +a[2];
+    plats.push({ k, x0: r2(x0), x1: r2(x0 + w), top: +a[goal ? 2 : 3], bounce: k === 'sofa' || k === 'bed' ? 1 : 0 });
+  }
+  return { L, world, name: WORLDS[world], title: parts[0], plats };
+}
 function genLevel(L) {
   L = clamp(L | 0, 1, LEVELS);
   if (CACHE[L]) return CACHE[L];
-  const rnd = rng32(L * 7919 + 13), world = Math.floor((L - 1) / 16), local = ((L - 1) % 16) / 15;
-  const d = clamp((L - 1) / (LEVELS - 1) * .75 + local * .25, 0, 1), minWin = minWindow(d);
-  const count = 6 + Math.round(d * 10 + local * 2), set = WORLDS[world].set;
-  const plats = [{ k: world === 1 ? 'counter' : 'table', x0: -1.2, x1: 1, top: world === 1 ? 1.9 : 1.5, bounce: 0 }];
-  let guard = 0;
-  while (plats.length <= count) {
-    const prev = plats[plats.length - 1], goal = plats.length === count;
-    let made = null;
-    for (let t = 0; t < 30 && !made; t++) {
-      let k = goal ? 'goal' : set[Math.floor(rnd() * set.length)];
-      if (!goal && L <= 3 && ['stool', 'books', 'cabinet', 'chair', 'bed', 'sofa'].includes(k) && !(L === 3 && k === 'sofa')) k = 'table';
-      if (!goal && k === prev.k && (t < 12 || rnd() < .5)) continue;
-      const K = goal ? { w: [2.4, 2.4], h: [1, 2.4] } : KINDS[k];
-      let w = K.w[0] + (K.w[1] - K.w[0]) * clamp(rnd() * .6 + (1 - d) * .6, 0, 1);
-      if (L <= 3 && !goal) w = Math.max(w, 2.4);
-      const top = K.h[0] + (K.h[1] - K.h[0]) * rnd();
-      const rise = L <= 3 ? .35 : .8 + d * .8;
-      if (top - prev.top > rise) continue;
-      const gap = L <= 3 ? .45 + rnd() * .35 : .4 + rnd() * (.8 + d * 1.1);
-      const x0 = prev.x1 + gap;
-      const cand = { k, x0: r2(x0), x1: r2(x0 + w), top: r2(top), bounce: K.bounce ? 1 : 0 };
-      if (checkPlatform([prev, cand], 0, minWin, .4)) made = cand;
-    }
-    if (!made) { // dependable fallback: a roomy table close to the previous height
-      const base = clamp(prev.top, 1.1, 2);
-      for (let t = 0; t < 24 && !made; t++) {
-        const gap = .5 + (t % 4) * .2, w = goal ? 2.4 : 2.4 + (t >> 2) * .15, x0 = prev.x1 + gap;
-        const cand = { k: goal ? 'goal' : 'table', x0: r2(x0), x1: r2(x0 + w), top: r2(base - (t % 3) * .2), bounce: 0 };
-        if (checkPlatform([prev, cand], 0, Math.min(minWin, 6), .4)) made = cand;
-      }
-    }
-    if (!made) { // the previous object left no way on: replace it
-      if (plats.length > 1 && ++guard < 40) { plats.pop(); continue; }
-      made = { k: goal ? 'goal' : 'table', x0: r2(prev.x1 + .6), x1: r2(prev.x1 + 3.4), top: prev.top, bounce: 0 };
-    }
-    plats.push(made);
-  }
-  // coins sit on a real flight path
+  const lv = layout(L), plats = lv.plats;
+  // coins sit on a real flight path, over every other jump
   const coins = [];
-  for (let i = 0; i < plats.length - 1; i++) {
-    if (rnd() > .55 && !(i === 0)) continue;
+  for (let i = 0; i < plats.length - 1; i += 2) {
     const st = restState(plats, i, (plats[i].x0 + plats[i].x1) / 2), m = plan(plats, st);
     if (!m) continue;
     const s = Object.assign({}, st); jump(s);
@@ -236,7 +238,33 @@ function genLevel(L) {
     if (ok) coins.push({ x: r2(s.x), y: r2(s.y + .6) });
   }
   const last = plats[plats.length - 1];
-  return CACHE[L] = { L, world, name: WORLDS[world].name, d, minWin, plats, coins, goalX: last.x0 + R.IN };
+  return CACHE[L] = Object.assign(lv, { coins, goalX: last.x0 + R.IN });
+}
+// square SVG of the whole route, read left to right, top row first
+const PV_COL = { table: '#8a5a36', counter: '#59616f', shelf: '#6d4527', sofa: '#d6483f', bed: '#3f78c4', chair: '#b5792f', books: '#2f9e84', stool: '#4a4f5c', tvstand: '#5a3d2b', washer: '#e8ebf0', piano: '#1d1a24', cabinet: '#7a4f9c', toybox: '#e8892a', goal: '#f4b81c' };
+function preview(L) {
+  const lv = layout(L), T = THEMES[lv.world], P = lv.plats;
+  // split into three rows of about equal length without cutting furniture
+  const total = P[P.length - 1].x1 - P[0].x0, rows = [[]];
+  for (const p of P) { const row = rows[rows.length - 1]; if (row.length && rows.length < 3 && (p.x0 + p.x1) / 2 - P[0].x0 > total / 3 * rows.length) rows.push([p]); else row.push(p); }
+  const W = Math.max(...rows.map(r => r[r.length - 1].x1 - r[0].x0)) + 1, H = W / 3;
+  const rect = (x, y, w, h, c) => '<rect x="' + r2(x) + '" y="' + r2(y) + '" width="' + r2(w) + '" height="' + r2(h) + '" fill="' + c + '"/>';
+  let s = '<svg viewBox="0 0 ' + r2(W) + ' ' + r2(W) + '" xmlns="http://www.w3.org/2000/svg">';
+  rows.forEach((row, ri) => {
+    const base = (ri + 1) * H - H * .12, k = Math.min(1.5, H * .8 / 3.6), x = v => (W - (row[row.length - 1].x1 - row[0].x0)) / 2 + v - row[0].x0, y = v => base - v * k;
+    s += rect(0, ri * H, W, H, T.wall) + rect(0, base, W, H * .12, T.floor);
+    for (const p of row) {
+      const w = p.x1 - p.x0, c = PV_COL[p.k], h = p.top * k, px = x(p.x0), py = y(p.top), leg = Math.min(.28, w * .16);
+      if (p.k === 'shelf') s += rect(px, py, w, .3 * k, c) + rect(px + .2, py + .3 * k, .18, .4 * k, c) + rect(px + w - .38, py + .3 * k, .18, .4 * k, c);
+      else if (p.k === 'table' || p.k === 'chair' || p.k === 'stool') s += rect(px, py, w, .34 * k, c) + rect(px + leg * .4, py, leg, h, c) + rect(px + w - leg * 1.4, py, leg, h, c) + (p.k === 'chair' ? rect(px, py - 1 * k, leg, 1 * k, c) : '');
+      else if (p.k === 'books') { for (let i = 0, n = Math.max(2, Math.round(p.top / .4)); i < n; i++) s += rect(px + (i % 2) * .14, py + i * h / n, w - .14, h / n - .08, i % 2 ? '#d9a02c' : c); }
+      else if (p.k === 'sofa' || p.k === 'bed') s += rect(px, py - (p.k === 'sofa' ? .6 : .2) * k, p.k === 'sofa' ? .45 : .3, h + .2 * k, c) + rect(px + w - (p.k === 'sofa' ? .45 : .3), py - .6 * k, p.k === 'sofa' ? .45 : .3, h + .6 * k, c) + rect(px, py, w, h * .72, c) + rect(px + .3, py, w - .6, .24 * k, '#fff');
+      else s += rect(px, py, w, h, c) + rect(px, py, w, .22 * k, 'rgba(255,255,255,.4)');
+      if (p.k === 'goal') s += rect(px + w - .35, py - 1.7 * k, .16, 1.7 * k, '#fff') + rect(px + w - 1.35, py - 1.7 * k, 1, .65 * k, '#1d1a24');
+    }
+    if (ri === 0) s += rect(x(0) - .28, y(row[0].top) - 1.15 * k, .56, 1.15 * k, '#2c86e8') + rect(x(0) - .13, y(row[0].top) - 1.4 * k, .26, .3 * k, '#fff');
+  });
+  return s + '</svg>';
 }
 const starsFor = falls => falls === 0 ? 3 : falls <= 2 ? 2 : 1;
 
@@ -398,7 +426,7 @@ function buildRoom(level) {
     const kind = (i + level.L) % 4, A = hex(T.a), B = hex(T.b);
     if (kind === 0) { // window
       const y = 3.1 + rnd() * .5; M.box(x - .1, y - .1, WZ, x + 2, y + 2.2, WZ + .07, trim); face(x, x + 1.9, y, y + 2.1, WZ + .08, [.78, .92, 1], [.38, .66, .96]);
-      M.ball(x + 1.45, y + 1.6, WZ + .03, .22, [1, .88, .4]); M.box(x + .92, y, WZ + .07, x + .98, y + 2.1, WZ + .13, trim); M.box(x, y + 1.02, WZ + .07, x + 1.9, y + 1.08, WZ + .13, trim);
+      for (let q = 0; q < 16; q++) { const a0 = q / 16 * TAU, a1 = (q + 1) / 16 * TAU, n = [0, 0, 1], c = [1, .9, .45], v = a => [x + 1.45 + .22 * Math.cos(a), y + 1.6 + .22 * Math.sin(a), WZ + .09]; M.v([x + 1.45, y + 1.6, WZ + .09], n, c); M.v(v(a0), n, c); M.v(v(a1), n, c); } M.box(x + .92, y, WZ + .07, x + .98, y + 2.1, WZ + .13, trim); M.box(x, y + 1.02, WZ + .07, x + 1.9, y + 1.08, WZ + .13, trim);
       M.box(x - .5, y - .3, WZ, x - .1, y + 2.4, WZ + .16, A); M.box(x + 2, y - .3, WZ, x + 2.4, y + 2.4, WZ + .16, A); M.box(x - .6, y + 2.4, WZ, x + 2.5, y + 2.5, WZ + .2, shade(A, .7));
     } else if (kind === 1) { // framed picture
       const y = 3.3 + rnd(), w = 1 + rnd() * .6; M.box(x, y, WZ, x + w, y + 1.1, WZ + .07, [.35, .22, .16]); face(x + .09, x + w - .09, y + .09, y + 1.01, WZ + .08, B, shade(B, 1.4));
@@ -609,7 +637,7 @@ function mount(el, ctx) {
     if (hud) { canvas.style.display = hud.style.display = msg.style.display = 'none'; }
     if (!mapWrap) {
       mapWrap = mk('div', 'mapwrap'); shop = mk('div', 'shopbar'); root.append(mapWrap, shop);
-      map = UI.levelSelect(mapWrap, { count: LEVELS, save, cols: 5, title: 'Bottle Flip', onPick: l => start(l) });
+      map = UI.levelSelect(mapWrap, { count: LEVELS, pack: PER, packs: WORLDS, preview, save, title: 'Bottle Flip', onPick: l => start(l) });
     } else { mapWrap.style.display = shop.style.display = ''; map.refresh(); }
     paintShopBar();
   }
@@ -684,7 +712,7 @@ function mount(el, ctx) {
     falls = 0; ck = null; coins = level.coins.map(c => ({ x: c.x, y: c.y, got: false })); got = 0;
     spawn();
     cam.x = st.x; cam.y = st.y;
-    hint = L <= 3; say(hint ? 'Tap to jump. Tap again in the air.' : level.name);
+    hint = L <= 3; say(hint ? 'Tap to jump. Tap again in the air.' : level.title);
     resize(); wake();
     return true;
   }
@@ -697,7 +725,7 @@ function mount(el, ctx) {
   }
   function say(t) { msg.textContent = t || ''; msg.classList.toggle('off', !t); }
   function paintHud() {
-    hudL.textContent = 'Level ' + level.L + (falls ? ' · falls ' + falls : '');
+    hudL.textContent = level.L + '. ' + level.title + (falls ? ' · falls ' + falls : '');
     hudC.innerHTML = '<span class="coin"></span>'; hudC.append(String(got));
     paintProg();
   }
@@ -902,6 +930,6 @@ Arcade.register({
   cover,
   mount,
   // pure logic, used by tests/bottle-flip.test.js
-  sim: { R, LEVELS, LOOKS, genLevel, restState, bounceState, jump, step, simMove, movesFrom, plan, checkPlatform, starsFor, buildRoom }
+  sim: { R, LEVELS, PER, LOOKS, preview, genLevel, restState, bounceState, jump, step, simMove, movesFrom, plan, checkPlatform, starsFor, buildRoom }
 });
 })();

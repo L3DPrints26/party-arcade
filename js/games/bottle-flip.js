@@ -4,124 +4,172 @@
 // Physics and level layouts are pure (testable in Node); drawing is a small hand-written WebGL renderer.
 
 /* ================= physics ================= */
-const R = { g: 21, J1: 8.4, J2: 8.2, B: 10.6, VX: 3.7, W1: 9, W2: 13, EDGE: .24, DT: 1 / 120, IN: .3, CM: .42, MID: .6, I: .15, MU: .65, E: .3 };
+// Arcs are in furniture units: a flat single jump goes about 3 units in 0.72 s.
+const R = { g: 26, J1: 9.35, J2: 9.12, B: 11.8, VX: 4.12, WMAX: 15, EDGE: .24, DT: 1 / 240, IN: .3, CM: .42, MID: .6, I: .15, SLU: .045, SLV: .06, LIFT: .1 };
 const PI = Math.PI, TAU = PI * 2, LEVELS = 40, PER = 8;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const wrap = a => a - TAU * Math.round(a / TAU);
-// outline of the bottle around its centre of mass (low, because of the water): [across, along]
-const HULL = [[-.27, -.42], [.27, -.42], [.29, .1], [.29, .38], [.11, .78], [-.11, .78], [-.29, .38], [-.29, .1]];
+// outline of the bottle around its resting centre of mass (low, because of the water): [across, along]
+const HULL = [[-.27, -.42], [.27, -.42], [.29, -.3], [.29, .1], [.29, .38], [.11, .78], [-.11, .78], [-.29, .38], [-.29, .1], [-.29, -.3]];
 
-// A real rigid body: (cx, cy) centre of mass, ang clockwise from upright, w clockwise spin.
+// A rigid body with water in it. (cx, cy) is the centre of mass, ang is clockwise from upright, w is clockwise spin.
+// (su, sv) is how far the sloshing water has dragged the centre of mass inside the bottle.
 // x and y are what the camera and renderer use (the bottle's base when it stands).
-function place(s) { const d = R.MID - R.CM; s.x = s.cx + d * Math.sin(s.ang); s.y = s.cy + d * Math.cos(s.ang) - R.MID; return s; }
+function place(s) {
+  const c = Math.cos(s.ang), n = Math.sin(s.ang), d = R.MID - R.CM - s.sv;
+  s.x = s.cx - s.su * c + d * n; s.y = s.cy + s.su * n + d * c - R.MID; return s;
+}
 function restState(plats, i, x) {
-  return place({ cx: x, cy: plats[i].top + R.CM, vx: 0, vy: 0, ang: 0, w: 0, air: false, ground: 0, still: 0, touch: 0, jumps: 0, plat: i, bounced: -1, dead: false, bonked: false, impact: 0 });
+  return place({ cx: x, cy: plats[i].top + R.CM, vx: 0, vy: 0, ang: 0, w: 0, su: 0, sv: 0, suv: 0, svv: 0, aim: null, base: plats[i].top, lift: 0, air: false, ground: 0, still: 0, touch: 0, jumps: 0, plat: i, bounced: -1, dead: false, bonked: false, done: false, impact: 0 });
 }
 const grounded = s => !s.air || s.ground > 0;
-function jump(s) {
-  if (s.dead) return false;
-  if (grounded(s)) { s.jumps = 1; s.vy = R.J1; s.w = R.W1; s.bounced = -1; s.cy += .04; }
-  else if (s.jumps < 2) { s.jumps = 2; s.vy = R.J2; s.w = R.W2; }
-  else return false;
-  s.vx = R.VX; s.air = true; s.ground = 0; s.still = 0; s.touch = 0; s.bonked = false; place(s); return true;
+function lowest(s) {
+  const c = Math.cos(s.ang), n = Math.sin(s.ang);
+  let y = 1e9;
+  for (const h of HULL) y = Math.min(y, s.cy - (h[0] - s.su) * n + (h[1] - s.sv) * c);
+  return y;
 }
-// push the body out of something along (nx, ny) at world point (px, py)
-function impulse(s, px, py, nx, ny) {
-  const rx = px - s.cx, ry = py - s.cy, om = -s.w;
-  const vx = s.vx - om * ry, vy = s.vy + om * rx, vn = vx * nx + vy * ny;
-  if (vn >= 0) return 0;
-  const rn = rx * ny - ry * nx, j = -(1 + (vn < -2.5 ? R.E : 0)) * vn / (1 + rn * rn / R.I);
-  s.vx += j * nx; s.vy += j * ny; s.w -= rn * j / R.I;
-  const tx = -ny, ty = nx, om2 = -s.w, vt = (s.vx - om2 * ry) * tx + (s.vy + om2 * rx) * ty, rt = rx * ty - ry * tx;
-  const jt = clamp(-vt / (1 + rt * rt / R.I), -R.MU * j, R.MU * j);
-  s.vx += jt * tx; s.vy += jt * ty; s.w -= rt * jt / R.I;
-  return -vn;
+// Launch spin is chosen so the bottle comes round to upright by the time it is back at take-off height.
+function launch(s, vy) {
+  const h = Math.max(0, s.cy - s.base - R.CM), t = (vy + Math.sqrt(vy * vy + 2 * R.g * h)) / R.g;
+  s.aim = TAU * Math.ceil((s.ang + 2.8) / TAU);
+  s.w = clamp((s.aim - s.ang) / (t * .84), 5, R.WMAX);
+  s.vy = vy; s.vx = R.VX; s.air = true; s.ground = 0; s.still = 0; s.touch = 0; s.bonked = false;
+}
+function jump(s) {
+  if (s.dead || s.done) return false;
+  if (grounded(s)) { s.jumps = 1; s.bounced = -1; s.base = lowest(s); s.lift = R.LIFT; s.cy += .04; launch(s, R.J1); }
+  else if (s.jumps < 2) { s.jumps = 2; s.lift = 0; launch(s, R.J2); }
+  else return false;
+  place(s); return true;
 }
 // one fixed step. Returns null, 'hit', 'bonk', 'bounce', 'floor', or 'land' / 'goal' once it has come to rest.
 function step(s, plats) {
   if (!s.air) return null;
-  const dt = R.DT;
+  const dt = R.DT, touching = s.ground > 0;
   let ca = Math.cos(s.ang), sa = Math.sin(s.ang);
-  const was = HULL.map(h => [s.cx + h[0] * ca + h[1] * sa, s.cy - h[0] * sa + h[1] * ca]);
-  s.vy -= R.g * dt; s.cx += s.vx * dt; s.cy += s.vy * dt; s.ang += s.w * dt; s.w *= 1 - .35 * dt;
-  s.ground = Math.max(0, s.ground - dt);
-  // a small nudge toward upright on the way down, so a well-timed flip can stick
-  if (!s.dead && !s.bonked && s.vy < 0 && !s.ground) { const a = wrap(s.ang); if (Math.abs(a) < .9) { s.w -= a * 55 * dt; s.w *= 1 - 7 * dt; } }
+  // water: runs to the low side when resting on something, floats back to centre in free fall
+  s.suv += (((touching ? R.SLU * sa : 0) - s.su) * 130 - s.suv * 10) * dt;
+  s.svv += (((touching ? R.SLV * (1 - ca) : 0) - s.sv) * 130 - s.svv * 10) * dt;
+  const du = s.suv * dt, dv = s.svv * dt;
+  const ox = s.cx, oy = s.cy, ou = s.su, ov = s.sv, oc = ca, on = sa; // last pose, to tell a top hit from a side hit
+  s.su += du; s.sv += dv;
+  if (touching) { s.cx += du * ca + dv * sa; s.cy += -du * sa + dv * ca; } // the shell stays put, the weight moves
+  s.vy -= R.g * dt; s.cx += s.vx * dt; s.cy += s.vy * dt; s.ang += s.w * dt;
+  s.ground = Math.max(0, s.ground - dt); s.lift = Math.max(0, s.lift - dt);
+  // as the flip comes round on the way down the water spreads out and soaks up the spin
+  if (s.aim != null && !s.dead && s.vy < 0) { const err = s.aim - s.ang; if (Math.abs(err) < 1.1) s.w += (err * 130 - s.w * 18) * dt; }
   ca = Math.cos(s.ang); sa = Math.sin(s.ang);
-  let hit = 0, bonk = false, contact = false, floor = false, bounce = false, dx = 0, dy = 0;
+  const C = [];
+  let floor = false, wall = false;
+  const add = (px, py, nx, ny, depth, i) => C.push({ rx: px - s.cx, ry: py - s.cy, nx, ny, depth, i, jn: 0, jt: 0, out: 0 });
+  // just after take-off the surface it left cannot snag the turning bottle
+  const leaving = p => s.lift > 0 && Math.abs(p.top - s.base) < .08;
   const from = Math.max(0, s.plat - 1);
-  const push = (px, py, nx, ny, depth, i) => {
-    contact = true;
-    const v = impulse(s, px, py, nx, ny);
-    if (v > hit) hit = v;
-    if (Math.abs(nx * depth) > Math.abs(dx)) dx = nx * depth;
-    if (Math.abs(ny * depth) > Math.abs(dy)) dy = ny * depth;
-    if (ny > .7 && i >= 0) s.plat = i;
-    return v;
-  };
   for (let k = 0; k < HULL.length; k++) {
-    const h = HULL[k], px = s.cx + h[0] * ca + h[1] * sa, py = s.cy - h[0] * sa + h[1] * ca;
-    if (py <= 0) { floor = true; push(px, 0, 0, 1, -py, -1); continue; }
+    const u = HULL[k][0] - s.su, v = HULL[k][1] - s.sv, px = s.cx + u * ca + v * sa, py = s.cy - u * sa + v * ca;
+    if (py <= 0) { floor = true; add(px, py, 0, 1, -py, -1); continue; }
     for (let i = from; i < plats.length; i++) {
       const p = plats[i], x0 = p.x0 - R.EDGE, x1 = p.x1 + R.EDGE;
       if (x0 > s.cx + 1.2) break;
       if (px < x0 || px > x1 || py > p.top || (p.k === 'shelf' && py < p.top - .3)) continue;
-      const o = was[k];
-      if (o[1] >= p.top - .02 || p.top - py < .12) {
-        const v = push(px, py, 0, 1, p.top - py, i);
-        if (p.bounce && !s.dead && s.bounced !== i && v > 3) bounce = i + 1;
-      } else if (o[0] <= x0 + .02) { if (push(px, py, -1, 0, px - x0, i) > 1.5) bonk = true; }
-      else if (o[0] >= x1 - .02) push(px, py, 1, 0, x1 - px, i);
-      else push(px, py, 0, 1, p.top - py, i);
+      const a = HULL[k][0] - ou, b = HULL[k][1] - ov, o = [ox + a * oc + b * on, oy - a * on + b * oc];
+      if (o[1] >= p.top - .02 || p.top - py < .1) { if (!leaving(p)) add(px, py, 0, 1, p.top - py, i); }
+      else if (o[0] <= x0 + .02) { add(px, py, -1, 0, px - x0, i); wall = true; }
+      else if (o[0] >= x1 - .02) add(px, py, 1, 0, x1 - px, i);
+      else add(px, py, 0, 1, p.top - py, i);
     }
   }
   // furniture corners poking into the side or base, so it can teeter on an edge and fall off
   for (let i = from; i < plats.length; i++) {
     const p = plats[i];
     if (p.x0 > s.cx + 1.6) break;
+    if (leaving(p) || s.cy - p.top > .6) continue;
     for (let e = 0; e < 2; e++) {
       const qx = e ? p.x1 + R.EDGE : p.x0 - R.EDGE, rx = qx - s.cx, ry = p.top - s.cy;
-      const u = rx * ca - ry * sa, v = rx * sa + ry * ca;
+      const u = rx * ca - ry * sa + s.su, v = rx * sa + ry * ca + s.sv;
       if (Math.abs(u) >= .28 || v <= -.42 || v >= .4) continue;
-      const du = .28 - Math.abs(u), dl = v + .42, dh = .4 - v;
+      const side = .28 - Math.abs(u), lo = v + .42, hi = .4 - v;
       let nu = 0, nv = 0, depth;
-      if (du < dl && du < dh) { nu = u > 0 ? -1 : 1; depth = du; } else if (dl < dh) { nv = 1; depth = dl; } else { nv = -1; depth = dh; }
-      const nx = nu * ca + nv * sa, ny = -nu * sa + nv * ca;
-      push(qx, p.top, nx, ny, depth, i);
+      if (side < lo && side < hi) { nu = u > 0 ? -1 : 1; depth = side; } else if (lo < hi) { nv = 1; depth = lo; } else { nv = -1; depth = hi; }
+      add(qx, p.top, nu * ca + nv * sa, -nu * sa + nv * ca, depth, i);
     }
   }
-  s.cx += dx * .5; s.cy += dy * .5;
-  if (contact) {
-    s.ground = .09; s.touch += dt; s.w *= 1 - 2.2 * dt; s.vx *= 1 - 1.2 * dt;
-    if (hit > 1.5) s.bonked = false;
+  let hit = 0, bounce = -1;
+  // landing flat: both corners of the base touch together, not one a sliver before the other
+  if (!touching && C.length) for (const i of new Set(C.filter(c => c.ny > .9 && c.i >= 0).map(c => c.i))) {
+    for (let k = 0; k < HULL.length; k++) {
+      const u = HULL[k][0] - s.su, v = HULL[k][1] - s.sv, px = s.cx + u * ca + v * sa, py = s.cy - u * sa + v * ca, p = plats[i];
+      if (py > p.top && py < p.top + .035 && px >= p.x0 - R.EDGE && px <= p.x1 + R.EDGE) add(px, py, 0, 1, 0, i);
+    }
   }
-  if (floor && !s.dead) { s.dead = true; s.ground = 0; place(s); return 'floor'; }
-  if (bounce) { s.bounced = bounce - 1; s.plat = bounce - 1; s.vy = R.B; s.vx = R.VX; s.w = R.W1; s.jumps = 1; s.ground = 0; s.touch = 0; place(s); return 'bounce'; }
-  const slow = s.ground > 0 && Math.abs(s.vx) < .3 && Math.abs(s.vy) < .5 && Math.abs(s.w) < .6;
+  if (C.length) {
+    const soft = C.some(c => c.i >= 0 && plats[c.i].bounce), tilt = Math.abs(wrap(s.ang)), upright = tilt < .85;
+    for (const c of C) {
+      const vn = (s.vx + s.w * c.ry) * c.nx + (s.vy - s.w * c.rx) * c.ny;
+      if (-vn > hit) hit = -vn;
+      if (c.i >= 0 && c.ny > .7) {
+        s.plat = c.i;
+        if (plats[c.i].bounce && !s.dead && s.bounced !== c.i && vn < -3) bounce = c.i;
+        if (plats[c.i].k === 'goal' && !s.dead) s.done = true;
+      }
+      if (vn < -2) c.out = -vn * (soft ? (upright ? .16 : .34) : (upright ? .04 : .22));
+    }
+    // first touch of a flight: the water slams down and eats most of the motion, more so on its base
+    const slam = !touching && hit > 1.5 && C.some(c => c.ny > .7);
+    if (slam) { s.suv += clamp(s.vx * .12, -.5, .5); s.svv -= .35; s.w *= upright ? .3 : .6; s.vx *= upright ? .25 : .7; }
+    const mu = soft ? .95 : tilt > 1 ? .38 : .6;
+    for (let it = 0; it < 8; it++) for (const c of C) {
+      const rn = c.rx * c.ny - c.ry * c.nx;
+      const vn = (s.vx + s.w * c.ry) * c.nx + (s.vy - s.w * c.rx) * c.ny;
+      const jn = Math.max(0, c.jn + (c.out - vn) / (1 + rn * rn / R.I)), a = jn - c.jn;
+      c.jn = jn; s.vx += a * c.nx; s.vy += a * c.ny; s.w -= rn * a / R.I;
+      const tx = -c.ny, ty = c.nx, rt = c.rx * ty - c.ry * tx;
+      const vt = (s.vx + s.w * c.ry) * tx + (s.vy - s.w * c.rx) * ty;
+      const jt = clamp(c.jt - vt / (1 + rt * rt / R.I), -mu * c.jn, mu * c.jn), b = jt - c.jt;
+      c.jt = jt; s.vx += b * tx; s.vy += b * ty; s.w -= rt * b / R.I;
+    }
+    if (slam) { s.w *= upright ? .3 : .75; if (upright) { s.vx *= .4; s.w += 4.2 * Math.max(0, 1 - tilt / .5); } }
+    let dx = 0, dy = 0;
+    for (const c of C) {
+      const d = Math.max(0, c.depth - .003) * .3;
+      if (Math.abs(c.nx * d) > Math.abs(dx)) dx = c.nx * d;
+      if (Math.abs(c.ny * d) > Math.abs(dy)) dy = c.ny * d;
+    }
+    s.cx += dx; s.cy += dy;
+    s.ground = .09; s.touch += dt; s.w *= 1 - 3.2 * dt; s.vx *= 1 - (soft ? 4 : 1) * dt;
+    if (hit > 1.5) s.aim = null;
+  }
+  if (floor && !s.dead) { s.dead = true; s.ground = 0; s.aim = null; place(s); return 'floor'; }
+  if (bounce >= 0) {
+    s.bounced = bounce; s.plat = bounce; s.jumps = 1; s.base = plats[bounce].top; s.lift = R.LIFT;
+    launch(s, R.B); s.impact = hit; place(s); return 'bounce';
+  }
+  const slow = s.ground > 0 && Math.abs(s.vx) < .2 && Math.abs(s.vy) < .4 && Math.abs(s.w) < .3;
   s.still = slow ? s.still + dt : 0;
   place(s);
-  if (s.still > .14 || s.touch > 3) {
-    s.air = false; s.vx = s.vy = s.w = 0; s.jumps = 0; s.bonked = false;
+  if (s.still > .16 || s.touch > 2.5) {
+    s.air = false; s.vx = s.vy = s.w = s.suv = s.svv = 0; s.jumps = 0; s.aim = null; s.bonked = false;
     if (s.dead) return null;
     return plats[s.plat] && plats[s.plat].k === 'goal' ? 'goal' : 'land';
   }
-  if (bonk && !s.bonked) { s.bonked = true; s.impact = hit; return 'bonk'; }
-  if (hit > 1.6) { s.impact = hit; return 'hit'; }
+  if (wall && hit > 1.5 && !s.bonked) { s.bonked = true; s.impact = hit; return 'bonk'; }
+  if (hit > 2) { s.impact = hit; return 'hit'; }
   return null;
 }
 
 /* ---- move search (used by the generator and the tests) ---- */
-const K0 = 3, K1 = 70; // second tap measured in 1/60 s after the move starts
+const K0 = 3, K1 = 66, SUB = Math.round(1 / 60 / R.DT); // second tap measured in 1/60 s after the move starts
 function simMove(plats, start, k) {
   const s = Object.assign({}, start);
   if (!s.air) jump(s);
-  const tapAt = k == null ? -1 : k * 2;
-  for (let n = 0; n < 600; n++) {
+  const tapAt = k == null ? -1 : k * SUB;
+  for (let n = 0; n < 1200; n++) {
     if (n === tapAt) jump(s);
     const e = step(s, plats);
-    if (e && e !== 'hit' && e !== 'bonk') return { e, plat: s.plat, x: s.x, y: s.y, n };
+    if (e && e !== 'hit' && e !== 'bonk') return { e, plat: s.plat, x: s.x, y: s.y, ang: s.ang, n };
   }
-  return { e: 'floor', plat: -1, x: s.x, y: 0, n: 600 };
+  return { e: 'floor', plat: -1, x: s.x, y: 0, ang: s.ang, n: 1200 };
 }
 const good = (r, start) => (r.e === 'land' || r.e === 'goal' || r.e === 'bounce') && (r.plat > start.plat || (r.plat === start.plat && r.x > start.x + .4));
 // All usable windows from a state: [{k0,k1,plat}] plus whether a single jump works.
@@ -129,7 +177,7 @@ function movesFrom(plats, start) {
   const one = simMove(plats, start, null), wins = [];
   let w = null;
   for (let k = K0; k <= K1; k++) {
-    const r = simMove(plats, start, k), ok = good(r, start) && r.n > k * 2;
+    const r = simMove(plats, start, k), ok = good(r, start) && r.n > k * SUB;
     if (ok && w && w.plat === r.plat) w.k1 = k;
     else { w = ok ? { k0: k, k1: k, plat: r.plat } : null; if (w) wins.push(w); }
   }
@@ -140,7 +188,7 @@ function hasMove(plats, start, minWin) {
   let run = 0;
   for (let k = K0; k <= K1; k++) {
     const r = simMove(plats, start, k);
-    if (good(r, start) && r.n > k * 2) { if (++run >= minWin) return true; } else run = 0;
+    if (good(r, start) && r.n > k * SUB) { if (++run >= minWin) return true; } else run = 0;
   }
   return false;
 }
@@ -153,7 +201,7 @@ function plan(plats, start) {
   const w = fwd || best(m.wins);
   return w ? { k: (w.k0 + w.k1) >> 1, win: width(w), k0: w.k0, k1: w.k1 } : (m.one ? { k: null, win: 99 } : null);
 }
-const bounceState = (plats, i, x) => { const s = restState(plats, i, x); s.air = true; s.jumps = 1; s.cy += .04; s.vy = R.B; s.vx = R.VX; s.w = R.W1; s.bounced = i; return place(s); };
+const bounceState = (plats, i, x) => { const s = restState(plats, i, x); s.jumps = 1; s.cy += .04; s.lift = R.LIFT; s.bounced = i; launch(s, R.B); return place(s); };
 // Every spot you can stand on plats[i] must have a way forward.
 function checkPlatform(plats, i, minWin, dx) {
   const p = plats[i], a = p.x0 + R.IN, b = p.x1 - R.IN, n = Math.max(1, Math.ceil((b - a) / (dx || .2)));
@@ -186,7 +234,7 @@ const MAPS = [
   'High and Low|counter 1.9|shelf 1.48 1.77 2.8|chair 1.48 1.77 1.1|shelf 1.48 1.77 2.4|stool 1.55 1.7 1.4|cabinet 1.48 1.77 2.6|chair 1.48 1.77 1.1|goal 1.3 1.9',
   'Tip Toe|counter 1.9|stool 1.7 1.7 2|stool 1.55 1.7 1.6|stool 1.55 1.7 1.2|stool 1.55 1.7 1.6|stool 1.55 1.7 1.8|counter 1.49 1.76 1.9|goal 1.2 1.5',
   'Rush Order|counter 1.9|counter 1.75 1.75 1.9|stool 1.55 1.7 1.5|shelf 1.5 1.75 2.5|washer 1.5 1.75 1.7|chair 1.5 1.75 1|cabinet 1.5 1.75 2.5|counter 1.7 1.75 1.7|stool 1.55 1.7 1.3|goal 1.2 1.7',
-  'Big Bed|table 1.5|bed 0.8 3.4 .9|table 1.4 2 1.6|bed 1 3.2 .9|shelf 1.25 2 2.4|bed 1 3 .9|goal 1.2 1.8',
+  'Big Bed|table 1.5|bed 0.8 3.4 .9|table 1.4 2 1.6|bed 1 3.2 .9|shelf 1.25 2 2.4|bed 1 3 .9|goal 1.5 1.8',
   'Trampoline|table 1.4|bed 0.9 2.8 .9|shelf 1.8 2 2.8|bed 1.2 2.8 .9|cabinet 1.8 1.9 2.8|bed 1.2 2.8 .9|shelf 1.8 1.8 3.0|goal 1.4 1.8',
   'Bunk Hop|table 1.5|bed 1 2.8 1.0|bed 1.4 2.8 1.0|bed 1.8 2.6 1.0|bed 2 2.6 1.0|goal 1.8 1.4',
   'Toy Steps|table 1.2|toybox 2.44 1.71 0.9|toybox 1.54 1.71 1.3|books 1.54 1.71 1.7|books 1.54 1.71 2.1|books 1.54 1.71 2.4|bed 1.3 2.8 .9|toybox 1.54 1.71 1.2|goal 1.1 1.5',
@@ -229,12 +277,14 @@ function genLevel(L) {
   // coins sit on a real flight path, over every other jump
   const coins = [];
   for (let i = 0; i < plats.length - 1; i += 2) {
-    const st = restState(plats, i, (plats[i].x0 + plats[i].x1) / 2), m = plan(plats, st);
-    if (!m) continue;
+    const st = restState(plats, i, (plats[i].x0 + plats[i].x1) / 2);
+    // the first tap timing that moves on (a full search here would make levels slow to open)
+    const k = [null, 20, 28, 12, 36, 6, 44, 16, 24, 32, 40].find(t => good(simMove(plats, st, t), st));
+    if (k === undefined) continue;
     const s = Object.assign({}, st); jump(s);
-    const at = m.k == null ? 40 : m.k * 2 + 38;
+    const at = k == null ? 80 : k * SUB + 76;
     let ok = true;
-    for (let n = 0; n < at; n++) { if (m.k != null && n === m.k * 2) jump(s); const e = step(s, plats); if (e && e !== 'hit') { ok = false; break; } }
+    for (let n = 0; n < at; n++) { if (k != null && n === k * SUB) jump(s); const e = step(s, plats); if (e && e !== 'hit') { ok = false; break; } }
     if (ok) coins.push({ x: r2(s.x), y: r2(s.y + .6) });
   }
   const last = plats[plats.length - 1];
@@ -758,7 +808,8 @@ function mount(el, ctx) {
     if (e === 'hit' || e === 'bonk') {
       const hard = clamp((st.impact - 1.6) / 9, 0, 1);
       settle = 0; squashV = -1 - hard * 3; sloshV += 3 + hard * 7;
-      if (hard > .15 || e === 'bonk') { sfx(e === 'bonk' ? 'bad' : 'place'); for (let i = 0; i < 6; i++) puff(st.x, st.y + .1, [1, 1, 1]); }
+      if (plats[st.plat].bounce) squashV *= 1.7;
+      if (hard > .15 || e === 'bonk') { sfx(e === 'bonk' ? 'bad' : plats[st.plat].bounce ? 'tap' : 'place'); for (let i = 0; i < 6; i++) puff(st.x, st.y + .1, [1, 1, 1]); }
     } else if (e === 'land' || e === 'goal') {
       settle = 0;
       const a = Math.abs(wrap(st.ang)), up = a < .2, cap = a > PI - .3;

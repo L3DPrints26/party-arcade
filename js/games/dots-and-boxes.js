@@ -87,59 +87,105 @@ function aiMove(s, p, diff) {
   return { l: rpick(free) };
 }
 
-// procedural textures: tiny inline SVGs, so there are no image files to load
-function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
-function grain(base, rgb, freq, strength, bias) {
-  const f = '<filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="' + freq + '" numOctaves="3" seed="7" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ' + rgb[0] + ' 0 0 0 0 ' + rgb[1] + ' 0 0 0 0 ' + rgb[2] + ' ' + strength + ' 0 0 0 ' + bias + '"/></filter>';
-  return tex(320, 320, f + '<rect width="320" height="320" fill="' + base + '"/><rect width="320" height="320" filter="url(#n)"/>');
+/* Undo against the computer. The snapshots live in the state, so the host stays in charge. */
+function withUndo(G) {
+  const init = G.init, action = G.action;
+  G.init = function (players, opts) {
+    const s = init.call(this, players, opts);
+    if (players.length === 2 && players.filter(p => !p.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+    return s;
+  };
+  G.action = function (s, p, a) {
+    if (a && a.k === 'undo') {
+      if (!s.un || !s.un.length || p !== s.hu || s.turn !== p || s.over) return null;
+      const back = JSON.parse(s.un.pop()); back.un = s.un; return back;
+    }
+    const un = s.un;
+    if (!un || p !== s.hu) return action.call(this, s, p, a);
+    delete s.un; const snap = JSON.stringify(s); s.un = un;
+    const out = action.call(this, s, p, a);
+    if (out) { out.un = un; un.push(snap); if (un.length > 20) un.shift(); }
+    return out;
+  };
 }
-const DESK = grain('#5d3c24', [.14, .07, .02], '.004 .07', 2.2, -.7), PAPER = grain('#f7f3e6', [.45, .4, .3], '.6', .55, -.2);
+/* Corner tools: Undo against the computer, and one button that holds the on-screen settings. */
+const TOOLCSS = '.pa-tools{position:absolute;right:8px;bottom:8px;z-index:5;display:flex;gap:8px;font:700 14px/1 system-ui,sans-serif}' +
+  '.pa-tools button{min-width:44px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(12,14,24,.72);color:#fff;font:inherit;cursor:pointer}' +
+  '.pa-tools button:disabled{opacity:.35;cursor:default}.pa-tools svg{width:20px;height:20px;display:block;margin:auto}' +
+  '.pa-tools .pa-pop{position:absolute;right:0;bottom:52px;display:grid;gap:6px;padding:8px;border-radius:16px;background:rgba(12,14,24,.96);box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap}' +
+  '.pa-tools .pa-pop[hidden]{display:none}.pa-tools .pa-pop button{display:flex;align-items:center;justify-content:space-between;gap:18px;text-align:left}' +
+  '.pa-tools .pa-pop b{color:#ffd54a}.side>.pa-tools{left:8px;right:auto}.side>.pa-tools .pa-pop{left:0;right:auto}';
+if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(TOOLCSS);
+// defs: [{ id, label, def, choices?: [[value, label]] }]. Returns { v: current values, state(s) }.
+function cornerTools(root, ctx, defs, changed) {
+  const v = {}, box = document.createElement('div');
+  box.className = 'pa-tools';
+  const btn = (parent, text, label) => { const b = document.createElement('button'); b.type = 'button'; if (text) b.textContent = text; if (label) b.setAttribute('aria-label', label); parent.appendChild(b); return b; };
+  const undo = btn(box, 'Undo');
+  undo.className = 'pa-undo'; undo.style.display = 'none';
+  undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
+  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  if (defs.length) {
+    const gear = btn(box, '', 'Settings');
+    gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
+    const pop = document.createElement('div'); pop.className = 'pa-pop'; pop.hidden = true; box.appendChild(pop);
+    gear.onclick = () => { ctx.sfx('tap'); pop.hidden = !pop.hidden; };
+    defs.forEach(d => {
+      const list = d.choices || [[true, 'On'], [false, 'Off']], b = btn(pop, '');
+      const name = document.createElement('span'), val = document.createElement('b');
+      name.textContent = d.label; b.append(name, val);
+      const paint = () => { const hit = list.find(c => c[0] === v[d.id]) || list[0]; val.textContent = hit[1]; };
+      b.onclick = () => { const i = list.findIndex(c => c[0] === v[d.id]); v[d.id] = list[(i + 1) % list.length][0]; if (ctx.save) ctx.save.set(d.id, v[d.id]); paint(); ctx.sfx('tap'); if (changed) changed(); };
+      paint();
+    });
+  }
+  root.appendChild(box);
+  if (!root.style.position && getComputedStyle(root).position === 'static') root.style.position = 'relative';
+  return { v, state(s) { undo.style.display = s.un && !s.over ? '' : 'none'; undo.disabled = !(s.un && s.un.length && s.turn === s.hu && ctx.isMine(s.turn)); } };
+}
+const ART = 'img/sprites/dots-and-boxes/';
 const CSS = `
-.g-dots-and-boxes{background:linear-gradient(rgba(10,8,14,.5),rgba(10,8,14,.22) 45%,rgba(10,8,14,.45)),${DESK};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
+.g-dots-and-boxes{position:relative;background:radial-gradient(120% 90% at 50% 45%,#1f93a8 0,#0f5d75 55%,#062c3c 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#fff}
 .g-dots-and-boxes .db-bar{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:460px}
-.g-dots-and-boxes .db-chip{flex:1 1 40%;display:flex;align-items:center;gap:8px;min-width:0;padding:7px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
-.g-dots-and-boxes .db-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
-.g-dots-and-boxes .dot{width:16px;height:16px;border-radius:50%;flex:none;border:2px solid #fff}
-.g-dots-and-boxes .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
-.g-dots-and-boxes .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
-.g-dots-and-boxes .sc{margin-left:auto;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.g-dots-and-boxes .db-chip{flex:1 1 40%;display:flex;align-items:center;gap:8px;min-width:0;padding:6px 12px;border-radius:16px;background:rgba(0,20,30,.4);border:3px solid transparent;transition:transform .2s,background .2s}
+.g-dots-and-boxes .db-chip.on{background:var(--pc);border-color:#fff;transform:scale(1.04);box-shadow:0 6px 18px rgba(0,10,20,.5)}
+.g-dots-and-boxes .dot{width:12px;height:30px;border-radius:6px;flex:none;box-shadow:0 0 0 2px #fff,inset 3px 0 3px rgba(255,255,255,.45)}
+.g-dots-and-boxes .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:15px}
+.g-dots-and-boxes .sc{margin-left:auto;font-weight:900;font-size:24px;font-variant-numeric:tabular-nums}
 .g-dots-and-boxes .sc.pop{animation:dbpop .35s ease}
-.g-dots-and-boxes .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
-.g-dots-and-boxes .pad{position:relative;flex:none;border-radius:4px 4px 8px 8px;background:linear-gradient(90deg,transparent 5.2%,rgba(214,70,70,.45) 5.2% 5.55%,transparent 5.55%),repeating-linear-gradient(transparent 0 21px,rgba(70,130,205,.2) 21px 22px),linear-gradient(115deg,rgba(255,255,255,.35),rgba(0,0,0,.07)),${PAPER};box-shadow:0 2px 0 #e3dcc6,0 4px 0 #cbc3aa,1px 6px 0 #ece6d3,0 18px 30px rgba(0,0,0,.55);padding:2.5%;box-sizing:border-box;margin-top:8px}
-.g-dots-and-boxes .pad::before{content:"";position:absolute;left:3%;right:3%;top:-9px;height:20px;pointer-events:none;background:radial-gradient(circle at 50% 15px,#3a322a 0 3px,transparent 3.5px) 0 0/22px 20px repeat-x}
-.g-dots-and-boxes .pad::after{content:"";position:absolute;left:3%;right:3%;top:-9px;height:16px;pointer-events:none;background:linear-gradient(90deg,transparent 0 8px,#5d636b 8px,#f1f4f7 10.5px,#7c838c 13px,transparent 13px) 0 0/22px 16px repeat-x;border-radius:6px}
+.g-dots-and-boxes .msg{font-size:16px;font-weight:800;min-height:22px;text-align:center}
+.g-dots-and-boxes .pad{flex:none;border-radius:18px;background:linear-gradient(135deg,#fffaf0,#f6ead0 60%,#e6d6b2);box-shadow:inset 0 2px 1px #fff,0 3px 0 #dccba4,0 8px 0 #bfa97c,0 24px 34px rgba(0,15,25,.55);padding:2%;box-sizing:border-box;margin-bottom:8px}
 .g-dots-and-boxes svg{display:block;width:100%;height:100%;overflow:visible}
 .g-dots-and-boxes .hit:focus{outline:none}
-.g-dots-and-boxes .base{stroke:rgba(70,70,80,.16);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:3 9;fill:none}
-.g-dots-and-boxes .ln{stroke-width:8;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0;fill:none}
-.g-dots-and-boxes .ln.draw{animation:dbdraw .26s ease-out}
-.g-dots-and-boxes .ln.hov{stroke-width:8;opacity:.5}
+.g-dots-and-boxes .base{stroke:#d9c9a3;stroke-width:9;stroke-linecap:round;fill:none}
+.g-dots-and-boxes .ln{transform-box:fill-box;transform-origin:center;pointer-events:none}
+.g-dots-and-boxes .ln.draw{animation:dbdrop .34s cubic-bezier(.3,1.5,.5,1)}
 .g-dots-and-boxes .hit{fill:transparent;cursor:pointer}
 .g-dots-and-boxes .hit.done{cursor:default}
 .g-dots-and-boxes .bx{transform-box:fill-box;transform-origin:center}
-.g-dots-and-boxes .bx.fill{animation:dbfill .38s cubic-bezier(.2,1.4,.4,1)}
-.g-dots-and-boxes .pt{fill:#1f2128}
-.g-dots-and-boxes .mark{stroke:#ffe14d;stroke-opacity:.6;stroke-width:24;stroke-linecap:round}
-.g-dots-and-boxes .bx text{paint-order:stroke;stroke:#f7f3e6;stroke-width:9;font:700 44px "Segoe Print","Bradley Hand",cursive;text-anchor:middle;dominant-baseline:central}
+.g-dots-and-boxes .bx.fill{animation:dbfill .42s cubic-bezier(.2,1.5,.4,1) .12s backwards}
+.g-dots-and-boxes .bx text{fill:#fff;font:900 46px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}
+.g-dots-and-boxes .mark{stroke-width:50;stroke-linecap:round;animation:dbmark 1s ease-in-out infinite}
 .g-dots-and-boxes .shake{animation:dbshake .25s ease}
-@keyframes dbdraw{from{stroke-dashoffset:100;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
-@keyframes dbfill{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
-@keyframes dbpop{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+@keyframes dbdrop{from{transform:scale(1.5) translateY(-14px);opacity:0}to{transform:none;opacity:1}}
+@keyframes dbfill{from{transform:scale(.1) rotate(-40deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes dbmark{0%,100%{opacity:.95}50%{opacity:.35}}
+@keyframes dbpop{0%{transform:scale(1)}40%{transform:scale(1.4)}100%{transform:scale(1)}}
 @keyframes dbshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 /* short, wide screens (phone sideways): players and status on the left, board on the right */
-.g-dots-and-boxes.side{display:grid;grid-template-columns:190px auto;grid-template-rows:1fr auto auto auto 1fr;justify-content:center;column-gap:12px;row-gap:6px;padding:4px}
+.g-dots-and-boxes.side{display:grid;grid-template-columns:190px auto;grid-template-rows:1fr auto auto 1fr;justify-content:center;column-gap:12px;row-gap:6px;padding:4px}
 .g-dots-and-boxes.side>.db-bar{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap}
+.g-dots-and-boxes.side>.db-bar .db-chip{flex:none}
 .g-dots-and-boxes.side>.msg{grid-column:1;grid-row:3}
-.g-dots-and-boxes.side>.rule{grid-column:1;grid-row:4;text-align:center}
-.g-dots-and-boxes.side>.pad{grid-column:2;grid-row:1/-1;align-self:center}
+.g-dots-and-boxes.side>.pad{grid-column:2;grid-row:1/-1;align-self:center;margin:0;box-shadow:0 4px 0 #bfa97c,0 8px 16px rgba(0,15,25,.5)}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
 const NSV = 'http://www.w3.org/2000/svg';
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
 function sv(tag, attrs, parent) { const e = document.createElementNS(NSV, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
-// ballpoint pen colors
-const PENS = ['#1c4fb8', '#c62f1f', '#1c7a3a', '#7b3aa8'];
+// stick colors, one per seat (they match the rendered sprites)
+const PENS = ['#1c55e0', '#e0242f', '#17913f', '#8b3fd0'];
 // what a player writes in a box they close: an initial, made unique
 function initials(names) {
   const first = names.map(n => { const m = String(n).trim(), num = /(\d+)$/.exec(m); return (m.charAt(0).toUpperCase() || 'P') + (num ? num[1] : ''); });
@@ -158,35 +204,36 @@ function mount(host, ctx) {
   const chips = [];
   for (let i = 0; i < np; i++) {
     const c = mk('div', 'db-chip', null, bar), d = mk('span', 'dot', null, c);
-    d.style.background = col[i];
-    mk('span', 'nm', ctx.name(i), c);
-    if (ctx.me === i) mk('span', 'you', 'You', c);
+    d.style.background = col[i]; c.style.setProperty('--pc', col[i]);
+    mk('span', 'nm', ctx.name(i) + (ctx.me === i && ctx.name(i) !== 'You' ? ' (you)' : ''), c);
     chips.push({ c, sc: mk('span', 'sc', '0', c) });
   }
   const msg = mk('div', 'msg', '', root);
+  const tools = cornerTools(root, ctx, []);
   const pad = mk('div', 'pad', null, root);
   const svg = sv('svg', { viewBox: '-4 -4 ' + (size * 100 + 108) + ' ' + (size * 100 + 108) }, pad);
   const gb = sv('g', {}, svg), gm = sv('g', {}, svg), gl = sv('g', {}, svg), gd = sv('g', {}, svg), gh = sv('g', {}, svg);
   const boxes = [], lines = [], hits = [];
-  // pencil hatching in each player's pen color, used to shade the boxes they close
+  // glossy tile for a claimed box: the owner's color with light on the top edge
   const defs = sv('defs', {}, svg);
-  col.forEach((c, i) => { const p = sv('pattern', { id: 'dbHatch' + i, width: 11, height: 11, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(' + (38 + i * 31) + ')' }, defs); sv('line', { x1: 2, y1: -1, x2: 2.8, y2: 12, stroke: c, 'stroke-width': 3, 'stroke-linecap': 'round' }, p); });
-  // a ruled-by-hand line: a slight bow that is the same every time for the same line
-  const wob = (l, k) => ((Math.sin(l * 12.9898 + k * 78.233) * 43758.5453) % 1) * 4.5;
-  const stroke = l => { const g = lineGeom(l); return 'M' + (g.x1 + wob(l, 1) * .4) + ' ' + (g.y1 + wob(l, 2) * .4) + 'Q' + ((g.x1 + g.x2) / 2 + wob(l, 3)) + ' ' + ((g.y1 + g.y2) / 2 + wob(l, 4)) + ' ' + (g.x2 + wob(l, 5) * .4) + ' ' + (g.y2 + wob(l, 6) * .4); };
+  col.forEach((c, i) => { const g = sv('linearGradient', { id: 'dbTile' + i, x1: 0, y1: 0, x2: .4, y2: 1 }, defs); [['0', '#fff', .55], ['.25', c, .85], ['1', c, 1]].forEach(s => sv('stop', { offset: s[0], 'stop-color': s[1], 'stop-opacity': s[2] }, g)); });
+  // one rendered stick per line, one image for each direction
+  const rod = (l, v) => { const g = lineGeom(l), mx = (g.x1 + g.x2) / 2, my = (g.y1 + g.y2) / 2, a = 96, b = a * .5 / 1.7; return { href: ART + (g.h ? 'h' : 'v') + v + '.png', x: mx - (g.h ? a : b) / 2, y: my - (g.h ? b : a) / 2, width: g.h ? a : b, height: g.h ? b : a }; };
   for (let bi = 0; bi < nb; bi++) {
     const r = Math.floor(bi / size), c = bi % size;
     const g = sv('g', { class: 'bx', opacity: 0 }, gb);
-    sv('rect', { x: 50 + c * 100 + 9, y: 50 + r * 100 + 9, width: 82, height: 82, rx: 9, 'fill-opacity': .62 }, g);
+    sv('rect', { x: 50 + c * 100 + 12, y: 50 + r * 100 + 12, width: 76, height: 76, rx: 14 }, g);
     sv('text', { x: 100 + c * 100, y: 100 + r * 100 }, g);
     boxes.push(g);
   }
   for (let l = 0; l < nl; l++) {
     const g = lineGeom(l);
     sv('line', { class: 'base', x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 }, gl);
-    lines.push(sv('path', { class: 'ln', d: stroke(l), pathLength: 100, opacity: 0 }, gl));
+    lines.push(sv('image', { class: 'ln', opacity: 0, preserveAspectRatio: 'none' }, gl));
   }
-  for (let r = 0; r <= size; r++) for (let c = 0; c <= size; c++) sv('circle', { class: 'pt', cx: 50 + c * 100, cy: 50 + r * 100, r: 9 }, gd);
+  for (let r = 0; r <= size; r++) for (let c = 0; c <= size; c++) sv('image', { href: ART + 'peg.png', x: 50 + c * 100 - 19, y: 50 + r * 100 - 19, width: 38, height: 38 }, gd);
+  gd.style.pointerEvents = 'none';
+  const setRod = (l, v) => { const a = rod(l, v); for (const k in a) lines[l].setAttribute(k, a[k]); };
   // each line owns the diamond between its two dots and the two box centres, so the whole board is tappable with no overlap
   for (let l = 0; l < nl; l++) {
     const g = lineGeom(l), mx = (g.x1 + g.x2) / 2, my = (g.y1 + g.y2) / 2;
@@ -207,10 +254,10 @@ function mount(host, ctx) {
     pad.style.width = pad.style.height = s + 'px';
   }
   function hover(l) {
-    if (hov >= 0 && lines[hov] && cur && cur.l[hov] < 0) { lines[hov].classList.remove('hov'); lines[hov].setAttribute('opacity', 0); }
+    if (hov >= 0 && cur && cur.l[hov] < 0) lines[hov].setAttribute('opacity', 0);
     hov = -1;
     if (l < 0 || !cur || R || cur.l[l] >= 0 || !ctx.isMine(cur.turn)) return;
-    hov = l; const e = lines[l]; e.setAttribute('stroke', col[cur.turn]); e.setAttribute('opacity', .5); e.classList.add('hov');
+    hov = l; setRod(l, cur.turn); lines[l].setAttribute('opacity', .45);
   }
   function tap(l) {
     if (!cur || R || !ctx.isMine(cur.turn)) return;
@@ -223,14 +270,14 @@ function mount(host, ctx) {
     const animate = !first && s.n === lastN + 1;
     first = false; lastN = s.n;
     R = G.result(s);
-    if (hov >= 0) { lines[hov].classList.remove('hov'); hov = -1; }
+    hov = -1;
     let got = 0;
     for (let l = 0; l < nl; l++) {
       const e = lines[l], v = s.l[l];
-      if (v < 0) { e.setAttribute('opacity', 0); e.classList.remove('draw', 'hov'); e.removeAttribute('stroke'); hits[l].classList.remove('done'); continue; }
+      if (v < 0) { e.setAttribute('opacity', 0); e.classList.remove('draw'); delete e.dataset.p; hits[l].classList.remove('done'); continue; }
       hits[l].classList.add('done');
-      if (e.getAttribute('stroke') !== col[v] || e.getAttribute('opacity') !== '1') {
-        e.setAttribute('stroke', col[v]); e.setAttribute('opacity', 1); e.classList.remove('hov');
+      if (e.dataset.p !== String(v)) {
+        e.dataset.p = v; setRod(l, v); e.setAttribute('opacity', 1);
         if (animate && l === s.last) { e.classList.remove('draw'); void e.getBoundingClientRect(); e.classList.add('draw'); }
       }
     }
@@ -238,24 +285,23 @@ function mount(host, ctx) {
       const o = s.bx[bi], e = boxes[bi];
       if (o < 0) { e.setAttribute('opacity', 0); e.classList.remove('fill'); filled.delete(bi); continue; }
       if (!filled.has(bi)) {
-        filled.add(bi); e.firstChild.setAttribute('fill', 'url(#dbHatch' + o + ')'); e.lastChild.setAttribute('fill', col[o]); e.lastChild.textContent = ini[o]; e.setAttribute('opacity', 1);
+        filled.add(bi); e.firstChild.setAttribute('fill', 'url(#dbTile' + o + ')'); e.lastChild.textContent = ini[o]; e.setAttribute('opacity', 1);
         if (animate) { got++; e.classList.remove('fill'); void e.getBoundingClientRect(); e.classList.add('fill'); }
       }
     }
-    // highlighter under everything the last player drew in their turn
+    // a pulsing glow in their color under everything the last player drew in their turn
     gm.textContent = '';
-    for (const l of s.rec || []) { const g = lineGeom(l); sv('line', { class: 'mark', x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 }, gm); }
+    for (const l of s.rec || []) { const g = lineGeom(l); sv('line', { class: 'mark', x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, stroke: col[s.by] }, gm); }
     if (animate) ctx.sfx(got ? 'good' : 'place');
     chips.forEach((ch, i) => {
       const t = String(s.sc[i]);
       if (ch.sc.textContent !== t) { ch.sc.textContent = t; if (animate) { ch.sc.classList.remove('pop'); void ch.sc.offsetWidth; ch.sc.classList.add('pop'); } }
-      ch.c.classList.toggle('on', !R && s.turn === i);
+      ch.c.classList.toggle('on', R ? R.winner === i : s.turn === i);
     });
-    let note = '';
-    if (s.last >= 0 && ctx.me >= 0 && s.by !== ctx.me) note = ctx.name(s.by) + (s.got ? ' took ' + s.got + (s.got === 1 ? ' box' : ' boxes') : ' drew the highlighted line') + '. ';
     if (R) msg.textContent = R.text;
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? (s.lastBox ? 'You closed a box. Draw again' : note + 'Your turn') : ctx.name(s.turn) + (s.lastBox ? ' closed a box and goes again' : "'s turn");
-    else msg.textContent = s.lastBox ? ctx.name(s.turn) + ' closed a box. Draw again' : ctx.name(s.turn) + "'s turn";
+    else if (s.lastBox) msg.textContent = ctx.me === s.turn ? 'Box. Go again' : ctx.name(s.turn) + ' goes again';
+    else msg.textContent = ctx.me === s.turn ? 'Your turn' : ctx.name(s.turn) + "'s turn";
+    tools.state(s);
     if (R && animate) later(() => ctx.sfx('win'), 500);
   }
   layout();
@@ -278,7 +324,7 @@ function cover() {
 const G = {
   id: 'dots-and-boxes', title: 'Dots and Boxes', tagline: 'Close boxes. Claim the grid.',
   how: 'Take turns drawing one line between two neighboring dots. Draw the fourth side of a box to claim it and go again. When all lines are drawn, the player with the most boxes wins.',
-  colors: ['#14b8a6', '#0b3b46'], kind: 'turn', cat: 'classic', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
+  colors: ['#14b8a6', '#0b3b46'], kind: 'turn', cat: 'classic', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'], anyFirst: true,
   options: [{ id: 'size', label: 'Grid', type: 'select', choices: [{ v: 3, label: '3 x 3 boxes' }, { v: 5, label: '5 x 5 boxes' }, { v: 7, label: '7 x 7 boxes' }], default: 5 }],
   cover, mount,
   init(players, opts) {
@@ -311,6 +357,7 @@ const G = {
     return { winner: ws[0], draw: false, text: s.nm[ws[0]] + ' wins ' + t, scores: s.sc.slice() };
   }
 };
+withUndo(G);
 Arcade.register(G);
 
 /* After-game report: records one value per player from every state this device receives, then graphs it. */
@@ -350,7 +397,7 @@ function matchReport(mount, result, cfg) {
   };
 }
 G.mount = matchReport(G.mount, s => G.result(s), {
-  y: 'Boxes claimed', x: 'Lines drawn',
+  y: 'Boxes claimed', x: 'Lines drawn', colors: PENS,
   sample: s => s.sc.slice(),
   watch: (s, prev, h) => { if (s.by >= 0) h.top('run', s.by, s.got); },
   stats: (s, r) => [['Lines drawn', s.n], [r.my('boxes'), s.sc[r.who]], [r.my('best turn'), r.of('run', r.who)], ['Game time', r.time]]

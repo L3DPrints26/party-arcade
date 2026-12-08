@@ -1,6 +1,6 @@
 (function () {
 'use strict';
-const PAD = 14;
+const PAD = 22;
 const SIZES = { '6x5': [6, 5], '7x6': [7, 6], '8x7': [8, 7] };
 let COLS, ROWS, N, WIN, BYCELL, ORDER;
 const TABLES = {};
@@ -72,10 +72,71 @@ function negamax(b, cur, d, alpha, beta) {
   }
   return best;
 }
+// Pop Out: moves 0..COLS-1 drop, COLS + c pops your own disc from the bottom of column c
+function popLegal(b, p) {
+  const out = [];
+  for (let k = 0; k < COLS; k++) if (b[ORDER[k]] < 0) out.push(ORDER[k]);
+  for (let k = 0; k < COLS; k++) if (b[(ROWS - 1) * COLS + ORDER[k]] === p) out.push(COLS + ORDER[k]);
+  return out;
+}
+// applies m, returns { undo(), win: winning player or -1 }. A pop that lines up both players counts for the mover.
+function popPlay(b, m, p) {
+  if (m < COLS) {
+    const i = dropRow(b, m) * COLS + m;
+    b[i] = p;
+    return { win: winAt(b, i, p) ? p : -1, undo: () => { b[i] = -1; } };
+  }
+  const c = m - COLS, old = [];
+  for (let r = 0; r < ROWS; r++) old.push(b[r * COLS + c]);
+  for (let r = ROWS - 1; r > 0; r--) b[r * COLS + c] = b[(r - 1) * COLS + c];
+  b[c] = -1;
+  let mine = false, theirs = false;
+  for (let r = 0; r < ROWS; r++) { const i = r * COLS + c, v = b[i]; if (v >= 0 && winAt(b, i, v)) { if (v === p) mine = true; else theirs = true; } }
+  return { win: mine ? p : theirs ? 1 - p : -1, undo: () => { for (let r = 0; r < ROWS; r++) b[r * COLS + c] = old[r]; } };
+}
+function popSearch(b, cur, d, alpha, beta) {
+  if ((++nodes & 511) === 0 && Date.now() > deadline) aborted = true;
+  if (aborted) return 0;
+  if (d === 0) return evalBoard(b, cur);
+  let best = -Infinity;
+  for (const m of popLegal(b, cur)) {
+    const x = popPlay(b, m, cur);
+    const v = x.win === cur ? 100000 + d : x.win >= 0 ? -100000 - d : -popSearch(b, 1 - cur, d - 1, -beta, -alpha);
+    x.undo();
+    if (aborted) return 0;
+    if (v > best) best = v;
+    if (v > alpha) alpha = v;
+    if (alpha >= beta) break;
+  }
+  return best === -Infinity ? 0 : best;
+}
+function popAI(s, p, lv, budget) {
+  const b = s.b.slice(), act = m => m < COLS ? { c: m } : { c: m - COLS, pop: true };
+  let order = popLegal(b, p);
+  if (!order.length) return null;
+  if (lv.m && Math.random() < lv.m) return act(order[Math.floor(Math.random() * order.length)]);
+  let best = order[0];
+  deadline = Date.now() + (budget || lv.t); aborted = false; nodes = 0;
+  for (let d = 1; d <= Math.min(lv.d, 8); d++) {
+    let bm = null, bv = -Infinity;
+    for (const m of order) {
+      const x = popPlay(b, m, p);
+      const v = x.win === p ? 200000 : x.win >= 0 ? -200000 : -popSearch(b, 1 - p, d - 1, -Infinity, -bv);
+      x.undo();
+      if (aborted) break;
+      if (v > bv) { bv = v; bm = m; }
+    }
+    if (aborted) break;
+    best = bm; order = [bm].concat(order.filter(m => m !== bm));
+    if (bv >= 100000) break;
+  }
+  return act(best);
+}
 const LV = { 1: { d: 1, m: 0.5, t: 20 }, 2: { d: 2, m: 0.22, t: 30 }, 3: { d: 4, m: 0.05, t: 60 }, 4: { d: 7, m: 0, t: 90 }, 5: { d: 14, m: 0, t: 95 } };
 function aiMove(s, p, diff, budget) {
   const lv = LV[diff] || LV[3];
   setSize(sizeOf(s));
+  if (s.pop) return popAI(s, p, lv, budget);
   const maxDepth = lv.d;
   const b = s.b.slice();
   const legal = ORDER.filter(c => dropRow(b, c) >= 0);
@@ -104,184 +165,252 @@ function aiMove(s, p, diff, budget) {
   return { c: best };
 }
 
-// procedural textures: tiny inline SVGs, so there are no image files to load
-function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
-function grain(base, rgb, freq, strength, bias) {
-  const f = '<filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="' + freq + '" numOctaves="3" seed="7" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ' + rgb[0] + ' 0 0 0 0 ' + rgb[1] + ' 0 0 0 0 ' + rgb[2] + ' ' + strength + ' 0 0 0 ' + bias + '"/></filter>';
-  return tex(320, 320, f + '<rect width="320" height="320" fill="' + base + '"/><rect width="320" height="320" filter="url(#n)"/>');
+/* Undo against the computer. The snapshots live in the state, so the host stays in charge. */
+function withUndo(G) {
+  const init = G.init, action = G.action;
+  G.init = function (players, opts) {
+    const s = init.call(this, players, opts);
+    if (players.length === 2 && players.filter(p => !p.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+    return s;
+  };
+  G.action = function (s, p, a) {
+    if (a && a.k === 'undo') {
+      if (!s.un || !s.un.length || p !== s.hu || s.turn !== p || s.over) return null;
+      const back = JSON.parse(s.un.pop()); back.un = s.un; return back;
+    }
+    const un = s.un;
+    if (!un || p !== s.hu) return action.call(this, s, p, a);
+    delete s.un; const snap = JSON.stringify(s); s.un = un;
+    const out = action.call(this, s, p, a);
+    if (out) { out.un = un; un.push(snap); if (un.length > 20) un.shift(); }
+    return out;
+  };
 }
-const TABLE = grain('#6f4a2c', [.17, .08, .02], '.004 .07', 2.2, -.7);
+/* Corner tools: Undo against the computer, and one button that holds the on-screen settings. */
+const TOOLCSS = '.pa-tools{position:absolute;right:8px;bottom:8px;z-index:5;display:flex;gap:8px;font:700 14px/1 system-ui,sans-serif}' +
+  '.pa-tools button{min-width:44px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(12,14,24,.72);color:#fff;font:inherit;cursor:pointer}' +
+  '.pa-tools button:disabled{opacity:.35;cursor:default}.pa-tools svg{width:20px;height:20px;display:block;margin:auto}' +
+  '.pa-tools .pa-pop{position:absolute;right:0;bottom:52px;display:grid;gap:6px;padding:8px;border-radius:16px;background:rgba(12,14,24,.96);box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap}' +
+  '.pa-tools .pa-pop[hidden]{display:none}.pa-tools .pa-pop button{display:flex;align-items:center;justify-content:space-between;gap:18px;text-align:left}' +
+  '.pa-tools .pa-pop b{color:#ffd54a}.side>.pa-tools{left:8px;right:auto}.side>.pa-tools .pa-pop{left:0;right:auto}';
+if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(TOOLCSS);
+// defs: [{ id, label, def, choices?: [[value, label]] }]. Returns { v: current values, state(s) }.
+function cornerTools(root, ctx, defs, changed) {
+  const v = {}, box = document.createElement('div');
+  box.className = 'pa-tools';
+  const btn = (parent, text, label) => { const b = document.createElement('button'); b.type = 'button'; if (text) b.textContent = text; if (label) b.setAttribute('aria-label', label); parent.appendChild(b); return b; };
+  const undo = btn(box, 'Undo');
+  undo.className = 'pa-undo'; undo.style.display = 'none';
+  undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
+  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  if (defs.length) {
+    const gear = btn(box, '', 'Settings');
+    gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
+    const pop = document.createElement('div'); pop.className = 'pa-pop'; pop.hidden = true; box.appendChild(pop);
+    gear.onclick = () => { ctx.sfx('tap'); pop.hidden = !pop.hidden; };
+    defs.forEach(d => {
+      const list = d.choices || [[true, 'On'], [false, 'Off']], b = btn(pop, '');
+      const name = document.createElement('span'), val = document.createElement('b');
+      name.textContent = d.label; b.append(name, val);
+      const paint = () => { const hit = list.find(c => c[0] === v[d.id]) || list[0]; val.textContent = hit[1]; };
+      b.onclick = () => { const i = list.findIndex(c => c[0] === v[d.id]); v[d.id] = list[(i + 1) % list.length][0]; if (ctx.save) ctx.save.set(d.id, v[d.id]); paint(); ctx.sfx('tap'); if (changed) changed(); };
+      paint();
+    });
+  }
+  root.appendChild(box);
+  if (!root.style.position && getComputedStyle(root).position === 'static') root.style.position = 'relative';
+  return { v, state(s) { undo.style.display = s.un && !s.over ? '' : 'none'; undo.disabled = !(s.un && s.un.length && s.turn === s.hu && ctx.isMine(s.turn)); } };
+}
+const ART = 'img/sprites/four-in-a-row/';
 const CSS = `
-.g-four-in-a-row{background:linear-gradient(rgba(10,8,14,.55),rgba(10,8,14,.2) 45%,rgba(10,8,14,.45)),${TABLE};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
+.g-four-in-a-row{position:relative;background:radial-gradient(120% 90% at 50% 42%,#ffc93a 0,#f47b20 55%,#b93a12 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#fff}
 .g-four-in-a-row .f4-bar{display:flex;gap:8px;width:100%;max-width:440px}
-.g-four-in-a-row .f4-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
-.g-four-in-a-row .f4-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
-.g-four-in-a-row .dot{width:18px;height:18px;border-radius:50%;flex:none;box-shadow:inset 0 -2px 3px rgba(0,0,0,.35),inset 0 2px 2px rgba(255,255,255,.45),0 1px 3px rgba(0,0,0,.4)}
-.g-four-in-a-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
-.g-four-in-a-row .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
-.g-four-in-a-row .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
+.g-four-in-a-row .f4-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:7px 10px;border-radius:16px;background:rgba(60,18,4,.42);border:3px solid transparent;transition:transform .2s,background .2s}
+.g-four-in-a-row .f4-chip.on{background:#fff;color:#1a1420;border-color:var(--pc);transform:scale(1.04);box-shadow:0 6px 18px rgba(80,20,0,.45)}
+.g-four-in-a-row .dot{width:30px;height:30px;flex:none;background-size:contain}
+.g-four-in-a-row .who{min-width:0;display:grid}
+.g-four-in-a-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:14px}
+.g-four-in-a-row .cl{font-size:11px;font-weight:700;opacity:.75;text-transform:uppercase;letter-spacing:.06em}
+.g-four-in-a-row .msg{font-size:16px;font-weight:800;min-height:22px;text-align:center;text-shadow:0 1px 3px rgba(90,25,0,.7)}
 .g-four-in-a-row .board{position:relative;flex:none;isolation:isolate}
-.g-four-in-a-row .board>*{position:absolute;left:0}
-.g-four-in-a-row .back,.g-four-in-a-row .front{top:0}
-.g-four-in-a-row .front{pointer-events:none}
-.g-four-in-a-row .back{border-radius:14px;box-shadow:0 10px 22px rgba(0,0,0,.45)}
-.g-four-in-a-row .discs{inset:0;pointer-events:none}
-.g-four-in-a-row .disc{position:absolute;border-radius:50%;pointer-events:none;will-change:transform}
-.g-four-in-a-row .disc{box-shadow:inset 0 -3px 5px rgba(0,0,0,.38),inset 0 3px 4px rgba(255,255,255,.35)}
-.g-four-in-a-row .disc::after{content:"";position:absolute;inset:17%;border-radius:50%;box-shadow:inset 0 3px 4px rgba(0,0,0,.34),inset 0 -2px 3px rgba(255,255,255,.35),0 1px 1px rgba(255,255,255,.35)}
-.g-four-in-a-row .disc.last::before{content:"";position:absolute;left:40%;top:40%;width:20%;height:20%;border-radius:50%;background:#fff;z-index:1}
-.g-four-in-a-row .foot{top:auto;bottom:0;width:15%;background:linear-gradient(100deg,#3f7ae6,#1b4cbb 45%,#0b2766);clip-path:polygon(24% 0,76% 0,100% 100%,0 100%);filter:drop-shadow(0 4px 3px rgba(0,0,0,.5))}
-.g-four-in-a-row .board::after{content:"";position:absolute;left:0;right:0;bottom:-14px;height:24px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.6),transparent);z-index:-1}
-.g-four-in-a-row .ring{position:absolute;box-sizing:border-box;border-radius:50%;border:5px solid #fff;pointer-events:none;animation:g4ring .6s ease-out 3}
-.g-four-in-a-row .ghost{opacity:0;transition:opacity .12s;pointer-events:none}
-.g-four-in-a-row .ghost.show{opacity:.7}
-.g-four-in-a-row .land{position:absolute;box-sizing:border-box;border-radius:50%;border:3px dashed rgba(255,255,255,.75);pointer-events:none;display:none}
-.g-four-in-a-row .hit{top:0;height:100%;cursor:pointer;border-radius:12px}
-.g-four-in-a-row .hit.hov{background:rgba(255,255,255,.07)}
-@keyframes g4ring{0%{transform:scale(1.18);opacity:.4}60%{transform:scale(1);opacity:1}}
+.g-four-in-a-row .board>*{position:absolute;box-sizing:border-box}
+.g-four-in-a-row .back{background:#08174f}
+.g-four-in-a-row .front{background:url(${ART}cell.png);pointer-events:none;z-index:2}
+.g-four-in-a-row .frame{border-style:solid;border-color:#1c55dd #1445c4 #0f35a0;pointer-events:none;z-index:3;box-shadow:0 14px 24px rgba(70,15,0,.45),inset 0 2px 6px rgba(0,0,40,.45)}
+.g-four-in-a-row .leg{background:linear-gradient(90deg,#4a82ff,#1b50d0 40%,#0b2a86);z-index:4;pointer-events:none;box-shadow:0 8px 10px rgba(70,15,0,.35)}
+.g-four-in-a-row .discs{inset:0;pointer-events:none;z-index:1}
+.g-four-in-a-row .disc{position:absolute;pointer-events:none;background-size:contain;will-change:transform}
+.g-four-in-a-row .disc.dim{filter:brightness(.5) saturate(.7);transition:filter .3s}
+.g-four-in-a-row .ghost{opacity:0;transition:opacity .12s,left .09s;z-index:5;filter:drop-shadow(0 6px 4px rgba(70,15,0,.4))}
+.g-four-in-a-row .ghost.show{opacity:1}
+.g-four-in-a-row .land{border-radius:50%;pointer-events:none;display:none;z-index:2;border:3px dashed #fff;opacity:.8}
+.g-four-in-a-row .mark{border-radius:50%;pointer-events:none;z-index:6;border:5px solid var(--pc);box-shadow:0 0 0 3px #fff,0 0 18px 6px var(--pc),inset 0 0 0 3px #fff;animation:g4mark 1s ease-in-out infinite}
+.g-four-in-a-row .arrow{pointer-events:none;z-index:6;background:var(--pc);clip-path:polygon(28% 0,72% 0,72% 45%,100% 45%,50% 100%,0 45%,28% 45%);filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff);animation:g4bob .8s ease-in-out infinite}
+.g-four-in-a-row .arrow.up{transform:rotate(180deg);animation:none}
+.g-four-in-a-row .line{left:0;top:0;overflow:visible;pointer-events:none;z-index:7}
+.g-four-in-a-row .line path{fill:none;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:g4line .55s ease-out forwards}
+.g-four-in-a-row .winner{z-index:6;animation:g4win .7s ease-in-out infinite}
+.g-four-in-a-row .hit{top:0;cursor:pointer;z-index:8;border-radius:12px}
+.g-four-in-a-row .hit.hov{background:rgba(255,255,255,.1)}
+.g-four-in-a-row .popb{z-index:9;min-height:40px;border:0;padding:0;border-radius:0 0 14px 14px;background:#fff;color:#12358f;font:800 12px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 0 #b9c6e8}
+.g-four-in-a-row .popb[hidden]{display:none}
+@keyframes g4mark{50%{transform:scale(1.1)}}
+@keyframes g4bob{50%{translate:0 5px}}
+@keyframes g4line{to{stroke-dashoffset:0}}
+@keyframes g4win{50%{transform:scale(1.12);filter:brightness(1.3)}}
 @keyframes g4shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .g-four-in-a-row .shake{animation:g4shake .25s ease}
 /* short, wide screens (phone sideways): players and status on the left, board on the right */
-.g-four-in-a-row.side{display:grid;grid-template-columns:190px auto;grid-template-rows:1fr auto auto auto 1fr;justify-content:center;column-gap:12px;row-gap:6px;padding:4px}
-.g-four-in-a-row.side>.f4-bar{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap}
+.g-four-in-a-row.side{display:grid;grid-template-columns:190px auto;grid-template-rows:1fr auto auto 1fr;justify-content:center;column-gap:12px;row-gap:6px;padding:4px}
+.g-four-in-a-row.side>.f4-bar{grid-column:1;grid-row:2;flex-direction:column}
 .g-four-in-a-row.side>.msg{grid-column:1;grid-row:3}
-.g-four-in-a-row.side>.rule{grid-column:1;grid-row:4;text-align:center}
 .g-four-in-a-row.side>.board{grid-column:2;grid-row:1/-1;align-self:center}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
 function mount(host, ctx) {
-  const size = SIZES[ctx.opts && ctx.opts.size] ? ctx.opts.size : '7x6', preview = !ctx.opts || ctx.opts.preview !== false;
+  const size = SIZES[ctx.opts && ctx.opts.size] ? ctx.opts.size : '7x6', popRule = !!(ctx.opts && ctx.opts.rules === 'pop');
   setSize(size);
   const cols = COLS, rows = ROWS, cells = N;
-  // the real set is always red against yellow in a blue frame
-  const col = ['#d92d20', '#f7c815'], NAMES = ['red', 'yellow'];
+  // the real set is always red against yellow in a blue frame; a seat keeps its color for good
+  const col = ['#f0202c', '#ffca12'], NAMES = ['Red', 'Yellow'], img = p => 'url(' + ART + 'd' + p + '.png)';
   const root = mk('div', 'g-four-in-a-row', null, host);
   const bar = mk('div', 'f4-bar', null, root);
-  const SHADE = [['#ff8577', '#a81408'], ['#fff09a', '#c79300']];
-  const discBg = p => 'radial-gradient(circle at 36% 30%,' + SHADE[p][0] + ' 0,' + col[p] + ' 46%,' + SHADE[p][1] + ' 100%)';
   const chips = [0, 1].map(i => {
-    const c = mk('div', 'f4-chip', null, bar), d = mk('span', 'dot', null, c);
-    d.style.background = discBg(i);
-    mk('span', 'nm', ctx.name(i), c);
-    if (ctx.me === i) mk('span', 'you', 'You', c);
+    const c = mk('div', 'f4-chip', null, bar), d = mk('span', 'dot', null, c), w = mk('span', 'who', null, c);
+    c.style.setProperty('--pc', col[i]); d.style.backgroundImage = img(i);
+    mk('span', 'nm', ctx.name(i), w);
+    mk('span', 'cl', NAMES[i] + (ctx.me === i && ctx.name(i) !== 'You' ? ' (you)' : ''), w);
     return c;
   });
   const msg = mk('div', 'msg', '', root);
   const board = mk('div', 'board', null, root);
-  const W = cols * 100 + 2 * PAD, H = rows * 100 + 2 * PAD;
-  const NSV = 'http://www.w3.org/2000/svg';
-  let holes = '', rims = '';
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const hx = PAD + 50 + c * 100, hy = PAD + 50 + r * 100;
-    holes += 'M' + (hx + 42) + ' ' + hy + 'a42 42 0 1 0 -84 0a42 42 0 1 0 84 0z';
-    // a countersunk hole: shadow on the upper inside wall, light catching the lower lip
-    rims += '<circle cx="' + hx + '" cy="' + hy + '" r="45.5" fill="none" stroke="url(#f4Rim)" stroke-width="7"/>' +
-      '<path d="M' + (hx - 40) + ' ' + hy + 'a40 40 0 0 1 80 0" fill="none" stroke="#000" stroke-opacity=".34" stroke-width="5"/>';
-  }
-  const outer = 'M30 0H' + (W - 30) + 'A30 30 0 0 1 ' + W + ' 30V' + (H - 30) + 'A30 30 0 0 1 ' + (W - 30) + ' ' + H + 'H30A30 30 0 0 1 0 ' + (H - 30) + 'V30A30 30 0 0 1 30 0Z';
-  const back = document.createElementNS(NSV, 'svg'); back.setAttribute('class', 'back'); back.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  back.innerHTML = '<path d="' + outer + '" fill="#081638" fill-opacity=".88"/>';
-  board.appendChild(back);
-  const discsL = mk('div', 'discs', null, board);
-  const ghost = mk('div', 'disc ghost', null, board);
-  const front = document.createElementNS(NSV, 'svg'); front.setAttribute('class', 'front'); front.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  const grad = (id, stops, to) => '<linearGradient id="' + id + '" x1="0" y1="0" x2="' + to[0] + '" y2="' + to[1] + '">' + stops.map(s => '<stop offset="' + s[0] + '" stop-color="' + s[1] + '" stop-opacity="' + (s[2] == null ? 1 : s[2]) + '"/>').join('') + '</linearGradient>';
-  front.innerHTML = '<defs>' + grad('f4Body', [[0, '#3f82f5'], [.45, '#1f5bd2'], [1, '#10389a']], [.35, 1]) +
-    grad('f4Gloss', [[0, '#fff', .28], [.22, '#fff', .05], [.23, '#fff', 0], [.5, '#fff', 0], [.62, '#fff', .12], [.7, '#fff', 0]], [1, .8]) +
-    grad('f4Rim', [[0, '#082463'], [.5, '#1a4cb8'], [1, '#8ab6ff']], [0, 1]) + '</defs>' +
-    '<path fill-rule="evenodd" d="' + outer + holes + '" fill="url(#f4Body)"/>' + rims +
-    '<path fill-rule="evenodd" d="' + outer + holes + '" fill="url(#f4Gloss)"/>' +
-    '<path d="' + outer + '" fill="none" stroke="#0c2c7c" stroke-width="9"/>' +
-    '<path d="M30 6H' + (W - 30) + '" stroke="#a9cbff" stroke-opacity=".8" stroke-width="4" stroke-linecap="round"/>';
-  board.appendChild(front);
+  const back = mk('div', 'back', null, board), discsL = mk('div', 'discs', null, board), front = mk('div', 'front', null, board), frame = mk('div', 'frame', null, board);
   const land = mk('div', 'land', null, board);
-  const feet = [mk('div', 'foot', null, board), mk('div', 'foot', null, board)];
-  const hits = [];
-  for (let c = 0; c < cols; c++) { const h = mk('div', 'hit', null, board); hits.push(h); }
+  const legs = [mk('div', 'leg', null, board), mk('div', 'leg', null, board)];
+  const ghost = mk('div', 'disc ghost', null, board);
+  const hits = [], pops = [];
+  for (let c = 0; c < cols; c++) hits.push(mk('div', 'hit', null, board));
+  for (let c = 0; c < cols; c++) { const b = mk('button', 'popb', 'POP', board); b.type = 'button'; b.hidden = true; b.setAttribute('aria-label', 'Pop column ' + (c + 1)); pops.push(b); }
 
-  let k = .5, cur = null, R = null, lastN = -1, first = true, dead = false;
-  const discs = new Map(), timers = [];
+  let k = .5, u = 50, cur = null, R = null, lastN = -1, first = true, dead = false;
+  const discs = new Map(), timers = [], deco = [];
   const later = (fn, ms) => { timers.push(setTimeout(() => { if (!dead) fn(); }, ms)); };
-  const cx = c => (PAD + 50 + c * 100) * k, cy = r => (100 + PAD + 50 + r * 100) * k;
-  function placeDisc(d, r, c) {
-    d.style.width = d.style.height = 86 * k + 'px';
-    d.style.left = cx(c) - 43 * k + 'px'; d.style.top = cy(r) - 43 * k + 'px';
-  }
+  const tools = cornerTools(root, ctx, [{ id: 'preview', label: 'Landing preview', def: true }]);
+  // board coordinates: a frame PAD wide, one cell of headroom for the disc you are about to drop
+  const left = c => (PAD + c * 100) * k, topOf = r => (100 + PAD + r * 100) * k;
+  const placeAt = (e, r, c, d) => { e.style.width = e.style.height = d * u + 'px'; e.style.left = left(c) + (1 - d) / 2 * u + 'px'; e.style.top = topOf(r) + (1 - d) / 2 * u + 'px'; };
   function layout() {
     const side = ctx.size.h < 480 && ctx.size.w > ctx.size.h * 1.4;
     root.classList.toggle('side', side);
-    const w = ctx.size.w, h = ctx.size.h;
-    k = Math.max(.2, Math.min((w - (side ? 220 : 12)) / W, (h - (side ? 8 : 100)) / (H + 128), 1.15));
-    board.style.width = W * k + 'px'; board.style.height = (H + 128) * k + 'px';
-    feet.forEach((f, i) => { f.style.height = 34 * k + 'px'; f.style.left = i ? '85%' : '6%'; });
-    for (const s of [back, front]) { s.style.width = W * k + 'px'; s.style.height = H * k + 'px'; s.style.top = 100 * k + 'px'; }
-    for (const [i, d] of discs) placeDisc(d, Math.floor(i / cols), i % cols);
-    rings.forEach(([i, e]) => placeRing(e, i));
+    const W = cols * 100 + 2 * PAD, H = rows * 100 + 2 * PAD + 100 + 90;
+    // whole pixels per cell, so the tiled frame has no seams
+    u = Math.floor(100 * Math.max(.2, Math.min((ctx.size.w - (side ? 220 : 12)) / W, (ctx.size.h - (side ? 8 : 108)) / H, 1.1)));
+    k = u / 100;
+    board.style.width = W * k + 'px'; board.style.height = H * k + 'px';
+    const box = (e, x, y, w, h) => { e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.width = w + 'px'; e.style.height = h + 'px'; };
+    const p = PAD * k, gw = cols * u, gh = rows * u, y0 = 100 * k;
+    box(back, p, y0 + p, gw, gh); box(front, p, y0 + p, gw, gh);
+    front.style.backgroundSize = u + 'px ' + u + 'px';
+    box(frame, 0, y0, gw + 2 * p, gh + 2 * p); frame.style.borderWidth = p + 'px'; frame.style.borderRadius = 26 * k + 'px';
+    legs.forEach((f, i) => { box(f, i ? gw + p : -p * .6, y0 + gh * .66, p * 1.6, gh * .34 + 2 * p + 38 * k); f.style.borderRadius = 12 * k + 'px'; });
+    for (const [i, d] of discs) placeAt(d, Math.floor(i / cols), i % cols, .9);
+    hits.forEach((h, c) => box(h, left(c), 0, u, y0 + 2 * p + gh));
+    pops.forEach((b, c) => { box(b, left(c) + 2, y0 + 2 * p + gh, u - 4, Math.max(40, 66 * k)); });
+    ghost.style.width = ghost.style.height = .9 * u + 'px'; ghost.style.top = 5 * k + 'px';
     land.style.display = 'none';
-    hits.forEach((h2, c) => { h2.style.left = (PAD + c * 100) * k + 'px'; h2.style.width = 100 * k + 'px'; });
-    ghost.style.width = ghost.style.height = 86 * k + 'px'; ghost.style.top = 7 * k + 'px';
+    if (cur) decorate(cur, false);
   }
-  const rings = [];
-  function placeRing(e, i) { const r = Math.floor(i / cols), c = i % cols; e.style.width = e.style.height = 90 * k + 'px'; e.style.left = cx(c) - 45 * k + 'px'; e.style.top = cy(r) - 45 * k + 'px'; }
   // lowest open row of a column in the shown board, or -1
   const openRow = c => { for (let r = rows - 1; r >= 0; r--) if (cur.b[r * cols + c] < 0) return r; return -1; };
   function setGhost(c) {
     hits.forEach((h, i) => h.classList.toggle('hov', i === c));
     if (c == null || !cur || R || !ctx.isMine(cur.turn) || cur.b[c] >= 0) { ghost.classList.remove('show'); land.style.display = 'none'; return; }
-    if (preview) { land.style.display = 'block'; land.style.width = land.style.height = 80 * k + 'px'; land.style.left = cx(c) - 40 * k + 'px'; land.style.top = cy(openRow(c)) - 40 * k + 'px'; }
-    ghost.style.background = discBg(cur.turn); ghost.style.left = cx(c) - 43 * k + 'px'; ghost.classList.add('show');
+    if (tools.v.preview) { land.style.display = 'block'; placeAt(land, openRow(c), c, .74); }
+    ghost.style.backgroundImage = img(cur.turn); ghost.style.left = left(c) + .05 * u + 'px'; ghost.classList.add('show');
   }
   function shake() { board.classList.remove('shake'); void board.offsetWidth; board.classList.add('shake'); }
   hits.forEach((h, c) => {
-    h.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') setGhost(c); });
+    h.addEventListener('pointermove', () => setGhost(c));
     h.addEventListener('pointerleave', () => setGhost(null));
     h.addEventListener('click', () => {
       if (!cur || R || !ctx.isMine(cur.turn)) return;
       if (cur.b[c] >= 0) { ctx.sfx('bad'); shake(); return; }
-      ctx.sfx('tap'); ctx.send({ c });
+      setGhost(null); ctx.send({ c });
     });
   });
-  function paint(s) {
-    R = G.result(s);
-    chips.forEach((c, i) => c.classList.toggle('on', !R && s.turn === i));
-    let note = '';
-    if (s.last >= 0 && ctx.me >= 0 && s.b[s.last] !== ctx.me) note = ctx.name(s.b[s.last]) + ' played column ' + (s.last % cols + 1) + '. ';
-    if (R) msg.textContent = R.text;
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? note + 'Your turn' : ctx.name(s.turn) + "'s turn";
-    else msg.textContent = ctx.name(s.turn) + "'s turn (" + NAMES[s.turn] + ')';
+  pops.forEach((b, c) => b.addEventListener('click', () => { if (cur && !R && ctx.isMine(cur.turn)) ctx.send({ c, pop: true }); }));
+
+  // who moved last (ring in their color) and the winning line
+  function decorate(s, animate) {
+    deco.splice(0).forEach(e => e.remove());
+    for (const d of discs.values()) d.classList.remove('dim', 'winner');
+    const add = (cls, color) => { const e = mk('div', cls, null, board); if (color) e.style.setProperty('--pc', color); deco.push(e); return e; };
+    const m = s.mv;
+    if (s.win) {
+      for (const [i, d] of discs) d.classList.add(s.win.indexOf(i) >= 0 ? 'winner' : 'dim');
+      const at = i => (left(i % cols) + u / 2) + ' ' + (topOf(Math.floor(i / cols)) + u / 2);
+      const ends = s.win.slice().sort((a, b) => (a % cols - b % cols) || (a - b));
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'line'); svg.setAttribute('width', board.style.width.replace('px', '')); svg.setAttribute('height', board.style.height.replace('px', ''));
+      const d = 'M' + at(ends[0]) + 'L' + at(ends[3]);
+      svg.innerHTML = '<path d="' + d + '" pathLength="1" stroke="#101830" stroke-opacity=".5" stroke-width="' + .26 * u + '"/><path d="' + d + '" pathLength="1" stroke="#fff" stroke-width="' + .15 * u + '"/>';
+      board.appendChild(svg); deco.push(svg);
+    } else if (m) {
+      if (!m.pop && s.last >= 0) { placeAt(add('mark', col[m.p]), Math.floor(s.last / cols), s.last % cols, .8); }
+      const a = add('arrow' + (m.pop ? ' up' : ''), col[m.p]);
+      a.style.width = a.style.height = .42 * u + 'px'; a.style.left = left(m.c) + .29 * u + 'px';
+      a.style.top = (m.pop ? topOf(rows) + PAD * k + 2 : topOf(0) - PAD * k - .46 * u) + 'px';
+      if (m.pop && popRule && ctx.isMine(s.turn)) a.style.display = 'none';
+    }
+  }
+  function fall(d, rowsDown, dur, delay) {
+    if (!d.animate) return;
+    const dist = rowsDown * u;
+    d.animate([
+      { transform: 'translateY(' + -dist + 'px)', offset: 0, easing: 'cubic-bezier(.45,0,.9,.55)' },
+      { transform: 'translateY(0)', offset: .58, easing: 'cubic-bezier(.2,.7,.4,1)' },
+      { transform: 'translateY(' + -u * .24 + 'px)', offset: .74, easing: 'cubic-bezier(.6,0,.8,.3)' },
+      { transform: 'translateY(0)', offset: .87, easing: 'ease-out' },
+      { transform: 'translateY(' + -u * .06 + 'px)', offset: .94, easing: 'ease-in' },
+      { transform: 'translateY(0)', offset: 1 }], { duration: dur, delay: delay || 0, fill: 'backwards' });
   }
   function onState(s) {
     setSize(size);
-    cur = s;
+    cur = s; R = G.result(s);
     const animate = !first && s.n === lastN + 1;
     first = false; lastN = s.n;
+    deco.splice(0).forEach(e => e.remove());
+    const m = s.mv, popped = animate && m && m.pop;
+    if (popped) {
+      // the bottom disc slides out under the board, the rest of the column drops one space
+      const out = discs.get((rows - 1) * cols + m.c);
+      if (out && out.animate) { const a = out.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(' + u * 1.2 + 'px)', opacity: 0 }], { duration: 330, easing: 'ease-in', fill: 'forwards' }); a.onfinish = () => out.remove(); discs.delete((rows - 1) * cols + m.c); }
+      for (let r = 0; r < rows; r++) { const d = discs.get(r * cols + m.c); if (d) { d.remove(); discs.delete(r * cols + m.c); } }
+      ctx.sfx('whoosh');
+    }
     for (const [i, d] of Array.from(discs)) if (s.b[i] < 0 || +d.dataset.p !== s.b[i]) { d.remove(); discs.delete(i); }
     let landMs = 0;
     for (let i = 0; i < cells; i++) {
       if (s.b[i] < 0 || discs.has(i)) continue;
       const r = Math.floor(i / cols), c = i % cols, d = mk('div', 'disc', null, discsL);
-      d.dataset.p = s.b[i]; d.style.background = discBg(s.b[i]); placeDisc(d, r, c); discs.set(i, d);
-      if (animate && i === s.last && d.animate) {
-        const dist = (100 + PAD + r * 100) * k, dur = 320 + (r + 1) * 45, hh = 86 * k;
-        landMs = dur * .6;
-        d.animate([
-          { transform: 'translateY(' + -dist + 'px)', offset: 0, easing: 'cubic-bezier(.5,0,.9,.6)' },
-          { transform: 'translateY(0)', offset: .6, easing: 'ease-out' },
-          { transform: 'translateY(' + -hh * .16 + 'px)', offset: .76, easing: 'ease-in' },
-          { transform: 'translateY(0)', offset: .88, easing: 'ease-out' },
-          { transform: 'translateY(' + -hh * .04 + 'px)', offset: .95, easing: 'ease-in' },
-          { transform: 'translateY(0)', offset: 1 }], { duration: dur });
-        later(() => ctx.sfx('place'), landMs);
+      d.dataset.p = s.b[i]; d.style.backgroundImage = img(s.b[i]); placeAt(d, r, c, .9); discs.set(i, d);
+      if (popped && c === m.c) { fall(d, 1, 420, 160); landMs = 420; }
+      else if (animate && i === s.last) {
+        const dur = 420 + r * 60;
+        fall(d, r + 1, dur);
+        landMs = dur * .58;
+        later(() => { ctx.sfx('place'); board.animate && board.animate([{ translate: '0 0' }, { translate: '0 3px' }, { translate: '0 0' }], { duration: 140 }); }, landMs);
+        later(() => ctx.sfx('tick'), dur * .87);
+        landMs = dur;
       }
     }
-    for (const [i, d] of discs) d.classList.toggle('last', i === s.last);
-    if (s.win) {
-      const go = () => { if (rings.length) return; s.win.forEach(i => { const e = mk('div', 'ring', null, board); placeRing(e, i); rings.push([i, e]); }); ctx.sfx('good'); };
-      if (animate) later(go, landMs + 250); else go();
-    }
-    paint(s);
+    if (animate && !R) { later(() => decorate(cur, true), landMs); } else if (animate) { later(() => { decorate(cur, true); ctx.sfx('good'); }, landMs + 80); } else decorate(s, false);
+    pops.forEach((b, c) => { b.hidden = !(popRule && !R && ctx.isMine(s.turn) && s.b[(rows - 1) * cols + c] === s.turn); });
+    chips.forEach((c, i) => c.classList.toggle('on', R ? R.winner === i : s.turn === i));
+    msg.textContent = R ? R.text : ctx.me === s.turn ? 'Your turn' : ctx.name(s.turn) + "'s turn";
+    tools.state(s);
     setGhost(null);
   }
   layout();
@@ -321,38 +450,50 @@ function cover() {
 
 const G = {
   id: 'four-in-a-row', title: 'Four in a Row', tagline: 'Drop discs. Line up four.',
-  how: 'Take turns dropping a disc into a column. It falls to the lowest open spot. The first player to line up four discs in a row, across, down or diagonally, wins.',
-  colors: ['#1d4ed8', '#0b1d4d'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  how: 'Take turns dropping a disc into a column. The first to line up four, across, down or diagonally, wins. Pop Out rules: instead of dropping, you may pop one of your own discs out of the bottom row.',
+  colors: ['#1d4ed8', '#0b1d4d'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'], anyFirst: true,
   options: [
-    { id: 'size', label: 'Board', type: 'select', choices: [{ v: '6x5', label: '6 x 5' }, { v: '7x6', label: '7 x 6' }, { v: '8x7', label: '8 x 7' }], default: '7x6' },
-    { id: 'preview', label: 'Landing preview', hint: 'With a mouse, shows where the disc will land.', type: 'toggle', default: true }
+    { id: 'rules', label: 'Rules', hint: 'Pop Out lets you pull your own disc from the bottom row.', type: 'select', choices: [{ v: 'classic', label: 'Classic' }, { v: 'pop', label: 'Pop Out' }], default: 'classic' },
+    { id: 'size', label: 'Board', type: 'select', choices: [{ v: '6x5', label: '6 x 5' }, { v: '7x6', label: '7 x 6' }, { v: '8x7', label: '8 x 7' }], default: '7x6' }
   ],
   cover, mount,
   init(players, opts) {
     const size = opts && SIZES[opts.size] ? opts.size : '7x6';
     setSize(size);
-    return { size, b: Array(N).fill(-1), turn: 0, n: 0, last: -1, win: null, over: false, nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
+    return { size, pop: !!(opts && opts.rules === 'pop'), b: Array(N).fill(-1), turn: 0, n: 0, last: -1, mv: null, win: null, over: false, nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
   },
   action(s, p, a) {
     if (!a || s.over || p !== s.turn) return null;
     const c = a.c;
     setSize(sizeOf(s));
     if (!Number.isInteger(c) || c < 0 || c >= COLS) return null;
-    const r = dropRow(s.b, c);
-    if (r < 0) return null;
-    const i = r * COLS + c;
-    s.b[i] = p; s.n++; s.last = i;
-    const w = winAt(s.b, i, p);
-    if (w) { s.win = w; s.over = true; } else if (s.n === N) s.over = true; else s.turn = 1 - p;
+    let w = null;
+    if (a.pop) {
+      if (!s.pop || s.b[(ROWS - 1) * COLS + c] !== p) return null;
+      popPlay(s.b, COLS + c, p);
+      s.last = -1;
+      // the mover wins a pop that completes a line for both players
+      for (const q of [p, 1 - p]) for (let r = 0; r < ROWS && !w; r++) if (s.b[r * COLS + c] === q) w = winAt(s.b, r * COLS + c, q);
+    } else {
+      const r = dropRow(s.b, c);
+      if (r < 0) return null;
+      s.last = r * COLS + c; s.b[s.last] = p;
+      w = winAt(s.b, s.last, p);
+    }
+    s.n++; s.mv = { p, c, pop: !!a.pop };
+    if (w) { s.win = w; s.over = true; return s; }
+    const canPlay = s.pop ? popLegal(s.b, 1 - p).length > 0 && s.n < N * 3 : s.b.indexOf(-1) >= 0;
+    if (canPlay) s.turn = 1 - p; else s.over = true;
     return s;
   },
   ai(s, p, diff, budget) { return aiMove(s, p, diff == null ? 3 : diff, budget); },
   result(s) {
-    if (s.win) { const w = s.b[s.win[0]]; return { winner: w, draw: false, text: s.nm[w] + ' wins with four in a row' }; }
-    if (s.over) return { winner: null, draw: true, text: 'The board is full. Draw' };
+    if (s.win) { const w = s.b[s.win[0]]; return { winner: w, draw: false, text: s.nm[w] + (s.nm[w] === 'You' ? ' win' : ' wins') + ' with four in a row' }; }
+    if (s.over) return { winner: null, draw: true, text: s.pop ? 'No four after a long game. Draw' : 'The board is full. Draw' };
     return null;
   }
 };
+withUndo(G);
 Arcade.register(G);
 
 /* After-game report: records one value per player from every state this device receives, then graphs it. */
@@ -405,6 +546,7 @@ function openLines(b, cols, rows, len, need) {
   return out;
 }
 G.mount = matchReport(G.mount, s => G.result(s), {
+  colors: ['#f0202c', '#ffca12'],
   y: 'Open threes (one disc from four)', x: 'Discs dropped',
   sample: s => openLines(s.b, +s.size.split('x')[0], +s.size.split('x')[1], 4, 3),
   stats: (s, r) => [['Discs dropped', s.n], [r.my('discs'), s.b.filter(v => v === r.who).length], [r.my('most threats'), Math.max(0, ...(r.data[r.who] || []))], ['Game time', r.time]]

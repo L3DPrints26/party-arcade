@@ -105,6 +105,9 @@ const CSS = `
 .g-mancala canvas{flex:none;touch-action:manipulation;box-shadow:0 12px 26px rgba(0,0,0,.5)}
 @keyframes mxs{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .g-mancala canvas.shake{animation:mxs .25s ease}
+.g-mancala .mc-chip{border:3px solid var(--pc,transparent)}
+.g-mancala .mc-chip.on{background:var(--pc);color:#12100c;box-shadow:0 0 18px var(--pc);opacity:1}
+.g-mancala .mc-chip.on *{color:#12100c}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
@@ -131,6 +134,62 @@ const STORE_SPOTS = (() => {
   return out;
 })();
 
+/* Undo against the computer. The snapshots live in the state, so the host stays in charge. */
+function withUndo(G) {
+  const init = G.init, action = G.action;
+  G.init = function (players, opts) {
+    const s = init.call(this, players, opts);
+    if (players.length === 2 && players.filter(p => !p.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+    return s;
+  };
+  G.action = function (s, p, a) {
+    if (a && a.k === 'undo') {
+      if (!s.un || !s.un.length || p !== s.hu || s.turn !== p || s.over) return null;
+      const back = JSON.parse(s.un.pop()); back.un = s.un; return back;
+    }
+    const un = s.un;
+    if (!un || p !== s.hu) return action.call(this, s, p, a);
+    delete s.un; const snap = JSON.stringify(s); s.un = un;
+    const out = action.call(this, s, p, a);
+    if (out) { out.un = un; un.push(snap); if (un.length > 20) un.shift(); }
+    return out;
+  };
+}
+/* Corner tools: Undo against the computer, and one button that holds the on-screen settings. */
+const TOOLCSS = '.pa-tools{position:absolute;right:8px;bottom:8px;z-index:5;display:flex;gap:8px;font:700 14px/1 system-ui,sans-serif}' +
+  '.pa-tools button{min-width:44px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(12,14,24,.72);color:#fff;font:inherit;cursor:pointer}' +
+  '.pa-tools button:disabled{opacity:.35;cursor:default}.pa-tools svg{width:20px;height:20px;display:block;margin:auto}' +
+  '.pa-tools .pa-pop{position:absolute;right:0;bottom:52px;display:grid;gap:6px;padding:8px;border-radius:16px;background:rgba(12,14,24,.96);box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap}' +
+  '.pa-tools .pa-pop[hidden]{display:none}.pa-tools .pa-pop button{display:flex;align-items:center;justify-content:space-between;gap:18px;text-align:left}' +
+  '.pa-tools .pa-pop b{color:#ffd54a}.side>.pa-tools{left:8px;right:auto}.side>.pa-tools .pa-pop{left:0;right:auto}';
+if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(TOOLCSS);
+// defs: [{ id, label, def, choices?: [[value, label]] }]. Returns { v: current values, state(s) }.
+function cornerTools(root, ctx, defs, changed) {
+  const v = {}, box = document.createElement('div');
+  box.className = 'pa-tools';
+  const btn = (parent, text, label) => { const b = document.createElement('button'); b.type = 'button'; if (text) b.textContent = text; if (label) b.setAttribute('aria-label', label); parent.appendChild(b); return b; };
+  const undo = btn(box, 'Undo');
+  undo.className = 'pa-undo'; undo.style.display = 'none';
+  undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
+  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  if (defs.length) {
+    const gear = btn(box, '', 'Settings');
+    gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
+    const pop = document.createElement('div'); pop.className = 'pa-pop'; pop.hidden = true; box.appendChild(pop);
+    gear.onclick = () => { ctx.sfx('tap'); pop.hidden = !pop.hidden; };
+    defs.forEach(d => {
+      const list = d.choices || [[true, 'On'], [false, 'Off']], b = btn(pop, '');
+      const name = document.createElement('span'), val = document.createElement('b');
+      name.textContent = d.label; b.append(name, val);
+      const paint = () => { const hit = list.find(c => c[0] === v[d.id]) || list[0]; val.textContent = hit[1]; };
+      b.onclick = () => { const i = list.findIndex(c => c[0] === v[d.id]); v[d.id] = list[(i + 1) % list.length][0]; if (ctx.save) ctx.save.set(d.id, v[d.id]); paint(); ctx.sfx('tap'); if (changed) changed(); };
+      paint();
+    });
+  }
+  root.appendChild(box);
+  if (!root.style.position && getComputedStyle(root).position === 'static') root.style.position = 'relative';
+  return { v, state(s) { undo.style.display = s.un && !s.over ? '' : 'none'; undo.disabled = !(s.un && s.un.length && s.turn === s.hu && ctx.isMine(s.turn)); } };
+}
 function mount(host, ctx) {
   const root = mk('div', 'g-mancala', null, host), bar = mk('div', 'mc-bar', null, root);
   const chips = [0, 1].map(i => { const c = mk('div', 'mc-chip', null, bar); mk('span', 'nm', ctx.name(i), c); if (ctx.me === i) mk('span', 'you', 'You', c); return { el: c, sc: mk('span', 'sc', '0', c) }; });
@@ -138,8 +197,9 @@ function mount(host, ctx) {
   const cv = mk('canvas', null, null, root), g = cv.getContext('2d');
   const persp = ctx.me >= 0 ? ctx.me : 0;
   const opts = ctx.opts || {};
-  const hints = opts.hints !== false;
-  const STEP = opts.speed === 'slow' ? 360 : opts.speed === 'fast' ? 130 : 230;
+  const tools = cornerTools(root, ctx, [{ id: 'speed', label: 'Sowing speed', def: 'normal', choices: [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']] }, { id: 'hints', label: 'Highlight your pits', def: true }], () => redraw());
+  const SIDE = ['#2dd4bf', '#ffb020'];
+  const stepMs = () => tools.v.speed === 'slow' ? 360 : tools.v.speed === 'fast' ? 130 : 230;
   let portrait = true, K = .6, CW = 0, CH = 0, dpr = 1, board = null, sprites = [], cur = null, lastN = -2, dead = false, busy = false, queue = [], hand = [], flash = [], hot = -1, raf = 0;
   const pits = Array.from({ length: 14 }, () => []), moving = new Set(), timers = new Set();
   let nextId = 0;
@@ -165,7 +225,7 @@ function mount(host, ctx) {
   function layout() {
     const w = ctx.size.w, h = ctx.size.h;
     portrait = h > w * 1.05;
-    const availW = Math.min(w - 16, 760), availH = Math.max(180, h - 100);
+    const availW = Math.min(w - 16, 760), availH = Math.max(180, h - 158);
     K = portrait ? Math.min(availW / UH, availH / UW) : Math.min(availW / UW, availH / UH);
     CW = Math.round((portrait ? UH : UW) * K); CH = Math.round((portrait ? UW : UH) * K);
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -240,14 +300,16 @@ function mount(host, ctx) {
     }
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(board, 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const R = cur && cur.over;
-    if (hints && cur && !R && !busy && ctx.isMine(cur.turn)) {
+    if (tools.v.hints && cur && !R && !busy && ctx.isMine(cur.turn)) {
       g.strokeStyle = '#ffe6b0'; g.lineWidth = Math.max(1.5, 3 * K);
       for (let k = 0; k < 6; k++) { const idx = cur.turn * 7 + k; if (!cur.pits[idx]) continue; pitPath(g, idx, 2); g.stroke(); if (hot === idx) { g.fillStyle = 'rgba(255,230,176,.2)'; g.fill(); } }
     }
     if (!busy && cur && cur.mv && !R) {
-      g.setLineDash([9 * K, 7 * K]); g.strokeStyle = '#ff9d5c'; g.lineWidth = Math.max(2, 4 * K);
-      pitPath(g, cur.mv.p * 7 + cur.mv.k, 6); g.stroke(); g.setLineDash([]);
-      pitPath(g, cur.mv.path[cur.mv.path.length - 1], 6); g.stroke();
+      // last move: where it started and where it ended, ringed in that player's color
+      for (const idx of [cur.mv.p * 7 + cur.mv.k, cur.mv.path[cur.mv.path.length - 1]]) {
+        g.strokeStyle = '#fff'; g.lineWidth = Math.max(5, 12 * K); pitPath(g, idx, 6); g.stroke();
+        g.strokeStyle = SIDE[cur.mv.p]; g.lineWidth = Math.max(3, 8 * K); g.stroke();
+      }
     }
     if (flash.length) { g.strokeStyle = '#ffe08a'; g.lineWidth = Math.max(2, 5 * K); for (const idx of flash) { pitPath(g, idx, 3); g.stroke(); } }
     for (let idx = 0; idx < 14; idx++) {
@@ -292,7 +354,7 @@ function mount(host, ctx) {
   }
   function playMove(s, speed, done) {
     const mv = s.mv, src = mv.p * 7 + mv.k;
-    const T = Math.max(60, Math.min(STEP, STEP * 12 / mv.path.length) / speed);
+    const T = Math.max(60, Math.min(stepMs(), stepMs() * 12 / mv.path.length) / speed);
     const settle = Math.max(80, T * .8);
     // pick up every stone of the chosen pit; the last one in the array is dropped last
     hand = pits[src].sort((a, b) => b.spot - a.spot); pits[src] = [];
@@ -341,14 +403,12 @@ function mount(host, ctx) {
   }
   function paint(s) {
     const R = G.result(s);
-    chips.forEach((c, i) => c.el.classList.toggle('on', !R && s.turn === i));
+    chips.forEach((c, i) => { c.el.style.setProperty('--pc', SIDE[i]); c.el.classList.toggle('on', !R && s.turn === i); });
+    tools.state(s);
     const again = !R && s.mv && s.mv.extra;
-    let note = '';
-    if (s.mv && ctx.me >= 0 && s.mv.p !== ctx.me) note = ctx.name(s.mv.p) + (s.mv.cap ? ' captured ' + s.mv.cap.amt + ' stones. ' : ' moved ' + s.mv.path.length + (s.mv.path.length === 1 ? ' stone. ' : ' stones. '));
-    else if (s.mv && s.mv.cap) note = 'Captured ' + s.mv.cap.amt + ' stones. ';
     if (R) msg.textContent = R.text;
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? (again ? 'Last stone in your store. Go again' : note + 'Your turn') : ctx.name(s.turn) + (again ? ' gets another turn' : "'s turn");
-    else msg.textContent = note + ctx.name(s.turn) + (again ? ' goes again' : "'s turn");
+    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? (again ? 'Go again' : 'Your turn') : ctx.name(s.turn) + (again ? ' gets another turn' : "'s turn");
+    else msg.textContent = ctx.name(s.turn) + (again ? ' goes again' : "'s turn");
   }
   function scores() { chips.forEach((c, i) => { c.sc.textContent = String(pits[i * 7 + 6].length); }); }
   function process() {
@@ -413,12 +473,10 @@ function cover() {
 const G = {
   id: 'mancala', title: 'Mancala', tagline: 'Sow the seeds. Take the lead.',
   how: 'Pick one of your pits and sow its stones one by one, counter-clockwise, into the next pits and your own store. End in your store to move again. End in an empty pit on your side to capture the stones across from it. The game ends when a side is empty. Most stones in the store wins.',
-  colors: ['#a8662f', '#3a1e0a'], kind: 'turn', pace: 2600, cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  colors: ['#a8662f', '#3a1e0a'], kind: 'turn', pace: 2600, anyFirst: true, cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   options: [
     { id: 'seeds', label: 'Seeds per pit', hint: 'More seeds make longer, wilder turns.', type: 'select', choices: [{ v: 3, label: '3' }, { v: 4, label: '4' }, { v: 5, label: '5' }, { v: 6, label: '6' }], default: 4 },
-    { id: 'capture', label: 'Capture rule', hint: 'Ending in your own empty pit takes the stones across from it.', type: 'toggle', default: true },
-    { id: 'speed', label: 'Sowing speed', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
-    { id: 'hints', label: 'Highlight your pits', hint: 'Rings the pits you can play.', type: 'toggle', default: true }
+    { id: 'capture', label: 'Capture rule', hint: 'Ending in your own empty pit takes the stones across from it.', type: 'toggle', default: true }
   ],
   cover, mount,
   init(players, opts) {
@@ -444,6 +502,7 @@ const G = {
   },
   core: { sowMove }
 };
+withUndo(G);
 Arcade.register(G);
 
 /* After-game report: records one value per player from every state this device receives, then graphs it. */

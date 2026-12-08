@@ -199,47 +199,103 @@ function aiMove(s, p, diff, budget) {
 }
 
 /* ---------------- UI ---------------- */
+/* Undo against the computer. The snapshots live in the state, so the host stays in charge. */
+function withUndo(G) {
+  const init = G.init, action = G.action;
+  G.init = function (players, opts) {
+    const s = init.call(this, players, opts);
+    if (players.length === 2 && players.filter(p => !p.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+    return s;
+  };
+  G.action = function (s, p, a) {
+    if (a && a.k === 'undo') {
+      if (!s.un || !s.un.length || p !== s.hu || s.turn !== p || s.over) return null;
+      const back = JSON.parse(s.un.pop()); back.un = s.un; return back;
+    }
+    const un = s.un;
+    if (!un || p !== s.hu) return action.call(this, s, p, a);
+    delete s.un; const snap = JSON.stringify(s); s.un = un;
+    const out = action.call(this, s, p, a);
+    if (out) { out.un = un; un.push(snap); if (un.length > 20) un.shift(); }
+    return out;
+  };
+}
+/* Corner tools: Undo against the computer, and one button that holds the on-screen settings. */
+const TOOLCSS = '.pa-tools{position:absolute;right:8px;bottom:8px;z-index:5;display:flex;gap:8px;font:700 14px/1 system-ui,sans-serif}' +
+  '.pa-tools button{min-width:44px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(12,14,24,.72);color:#fff;font:inherit;cursor:pointer}' +
+  '.pa-tools button:disabled{opacity:.35;cursor:default}.pa-tools svg{width:20px;height:20px;display:block;margin:auto}' +
+  '.pa-tools .pa-pop{position:absolute;right:0;bottom:52px;display:grid;gap:6px;padding:8px;border-radius:16px;background:rgba(12,14,24,.96);box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap}' +
+  '.pa-tools .pa-pop[hidden]{display:none}.pa-tools .pa-pop button{display:flex;align-items:center;justify-content:space-between;gap:18px;text-align:left}' +
+  '.pa-tools .pa-pop b{color:#ffd54a}.side>.pa-tools{left:8px;right:auto}.side>.pa-tools .pa-pop{left:0;right:auto}';
+if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(TOOLCSS);
+// defs: [{ id, label, def, choices?: [[value, label]] }]. Returns { v: current values, state(s) }.
+function cornerTools(root, ctx, defs, changed) {
+  const v = {}, box = document.createElement('div');
+  box.className = 'pa-tools';
+  const btn = (parent, text, label) => { const b = document.createElement('button'); b.type = 'button'; if (text) b.textContent = text; if (label) b.setAttribute('aria-label', label); parent.appendChild(b); return b; };
+  const undo = btn(box, 'Undo');
+  undo.className = 'pa-undo'; undo.style.display = 'none';
+  undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
+  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  if (defs.length) {
+    const gear = btn(box, '', 'Settings');
+    gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
+    const pop = document.createElement('div'); pop.className = 'pa-pop'; pop.hidden = true; box.appendChild(pop);
+    gear.onclick = () => { ctx.sfx('tap'); pop.hidden = !pop.hidden; };
+    defs.forEach(d => {
+      const list = d.choices || [[true, 'On'], [false, 'Off']], b = btn(pop, '');
+      const name = document.createElement('span'), val = document.createElement('b');
+      name.textContent = d.label; b.append(name, val);
+      const paint = () => { const hit = list.find(c => c[0] === v[d.id]) || list[0]; val.textContent = hit[1]; };
+      b.onclick = () => { const i = list.findIndex(c => c[0] === v[d.id]); v[d.id] = list[(i + 1) % list.length][0]; if (ctx.save) ctx.save.set(d.id, v[d.id]); paint(); ctx.sfx('tap'); if (changed) changed(); };
+      paint();
+    });
+  }
+  root.appendChild(box);
+  if (!root.style.position && getComputedStyle(root).position === 'static') root.style.position = 'relative';
+  return { v, state(s) { undo.style.display = s.un && !s.over ? '' : 'none'; undo.disabled = !(s.un && s.un.length && s.turn === s.hu && ctx.isMine(s.turn)); } };
+}
+const ART = 'img/sprites/gomoku/';
+const STONE = [0, 1].map(p => { if (typeof Image === 'undefined') return null; const i = new Image(); i.src = ART + 'd' + p + '.png'; return i; });
 // procedural textures: tiny inline SVGs, so there are no image files to load
 function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
 function grain(base, rgb, freq, strength, bias) {
   const f = '<filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="' + freq + '" numOctaves="3" seed="7" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ' + rgb[0] + ' 0 0 0 0 ' + rgb[1] + ' 0 0 0 0 ' + rgb[2] + ' ' + strength + ' 0 0 0 ' + bias + '"/></filter>';
   return tex(320, 320, f + '<rect width="320" height="320" fill="' + base + '"/><rect width="320" height="320" filter="url(#n)"/>');
 }
-const MAT = grain('#2a2119', [.55, .45, .3], '.35 .5', .5, -.2);
+const MAT = 'radial-gradient(120% 90% at 50% 42%,#a2571f 0,#5e2a0e 55%,#240e03 100%)';
 const CSS = `
-.g-gomoku{background:${MAT};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#f3ece2}
+.g-gomoku{position:relative;background:${MAT};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#f3ece2}
 .g-gomoku .gm-bar{display:flex;gap:8px;width:100%;max-width:460px}
-.g-gomoku .gm-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
-.g-gomoku .gm-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
-.g-gomoku .dot{width:20px;height:20px;border-radius:50%;flex:none;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+.g-gomoku .gm-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:7px 10px;border-radius:16px;background:rgba(0,0,0,.35);border:3px solid transparent;transition:transform .2s,background .2s}
+.g-gomoku .gm-chip.on{background:#fff6e4;color:#241405;border-color:#ffd21f;transform:scale(1.04);box-shadow:0 0 18px rgba(255,200,40,.55)}
+.g-gomoku .dot{width:30px;height:30px;flex:none;background-size:contain}
+.g-gomoku .who{display:grid;min-width:0}.g-gomoku .cl{font-size:11px;font-weight:700;opacity:.75;text-transform:uppercase;letter-spacing:.06em}
 .g-gomoku .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
 .g-gomoku .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
 .g-gomoku .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
 .g-gomoku .msg.warn{color:#ffb4a8}
-.g-gomoku .rule{font-size:12px;color:#c9b48f;margin-top:-4px}
-.g-gomoku canvas{flex:none;border-radius:5px;box-shadow:0 2px 0 #b8812f,0 5px 0 #96641f,0 8px 0 #6d4713,0 22px 36px rgba(0,0,0,.65);touch-action:manipulation}
+.g-gomoku canvas{flex:none;border-radius:10px;box-shadow:inset 0 2px 0 #fff3,0 3px 0 #c88b34,0 8px 0 #a56a22,0 13px 0 #7a4a12,0 26px 36px rgba(0,0,0,.65);margin-bottom:10px;touch-action:manipulation}
 @keyframes gmshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .g-gomoku canvas.shake{animation:gmshake .25s ease}
 /* short, wide screens (phone sideways): players and status on the left, board on the right */
 .g-gomoku.side{display:grid;grid-template-columns:190px auto;grid-template-rows:1fr auto auto auto 1fr;justify-content:center;column-gap:12px;row-gap:6px;padding:4px}
 .g-gomoku.side>.gm-bar{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap}
 .g-gomoku.side>.msg{grid-column:1;grid-row:3}
-.g-gomoku.side>.rule{grid-column:1;grid-row:4;text-align:center}
-.g-gomoku.side>canvas{grid-column:2;grid-row:1/-1;align-self:center}
+.g-gomoku.side>canvas{grid-column:2;grid-row:1/-1;align-self:center;margin:0;box-shadow:0 4px 0 #a56a22,0 8px 16px rgba(0,0,0,.5)}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
 
 function mount(host, ctx) {
   const root = mk('div', 'g-gomoku', null, host), bar = mk('div', 'gm-bar', null, root);
-  const dots = ['radial-gradient(circle at 35% 30%,#7a7f89,#16171a 60%,#000)', 'radial-gradient(circle at 35% 30%,#fff,#dfe2e8 55%,#9a9fa9)'];
-  const chips = [0, 1].map(i => { const c = mk('div', 'gm-chip', null, bar), d = mk('span', 'dot', null, c); d.style.background = dots[i]; mk('span', 'nm', ctx.name(i), c); if (ctx.me === i) mk('span', 'you', 'You', c); return c; });
-  const msg = mk('div', 'msg', '', root), ruleEl = mk('div', 'rule', '', root);
+  const chips = [0, 1].map(i => { const c = mk('div', 'gm-chip', null, bar), d = mk('span', 'dot', null, c), w = mk('span', 'who', null, c); d.style.backgroundImage = 'url(' + ART + 'd' + i + '.png)'; mk('span', 'nm', ctx.name(i), w); mk('span', 'cl', (i ? 'White' : 'Black') + (ctx.me === i && ctx.name(i) !== 'You' ? ' (you)' : ''), w); return c; });
+  const msg = mk('div', 'msg', '', root);
   const cv = mk('canvas', null, null, root), g = cv.getContext('2d');
-  const size = SIZES.indexOf(+(ctx.opts && ctx.opts.size)) >= 0 ? +ctx.opts.size : 15, confirmTap = !ctx.opts || ctx.opts.confirm !== false;
+  const size = SIZES.indexOf(+(ctx.opts && ctx.opts.size)) >= 0 ? +ctx.opts.size : 15;
+  const tools = cornerTools(root, ctx, [{ id: 'confirm', label: 'Tap twice to place', def: true }]);
   setSize(size);
-  let sprites = null;
-  let S = 24, M = 22, W = 0, dpr = 1, cur = null, first = true, lastN = -1, dead = false, hover = -1, pending = -1, dropAt = {}, raf = 0, wood = null, winT = 0, warnT = 0;
+  let S = 24, M = 22, W = 0, dpr = 1, cur = null, first = true, lastN = -1, dead = false, hover = -1, pending = -1, dropAt = {}, raf = 0, wood = null, winT = 0, warnT = 0, markT = 0;
   const sfx = n => { try { ctx.sfx(n); } catch (e) {} };
   function layout() {
     const side = ctx.size.h < 480 && ctx.size.w > ctx.size.h * 1.4;
@@ -249,11 +305,11 @@ function mount(host, ctx) {
     M = Math.round(avail / (N + 2)); S = (avail - 2 * M) / (N - 1); W = Math.round(S * (N - 1) + 2 * M);
     dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = W * dpr; cv.height = W * dpr; cv.style.width = W + 'px'; cv.style.height = W + 'px';
-    wood = null; sprites = null; redraw();
+    wood = null; redraw();
   }
   function makeWood() {
     const o = document.createElement('canvas'); o.width = W * dpr; o.height = W * dpr; const q = o.getContext('2d'); q.scale(dpr, dpr);
-    let gr = q.createLinearGradient(0, 0, W, W); gr.addColorStop(0, '#e2b56c'); gr.addColorStop(.5, '#d19b4c'); gr.addColorStop(1, '#bd8638'); q.fillStyle = gr; q.fillRect(0, 0, W, W);
+    let gr = q.createLinearGradient(0, 0, W, W); gr.addColorStop(0, '#ffd486'); gr.addColorStop(.5, '#efb255'); gr.addColorStop(1, '#d58f34'); q.fillStyle = gr; q.fillRect(0, 0, W, W);
     let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (let i = 0; i < 90; i++) {
       const y0 = rnd() * W, amp = 1 + rnd() * 3, f = .01 + rnd() * .02, ph = rnd() * 6;
@@ -270,22 +326,15 @@ function mount(host, ctx) {
     wood = o;
   }
   const px = c => M + (c % N) * S, py = c => M + ((c / N) | 0) * S;
-  function makeStone(p) {
-    const r = S * .46, size = r * 2.8, o = document.createElement('canvas');
-    o.width = o.height = Math.ceil(size * dpr * 1.35); const q = o.getContext('2d'); q.scale(o.width / size, o.width / size);
-    const x = size / 2, y = size / 2;
-    q.fillStyle = 'rgba(0,0,0,.35)'; q.beginPath(); q.ellipse(x + r * .14, y + r * .22, r * .98, r * .9, 0, 0, 7); q.fill();
-    const gr = q.createRadialGradient(x - r * .35, y - r * .4, r * .08, x, y, r * 1.05);
-    if (p === 0) { gr.addColorStop(0, '#7b808b'); gr.addColorStop(.3, '#32353c'); gr.addColorStop(1, '#050507'); } else { gr.addColorStop(0, '#ffffff'); gr.addColorStop(.55, '#e6e8ec'); gr.addColorStop(1, '#a3a8b3'); }
-    q.fillStyle = gr; q.beginPath(); q.arc(x, y, r, 0, 7); q.fill();
-    const hl = q.createRadialGradient(x - r * .38, y - r * .45, 0, x - r * .38, y - r * .45, r * .5); hl.addColorStop(0, p === 0 ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.95)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
-    q.fillStyle = hl; q.beginPath(); q.arc(x - r * .38, y - r * .45, r * .5, 0, 7); q.fill();
-    return { img: o, size };
-  }
-  function stone(x, y, p, sc, a) {
-    if (!sprites) sprites = [makeStone(0), makeStone(1)];
-    const sp = sprites[p], d = sp.size * sc;
-    g.globalAlpha = a; g.drawImage(sp.img, x - d / 2, y - d / 2, d, d); g.globalAlpha = 1;
+  // rendered stones with a soft contact shadow; `lift` raises the stone while it drops in
+  function stone(x, y, p, sc, a, lift) {
+    const d = S * 1.02 * sc, up = lift || 0;
+    g.globalAlpha = a * .4; g.fillStyle = '#3a1c02'; g.beginPath(); g.ellipse(x + S * (.08 + up * .3), y + S * (.12 + up * .5), S * .45, S * .42, 0, 0, 7); g.fill();
+    g.globalAlpha = a;
+    const im = STONE[p];
+    if (im && im.complete && im.naturalWidth) g.drawImage(im, x - d / 2, y - up * S - d / 2, d, d);
+    else { g.fillStyle = p ? '#f4f1ea' : '#15151a'; g.beginPath(); g.arc(x, y - up * S, d * .47, 0, 7); g.fill(); if (im) im.onload = redraw; }
+    g.globalAlpha = 1;
   }
   function draw(now) {
     setSize(size);
@@ -295,10 +344,16 @@ function mount(host, ctx) {
     let anim = false;
     for (let c = 0; c < NN; c++) {
       const p = cur.b[c]; if (p < 0) continue;
-      const t = dropAt[c] ? Math.min(1, (now - dropAt[c]) / 150) : 1; if (t < 1) anim = true;
-      stone(px(c), py(c), p, 1 + .35 * (1 - t) * (1 - t), .3 + .7 * t);
+      const t = dropAt[c] ? Math.min(1, (now - dropAt[c]) / 200) : 1; if (t < 1) anim = true;
+      stone(px(c), py(c), p, 1 + .3 * (1 - t) * (1 - t), .4 + .6 * t, (1 - t * t) * 1.1);
     }
-    if (cur.last >= 0) { const c = cur.last; g.strokeStyle = '#ff4d4d'; g.lineWidth = Math.max(2, S * .09); g.beginPath(); g.arc(px(c), py(c), S * .2, 0, 7); g.stroke(); g.fillStyle = '#ff4d4d'; g.beginPath(); g.arc(px(c), py(c), S * .06, 0, 7); g.fill(); }
+    // last move: a big ring in that player's color inside a gold halo, pulsing for a moment
+    if (cur.last >= 0 && !cur.win) {
+      const c = cur.last, age = now - markT, pulse = age < 2400 ? Math.abs(Math.sin(age / 200)) : 0, r = S * (.62 + .1 * pulse), w = Math.max(3, S * .13);
+      g.lineWidth = w * 2.1; g.strokeStyle = '#ffd21f'; g.beginPath(); g.arc(px(c), py(c), r, 0, 7); g.stroke();
+      g.lineWidth = w; g.strokeStyle = cur.b[c] ? '#fff' : '#111'; g.beginPath(); g.arc(px(c), py(c), r, 0, 7); g.stroke();
+      if (age < 2400) anim = true;
+    }
     if (cur.win) {
       const a = cur.win[0], b = cur.win[cur.win.length - 1], age = now - winT, k = age < 1200 ? .5 + .5 * Math.sin(age / 120) : 1;
       g.lineCap = 'round'; g.strokeStyle = '#d32f1e'; g.lineWidth = S * .16;
@@ -321,16 +376,13 @@ function mount(host, ctx) {
     const R = G.result(s);
     chips.forEach((c, i) => c.classList.toggle('on', !R && s.turn === i));
     msg.classList.remove('warn');
-    const side = s.turn ? 'white' : 'black';
     if (R) msg.textContent = R.text;
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? (s.n ? ctx.name(1 - ctx.me) + ' played the marked stone. Your turn' : 'Your turn (' + side + ')') : ctx.name(s.turn) + "'s turn";
-    else msg.textContent = ctx.name(s.turn) + "'s turn (" + side + ')';
-    if (!R && pending < 0 && confirmTap && matchMedia('(pointer: coarse)').matches && s.n < 4 && ctx.isMine(s.turn)) msg.textContent += ': tap a spot twice';
-    ruleEl.textContent = s.rule === 'std' ? 'Standard rules: black may not make an overline or a double three' : 'Freestyle: five or more in a row wins';
+    else msg.textContent = ctx.me === s.turn ? 'Your turn' : ctx.name(s.turn) + "'s turn";
+    if (!R && tools.v.confirm && matchMedia('(pointer: coarse)').matches && s.n < 4 && ctx.isMine(s.turn)) msg.textContent += ': tap a spot twice';
   }
   function onState(s) {
     const animate = !first && s.n === lastN + 1;
-    cur = s; first = false; lastN = s.n; pending = -1;
+    cur = s; first = false; lastN = s.n; pending = -1; markT = performance.now(); tools.state(s);
     if (animate && s.last >= 0) { dropAt[s.last] = performance.now(); sfx('place'); if (s.win) { winT = performance.now(); setTimeout(() => !dead && sfx('good'), 200); } }
     else { dropAt = {}; if (s.win) winT = performance.now(); }
     paint(s); redraw();
@@ -349,7 +401,7 @@ function mount(host, ctx) {
     const c = nearest(e); if (c < 0) return;
     if (cur.b[c] >= 0) { sfx('bad'); return; }
     const why = cur.rule === 'std' && cur.turn === 0 ? forbidden(cur.b.slice(), c) : null;
-    if (confirmTap && e.pointerType !== 'mouse' && pending !== c) { pending = c; hover = -1; redraw(); sfx('tap'); if (why) warn('Not allowed for black: ' + why); return; }
+    if (tools.v.confirm && e.pointerType !== 'mouse' && pending !== c) { pending = c; hover = -1; redraw(); sfx('tap'); if (why) warn('Not allowed for black: ' + why); return; }
     if (why) { warn('Not allowed for black: ' + why); pending = -1; redraw(); return; }
     pending = -1; sfx('tap'); ctx.send({ c });
   });
@@ -382,8 +434,7 @@ const G = {
   how: 'Take turns placing a stone on an intersection. Black moves first. The first player to line up five stones in a row, across, down or diagonally, wins. In Standard rules black may not make an overline or a double three.',
   colors: ['#d6a85a', '#3b2a14'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   options: [{ id: 'rules', label: 'Rules', hint: 'Standard stops black from making an overline or a double three.', type: 'select', choices: [{ v: 'free', label: 'Freestyle' }, { v: 'std', label: 'Standard (Renju-lite)' }], default: 'free' },
-    { id: 'size', label: 'Board', hint: 'A smaller board has bigger targets on a phone.', type: 'select', choices: [{ v: 9, label: '9 x 9' }, { v: 13, label: '13 x 13' }, { v: 15, label: '15 x 15' }], default: 15 },
-    { id: 'confirm', label: 'Tap twice to place', hint: 'On touch screens, avoids misplaced stones.', type: 'toggle', default: true }],
+    { id: 'size', label: 'Board', hint: 'A smaller board has bigger targets on a phone.', type: 'select', choices: [{ v: 9, label: '9 x 9' }, { v: 13, label: '13 x 13' }, { v: 15, label: '15 x 15' }], default: 15 }],
   cover, mount,
   init(players, opts) {
     const size = SIZES.indexOf(+(opts && opts.size)) >= 0 ? +opts.size : 15;
@@ -409,6 +460,7 @@ const G = {
   },
   core: { forbidden, winRun, N: 15, setSize }
 };
+withUndo(G);
 Arcade.register(G);
 
 /* After-game report: records one value per player from every state this device receives, then graphs it. */

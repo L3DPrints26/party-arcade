@@ -51,7 +51,9 @@
       s.hands.push([]);
     }
     for (i = 0; i < HAND; i++) for (p = 0; p < n; p++) draw(s, p, 1);
-    startTurn(s, 0);
+    // the loser of the last duel starts
+    var first = opts && opts.first;
+    startTurn(s, first >= 0 && first < n && first % 1 === 0 ? first : 0);
     return s;
   }
   function startTurn(s, p) {

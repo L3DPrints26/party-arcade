@@ -131,6 +131,62 @@ function aiMove(s, p, diff) {
   return { i: search(s, p, 6, 26000) };
 }
 
+/* Undo against the computer. The snapshots live in the state, so the host stays in charge. */
+function withUndo(G) {
+  const init = G.init, action = G.action;
+  G.init = function (players, opts) {
+    const s = init.call(this, players, opts);
+    if (players.length === 2 && players.filter(p => !p.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+    return s;
+  };
+  G.action = function (s, p, a) {
+    if (a && a.k === 'undo') {
+      if (!s.un || !s.un.length || p !== s.hu || s.turn !== p || s.over) return null;
+      const back = JSON.parse(s.un.pop()); back.un = s.un; return back;
+    }
+    const un = s.un;
+    if (!un || p !== s.hu) return action.call(this, s, p, a);
+    delete s.un; const snap = JSON.stringify(s); s.un = un;
+    const out = action.call(this, s, p, a);
+    if (out) { out.un = un; un.push(snap); if (un.length > 20) un.shift(); }
+    return out;
+  };
+}
+/* Corner tools: Undo against the computer, and one button that holds the on-screen settings. */
+const TOOLCSS = '.pa-tools{position:absolute;right:8px;bottom:8px;z-index:5;display:flex;gap:8px;font:700 14px/1 system-ui,sans-serif}' +
+  '.pa-tools button{min-width:44px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(12,14,24,.72);color:#fff;font:inherit;cursor:pointer}' +
+  '.pa-tools button:disabled{opacity:.35;cursor:default}.pa-tools svg{width:20px;height:20px;display:block;margin:auto}' +
+  '.pa-tools .pa-pop{position:absolute;right:0;bottom:52px;display:grid;gap:6px;padding:8px;border-radius:16px;background:rgba(12,14,24,.96);box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap}' +
+  '.pa-tools .pa-pop[hidden]{display:none}.pa-tools .pa-pop button{display:flex;align-items:center;justify-content:space-between;gap:18px;text-align:left}' +
+  '.pa-tools .pa-pop b{color:#ffd54a}.side>.pa-tools{left:8px;right:auto}.side>.pa-tools .pa-pop{left:0;right:auto}';
+if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(TOOLCSS);
+// defs: [{ id, label, def, choices?: [[value, label]] }]. Returns { v: current values, state(s) }.
+function cornerTools(root, ctx, defs, changed) {
+  const v = {}, box = document.createElement('div');
+  box.className = 'pa-tools';
+  const btn = (parent, text, label) => { const b = document.createElement('button'); b.type = 'button'; if (text) b.textContent = text; if (label) b.setAttribute('aria-label', label); parent.appendChild(b); return b; };
+  const undo = btn(box, 'Undo');
+  undo.className = 'pa-undo'; undo.style.display = 'none';
+  undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
+  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  if (defs.length) {
+    const gear = btn(box, '', 'Settings');
+    gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
+    const pop = document.createElement('div'); pop.className = 'pa-pop'; pop.hidden = true; box.appendChild(pop);
+    gear.onclick = () => { ctx.sfx('tap'); pop.hidden = !pop.hidden; };
+    defs.forEach(d => {
+      const list = d.choices || [[true, 'On'], [false, 'Off']], b = btn(pop, '');
+      const name = document.createElement('span'), val = document.createElement('b');
+      name.textContent = d.label; b.append(name, val);
+      const paint = () => { const hit = list.find(c => c[0] === v[d.id]) || list[0]; val.textContent = hit[1]; };
+      b.onclick = () => { const i = list.findIndex(c => c[0] === v[d.id]); v[d.id] = list[(i + 1) % list.length][0]; if (ctx.save) ctx.save.set(d.id, v[d.id]); paint(); ctx.sfx('tap'); if (changed) changed(); };
+      paint();
+    });
+  }
+  root.appendChild(box);
+  if (!root.style.position && getComputedStyle(root).position === 'static') root.style.position = 'relative';
+  return { v, state(s) { undo.style.display = s.un && !s.over ? '' : 'none'; undo.disabled = !(s.un && s.un.length && s.turn === s.hu && ctx.isMine(s.turn)); } };
+}
 // procedural textures: tiny inline SVGs, so there are no image files to load
 function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
 function grain(base, rgb, freq, strength, bias) {
@@ -164,6 +220,9 @@ const CSS = `
 .g-ultimate-tic-tac-toe.side>.msg{grid-column:1;grid-row:3}
 .g-ultimate-tic-tac-toe.side>.rule{grid-column:1;grid-row:4;text-align:center}
 .g-ultimate-tic-tac-toe.side>.frame{grid-column:2;grid-row:1/-1;align-self:center}
+.g-ultimate-tic-tac-toe .ut-chip{border:3px solid transparent}
+.g-ultimate-tic-tac-toe .ut-chip.on{border-color:var(--pc);background:rgba(255,255,255,.2);box-shadow:0 0 18px var(--pc);opacity:1}
+.g-ultimate-tic-tac-toe .msg{font-weight:800;font-size:16px}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
@@ -181,7 +240,7 @@ function mount(host, ctx) {
   const root = mk('div', 'g-ultimate-tic-tac-toe', null, host);
   const bar = mk('div', 'ut-bar', null, root);
   const chips = [0, 1].map(i => {
-    const c = mk('div', 'ut-chip', null, bar); c.style.setProperty('--c', COL[i]);
+    const c = mk('div', 'ut-chip', null, bar); c.style.setProperty('--c', COL[i]); c.style.setProperty('--pc', COL[i]);
     const m = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); m.setAttribute('class', 'mk'); m.setAttribute('viewBox', '0 0 16 16');
     m.innerHTML = markSvg(i, 8, 8, i ? 5.5 : 5, 2.4, 'x', false).replace(/class="x"/g, '');
     c.appendChild(m); mk('span', 'nm', ctx.name(i), c);
@@ -192,7 +251,7 @@ function mount(host, ctx) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', 'bd'); svg.setAttribute('viewBox', '0 0 330 330'); mk('div', 'frame', null, root).appendChild(svg);
   let cur = null, dead = false;
-  const hints = !ctx.opts || ctx.opts.hints !== false;
+  const tools = cornerTools(root, ctx, [{ id: 'hints', label: 'Show open squares', def: true }], () => { if (cur) draw(cur); });
   function layout() {
     const side = ctx.size.h < 480 && ctx.size.w > ctx.size.h * 1.4;
     root.classList.toggle('side', side);
@@ -208,7 +267,7 @@ function mount(host, ctx) {
     // yellow highlighter on the board(s) you may play in
     for (let d = 0; d < 9; d++) if (!R && s.w[d] < 0 && (s.act === -1 || s.act === d)) o += '<rect x="' + (BX(d) + 2) + '" y="' + (BY(d) + 2) + '" width="96" height="96" rx="4" fill="#ffe875" fill-opacity=".1" stroke="#ffe875" stroke-opacity=".85" stroke-width="2" stroke-dasharray="13 2 7 2"/>';
     // the last mark played
-    if (s.last >= 0) { const d = (s.last / 9) | 0, c = s.last % 9; o += '<rect x="' + (BX(d) + 9 + (c % 3) * 28) + '" y="' + (BY(d) + 9 + ((c / 3) | 0) * 28) + '" width="26" height="26" rx="9" fill="#fff" opacity=".13"/>'; }
+    if (s.last >= 0) { const d = (s.last / 9) | 0, c = s.last % 9; o += '<rect x="' + (BX(d) + 9 + (c % 3) * 28) + '" y="' + (BY(d) + 9 + ((c / 3) | 0) * 28) + '" width="26" height="26" rx="7" fill="' + COL[s.b[s.last]] + '" fill-opacity=".45" stroke="' + COL[s.b[s.last]] + '" stroke-width="3"/>'; }
     // the big grid
     o += '<path d="M112 8V322M218 8V322M8 112H322M8 218H322" stroke="#eef2ea" stroke-opacity=".9" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M113.5 10V318M219 12V320M10 113.5H318M12 219H320" stroke="#eef2ea" stroke-opacity=".3" stroke-width="1.6" fill="none"/>';
     for (let d = 0; d < 9; d++) {
@@ -218,7 +277,7 @@ function mount(host, ctx) {
       for (let c = 0; c < 9; c++) {
         const v = s.b[d * 9 + c], cx = x + 22 + (c % 3) * 28, cy = y + 22 + ((c / 3) | 0) * 28;
         if (v >= 0) o += markSvg(v, cx, cy, v ? 7.5 : 7, 3.2, d * 9 + c === fresh ? 'draw' : '', false).replace(/class=""/g, '');
-        else if (act && hints) o += '<circle cx="' + cx + '" cy="' + cy + '" r="1.6" fill="#ffe875" opacity=".7"/>';
+        else if (act && tools.v.hints) o += '<circle cx="' + cx + '" cy="' + cy + '" r="1.6" fill="#ffe875" opacity=".7"/>';
       }
       o += '</g>';
       if (s.w[d] === 0 || s.w[d] === 1) o += '<g class="' + (d === newBoard ? 'big' : '') + '">' + markSvg(s.w[d], x + 50, y + 50, s.w[d] ? 33 : 29, 9, '', false) + '</g>';
@@ -243,7 +302,7 @@ function mount(host, ctx) {
     if (dead) return;
     COUNT = s.count !== false;
     if (prev && s.n === prev.n + 1) ctx.sfx(s.w[(s.last / 9) | 0] === s.b[s.last] && prev.w[(s.last / 9) | 0] < 0 ? 'good' : 'place');
-    cur = s; draw(s, prev);
+    cur = s; draw(s, prev); tools.state(s);
     const R = G.result(s);
     chips.forEach((c, i) => c.classList.toggle('on', !R && s.turn === i));
     if (R) msg.textContent = R.text;
@@ -271,10 +330,9 @@ function cover() {
 const G = {
   id: 'ultimate-tic-tac-toe', title: 'Ultimate Tic-Tac-Toe', tagline: 'Nine boards. One move sends you there.',
   how: 'Win three small boards in a row to win the match. The cell you pick decides which small board your opponent must play next. If that board is already decided, they may play any open board.',
-  colors: ['#22d3ee', '#0b1f3d'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  colors: ['#22d3ee', '#0b1f3d'], kind: 'turn', anyFirst: true, cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   options: [
-    { id: 'count', label: 'Count boards', hint: 'House rule: if nobody gets three in a row, more small boards wins. Off: it is a draw.', type: 'toggle', default: false },
-    { id: 'hints', label: 'Show open squares', hint: 'Dots in the boards you may play in.', type: 'toggle', default: true }
+    { id: 'count', label: 'Count boards', hint: 'House rule: if nobody gets three in a row, more small boards wins. Off: it is a draw.', type: 'toggle', default: false }
   ],
   cover, mount,
   init(players, opts) {
@@ -302,6 +360,7 @@ const G = {
     return { winner: null, draw: true, text: 'Every board is decided. Draw' };
   }
 };
+withUndo(G);
 Arcade.register(G);
 
 /* After-game report: records one value per player from every state this device receives, then graphs it. */

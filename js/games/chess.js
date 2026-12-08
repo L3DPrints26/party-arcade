@@ -350,12 +350,36 @@ const CSS = `
 .g-chess .foot{display:flex;align-items:center;gap:10px;flex:none}
 .g-chess .msg{flex:1;font-size:14px;font-weight:600}
 .g-chess .foot button{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#e9ecf5;font:600 13px inherit;font-family:inherit;cursor:pointer}
+.g-chess .foot button:disabled{opacity:.35}
+.g-chess .sq.last{background:#f4e65a;box-shadow:inset 0 0 0 3px #d9b400}.g-chess .sq.d.last{background:#d0ad2c;box-shadow:inset 0 0 0 3px #f4e65a}
+.g-chess .pl.on{border-color:#ffd76a;box-shadow:0 0 14px rgba(255,200,60,.45)}
 .g-chess .foot button.arm{background:#b3362b;border-color:#e06b60}
 @keyframes chsh{25%{translate:-4px 0}75%{translate:4px 0}}
 .g-chess .shake{animation:chsh .22s ease}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
+/* Undo against the computer. The snapshots live in the state, so the host stays in charge. */
+function withUndo(G) {
+  const init = G.init, action = G.action;
+  G.init = function (players, opts) {
+    const s = init.call(this, players, opts);
+    if (players.length === 2 && players.filter(p => !p.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+    return s;
+  };
+  G.action = function (s, p, a) {
+    if (a && a.k === 'undo') {
+      if (!s.un || !s.un.length || p !== s.hu || s.turn !== p || s.over) return null;
+      const back = JSON.parse(s.un.pop()); back.un = s.un; return back;
+    }
+    const un = s.un;
+    if (!un || p !== s.hu) return action.call(this, s, p, a);
+    delete s.un; const snap = JSON.stringify(s); s.un = un;
+    const out = action.call(this, s, p, a);
+    if (out) { out.un = un; un.push(snap); if (un.length > 20) un.shift(); }
+    return out;
+  };
+}
 const mk = (tag, cls, txt, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; };
 const mmss = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
@@ -376,6 +400,9 @@ function mount(host, ctx) {
   plates[flip ? 1 : 0] = plate(flip ? 1 : 0);
   const moves = mk('div', 'moves', null, root);
   const foot = mk('div', 'foot', null, root), msg = mk('div', 'msg', '', foot);
+  const undo = mk('button', null, 'Undo', foot);
+  undo.style.display = 'none';
+  undo.addEventListener('click', () => { ctx.sfx('whoosh'); sel = -1; ctx.send({ k: 'undo' }); });
   const resign = mk('button', null, 'Resign', foot);
   const sqs = [];
   const view = i => flip ? 63 - i : i;
@@ -543,6 +570,8 @@ function mount(host, ctx) {
     const animate = !first && S && s.n === S.n + 1;
     const wasOver = S && S.over;
     S = s;
+    undo.style.display = s.un && !s.over ? '' : 'none';
+    undo.disabled = !(s.un && s.un.length && s.turn === s.hu && ctx.isMine(s.turn));
     if (promoBox) { promoBox.remove(); promoBox = null; }
     render(animate);
     if (animate && s.last) ctx.sfx(s.san.length && /[+#]/.test(s.san[s.san.length - 1]) ? 'good' : s.last.cap ? 'pop' : 'place');
@@ -617,5 +646,6 @@ const G = {
     return { winner: s.win, draw: false, text: s.why === 'mate' ? s.nm[s.win] + ' wins by checkmate' : s.nm[1 - s.win] + ' resigned' };
   }
 };
+withUndo(G);
 Arcade.register(G);
 })();

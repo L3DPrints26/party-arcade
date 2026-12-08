@@ -298,7 +298,7 @@ function cover() {
 const G = {
   id: 'liars-dice', title: 'Bluff Cup', tagline: 'Bid big. Call the bluff.',
   how: 'Everyone shakes five hidden dice (or the number you choose). Take turns bidding how many dice of one face are on the whole table, always raising the bid. Think the last bid is too high? Call liar. The loser of the call loses a die. Last player with dice wins.',
-  colors: ['#1d7a55', '#06281f'], kind: 'turn', cat: 'dice', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
+  colors: ['#1d7a55', '#06281f'], kind: 'turn', anyFirst: true, cat: 'dice', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
   options: [{ id: 'wild', label: 'Wild ones', hint: 'Ones count as any face, unless the bid is on ones.', type: 'toggle', default: true },
     { id: 'dice', label: 'Dice each', type: 'select', choices: [{ v: 3, label: '3 dice' }, { v: 4, label: '4 dice' }, { v: 5, label: '5 dice' }], default: 5 }],
   revealMs: 9000,

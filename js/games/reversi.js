@@ -87,6 +87,62 @@ function aiMove(s, p, diff, budget) {
   return { i: best };
 }
 
+/* Undo against the computer. The snapshots live in the state, so the host stays in charge. */
+function withUndo(G) {
+  const init = G.init, action = G.action;
+  G.init = function (players, opts) {
+    const s = init.call(this, players, opts);
+    if (players.length === 2 && players.filter(p => !p.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+    return s;
+  };
+  G.action = function (s, p, a) {
+    if (a && a.k === 'undo') {
+      if (!s.un || !s.un.length || p !== s.hu || s.turn !== p || s.over) return null;
+      const back = JSON.parse(s.un.pop()); back.un = s.un; return back;
+    }
+    const un = s.un;
+    if (!un || p !== s.hu) return action.call(this, s, p, a);
+    delete s.un; const snap = JSON.stringify(s); s.un = un;
+    const out = action.call(this, s, p, a);
+    if (out) { out.un = un; un.push(snap); if (un.length > 20) un.shift(); }
+    return out;
+  };
+}
+/* Corner tools: Undo against the computer, and one button that holds the on-screen settings. */
+const TOOLCSS = '.pa-tools{position:absolute;right:8px;bottom:8px;z-index:5;display:flex;gap:8px;font:700 14px/1 system-ui,sans-serif}' +
+  '.pa-tools button{min-width:44px;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(12,14,24,.72);color:#fff;font:inherit;cursor:pointer}' +
+  '.pa-tools button:disabled{opacity:.35;cursor:default}.pa-tools svg{width:20px;height:20px;display:block;margin:auto}' +
+  '.pa-tools .pa-pop{position:absolute;right:0;bottom:52px;display:grid;gap:6px;padding:8px;border-radius:16px;background:rgba(12,14,24,.96);box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap}' +
+  '.pa-tools .pa-pop[hidden]{display:none}.pa-tools .pa-pop button{display:flex;align-items:center;justify-content:space-between;gap:18px;text-align:left}' +
+  '.pa-tools .pa-pop b{color:#ffd54a}.side>.pa-tools{left:8px;right:auto}.side>.pa-tools .pa-pop{left:0;right:auto}';
+if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(TOOLCSS);
+// defs: [{ id, label, def, choices?: [[value, label]] }]. Returns { v: current values, state(s) }.
+function cornerTools(root, ctx, defs, changed) {
+  const v = {}, box = document.createElement('div');
+  box.className = 'pa-tools';
+  const btn = (parent, text, label) => { const b = document.createElement('button'); b.type = 'button'; if (text) b.textContent = text; if (label) b.setAttribute('aria-label', label); parent.appendChild(b); return b; };
+  const undo = btn(box, 'Undo');
+  undo.className = 'pa-undo'; undo.style.display = 'none';
+  undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
+  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  if (defs.length) {
+    const gear = btn(box, '', 'Settings');
+    gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
+    const pop = document.createElement('div'); pop.className = 'pa-pop'; pop.hidden = true; box.appendChild(pop);
+    gear.onclick = () => { ctx.sfx('tap'); pop.hidden = !pop.hidden; };
+    defs.forEach(d => {
+      const list = d.choices || [[true, 'On'], [false, 'Off']], b = btn(pop, '');
+      const name = document.createElement('span'), val = document.createElement('b');
+      name.textContent = d.label; b.append(name, val);
+      const paint = () => { const hit = list.find(c => c[0] === v[d.id]) || list[0]; val.textContent = hit[1]; };
+      b.onclick = () => { const i = list.findIndex(c => c[0] === v[d.id]); v[d.id] = list[(i + 1) % list.length][0]; if (ctx.save) ctx.save.set(d.id, v[d.id]); paint(); ctx.sfx('tap'); if (changed) changed(); };
+      paint();
+    });
+  }
+  root.appendChild(box);
+  if (!root.style.position && getComputedStyle(root).position === 'static') root.style.position = 'relative';
+  return { v, state(s) { undo.style.display = s.un && !s.over ? '' : 'none'; undo.disabled = !(s.un && s.un.length && s.turn === s.hu && ctx.isMine(s.turn)); } };
+}
 // procedural textures: tiny inline SVGs, so there are no image files to load
 function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
 function grain(base, rgb, freq, strength, bias) {
@@ -111,7 +167,9 @@ const CSS = `
 .g-reversi .rv-cell{position:relative;min-width:0;min-height:0;border:solid rgba(2,25,12,.75);border-width:0 1px 1px 0;box-shadow:inset 1px 1px 0 rgba(190,255,220,.09);perspective:420px;cursor:default}
 .g-reversi .rv-cell.can{cursor:pointer}
 .g-reversi .rv-cell.can::before{content:"";position:absolute;left:37%;top:37%;width:26%;height:26%;border-radius:50%;background:var(--hint,#fff);opacity:.35}
-.g-reversi .rv-cell.last::after{content:"";position:absolute;left:41%;top:41%;width:18%;height:18%;border-radius:50%;background:#e8382b;pointer-events:none;z-index:3}
+.g-reversi .rv-cell.last{background:rgba(255,210,31,.55)}
+.g-reversi .rv-cell.last::after{content:"";position:absolute;inset:3%;border-radius:50%;border:4px solid #111;box-shadow:0 0 0 3px #ffd21f,0 0 12px 3px #ffd21f;pointer-events:none;z-index:3}
+.g-reversi .rv-cell.last.l1::after{border-color:#fff}
 .g-reversi .sh{position:absolute;left:12%;top:17%;width:78%;height:78%;border-radius:50%;background:rgba(0,0,0,.45);box-shadow:0 2px 6px 2px rgba(0,0,0,.4)}
 .g-reversi .disc{position:absolute;left:10%;top:10%;width:80%;height:80%;transform-style:preserve-3d;will-change:transform}
 .g-reversi .face{position:absolute;inset:0;border-radius:50%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
@@ -125,6 +183,9 @@ const CSS = `
 .g-reversi.side>.msg{grid-column:1;grid-row:3}
 .g-reversi.side>.rule{grid-column:1;grid-row:4;text-align:center}
 .g-reversi.side>.board{grid-column:2;grid-row:1/-1;align-self:center}
+.g-reversi .rv-chip{border:3px solid transparent}
+.g-reversi .rv-chip.on{border-color:var(--pc);background:rgba(255,255,255,.2);box-shadow:0 0 18px var(--pc);opacity:1}
+.g-reversi .msg{font-weight:800;font-size:16px}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
@@ -136,7 +197,7 @@ function mount(host, ctx) {
   const sw = ['#17181b', '#f4f2ec'];
   const chips = [0, 1].map(i => {
     const c = mk('div', 'rv-chip', null, bar), d = mk('span', 'dot', null, c);
-    d.style.background = sw[i];
+    d.style.background = sw[i]; c.style.setProperty('--pc', '#ffd21f');
     mk('span', 'nm', ctx.name(i), c);
     if (ctx.me === i) mk('span', 'you', 'You', c);
     return { c, sc: mk('span', 'sc', '2', c) };
@@ -144,7 +205,7 @@ function mount(host, ctx) {
   const msg = mk('div', 'msg', '', root);
   const board = mk('div', 'board', null, root);
   const felt = mk('div', 'felt', null, board);
-  const hints = !ctx.opts || ctx.opts.hints !== false;
+  const tools = cornerTools(root, ctx, [{ id: 'hints', label: 'Show moves', def: true }], () => { if (cur) onState(cur); });
   const cells = [], discs = new Map(), timers = [];
   let cur = null, R = null, lastN = -1, first = true, dead = false, legal = new Set();
   for (let i = 0; i < 64; i++) {
@@ -209,21 +270,19 @@ function mount(host, ctx) {
     }
     const [a, c] = count(s.b);
     chips[0].sc.textContent = a; chips[1].sc.textContent = c;
-    cells.forEach((cl, i) => cl.classList.toggle('last', animate ? i === s.last : i === s.last && s.n > 0));
+    cells.forEach((cl, i) => { cl.classList.toggle('last', i === s.last && s.n > 0); cl.classList.toggle('l1', i === s.last && s.b[i] === 1); });
+    tools.state(s);
     // legal move hints
     legal = new Set();
     const mine = !R && ctx.isMine(s.turn);
     if (mine) for (const m of movesOf(s.b, s.turn)) legal.add(m.i);
     const hint = s.turn === 0 ? '#ffffff' : '#ffffff';
-    cells.forEach((cl, i) => { const on = legal.has(i) && hints; cl.classList.toggle('can', on); if (on) cl.style.setProperty('--hint', s.turn === 0 ? '#0b0c10' : hint); });
+    cells.forEach((cl, i) => { const on = legal.has(i) && tools.v.hints; cl.classList.toggle('can', on); if (on) cl.style.setProperty('--hint', s.turn === 0 ? '#0b0c10' : hint); });
     chips.forEach((ch, i) => ch.c.classList.toggle('on', !R && s.turn === i));
-    const flips = n => n + (n === 1 ? ' disc' : ' discs');
     const side = ctx.me >= 0 ? '' : ' (' + (s.turn ? 'white' : 'black') + ')';
-    let note = '';
-    if (s.last >= 0 && ctx.me >= 0 && s.b[s.last] !== ctx.me) note = ctx.name(s.b[s.last]) + ' flipped ' + flips(s.fl.length) + '. ';
     if (R) msg.textContent = R.text;
     else if (s.pass >= 0) msg.textContent = (ctx.me === s.pass ? 'You have no move, so you pass' : ctx.name(s.pass) + ' has no move and passes') + (ctx.me === s.turn ? '. Go again' : '');
-    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? note + 'Your turn' : ctx.name(s.turn) + "'s turn";
+    else if (ctx.me >= 0) msg.textContent = s.turn === ctx.me ? 'Your turn' : ctx.name(s.turn) + "'s turn";
     else msg.textContent = ctx.name(s.turn) + "'s turn" + side;
     if (R && animate) later(() => ctx.sfx('good'), 900);
   }
@@ -263,7 +322,6 @@ const G = {
   id: 'reversi', title: 'Reversi', tagline: 'Outflank and flip the board.',
   how: 'Place a disc so it traps a line of enemy discs between your new disc and another of yours. The trapped discs flip to your color. If you have no legal move you pass. The player with more discs at the end wins.',
   colors: ['#16a34a', '#064e2b'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
-  options: [{ id: 'hints', label: 'Show moves', hint: 'Dots on every square you can play.', type: 'toggle', default: true }],
   cover, mount,
   init(players) {
     const b = Array(64).fill(-1);
@@ -292,6 +350,7 @@ const G = {
     return { winner: w, draw: false, text: s.nm[w] + ' wins ' + c[w] + ' to ' + c[1 - w], scores: c };
   }
 };
+withUndo(G);
 Arcade.register(G);
 
 /* After-game report: records one value per player from every state this device receives, then graphs it. */

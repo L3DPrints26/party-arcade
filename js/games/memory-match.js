@@ -326,7 +326,7 @@ const REPORT = {
   Arcade.register({
     id: 'memory-match', title: 'Memory Match', tagline: 'Flip two. Find the pairs.',
     how: 'On your turn flip two tiles. If the shapes match you keep the pair, score a point and go again. If not, they flip back and the next player goes. Whoever finds the most pairs wins.',
-    colors: ['#1f4e9c', '#1d6b4f'], kind: 'turn', cat: 'party', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
+    colors: ['#1f4e9c', '#1d6b4f'], kind: 'turn', anyFirst: true, cat: 'party', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
     options: [
       { id: 'pairs', label: 'Board', type: 'select', choices: [{ v: 8, label: '16 tiles' }, { v: 10, label: '20 tiles' }, { v: 15, label: '30 tiles' }], default: 15 },
       { id: 'reveal', label: 'Time to look', hint: 'How long a miss stays face up.', type: 'select', choices: [{ v: 'short', label: 'Short' }, { v: 'normal', label: 'Normal' }, { v: 'long', label: 'Long' }], default: 'normal' }

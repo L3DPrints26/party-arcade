@@ -790,7 +790,7 @@ function cover() {
 const G = {
   id: 'pool-8ball', title: '8-Ball Pool', tagline: 'Real rules, real spin.',
   how: 'Drag on the table to aim, then pull the power bar down and let go. Clear your group (solids or stripes), then sink the 8 in the pocket you call. A foul gives the other player ball in hand.',
-  colors: ['#0f8a66', '#052e22'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'], pace: 600,
+  colors: ['#0f8a66', '#052e22'], kind: 'turn', anyFirst: true, cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'], pace: 600,
   options: [
     { id: 'guide', label: 'Aim guide', type: 'select', choices: [{ v: 'long', label: 'Long' }, { v: 'short', label: 'Short' }, { v: 'off', label: 'Off' }], default: 'short' },
     { id: 'call', label: 'Call the 8-ball pocket', hint: 'Standard rule. Sinking the 8 anywhere else loses.', type: 'toggle', default: true }

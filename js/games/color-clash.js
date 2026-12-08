@@ -68,7 +68,7 @@
     }
     return {
       n: n, names: players.map(function (p) { return p.name; }),
-      deck: deck, disc: [t], hands: hands, turn: 0, dir: 1, color: t[0],
+      deck: deck, disc: [t], hands: hands, until: !!(opts && opts.until), by: -1, turn: 0, dir: 1, color: t[0],
       drawn: -1, vuln: -1, winner: -1, moves: 0, stack: !!(opts && opts.stack), pend: 0, pk: 0, last: { n: 0, k: 'deal', p: -1 }
     };
   }
@@ -95,7 +95,9 @@
         ev(s, 'take', p, { q: took, owed: owed });
         return s;
       }
-      var got = drawCards(s, p, 1);
+      var got = drawCards(s, p, 1), more = got;
+      // house rule: keep drawing until something can be played
+      while (s.until && more && !legal(s, h, h[h.length - 1])) { more = drawCards(s, p, 1); got += more; }
       ev(s, 'draw', p, { q: got });
       if (got && legal(s, h, h[h.length - 1])) s.drawn = h.length - 1;
       else s.turn = nxt(s, p, 1);
@@ -112,7 +114,7 @@
       var c = h[i];
       if (!legal(s, h, c)) return null;
       if (c[0] === 4 && !(a.col === 0 || a.col === 1 || a.col === 2 || a.col === 3)) return null;
-      h.splice(i, 1); s.disc.push(c);
+      h.splice(i, 1); s.disc.push(c); s.by = p;
       s.drawn = -1; s.vuln = -1; s.moves++;
       s.color = c[0] === 4 ? a.col : c[0];
       var extra = { c: c, col: s.color }, steps = 1, q;
@@ -287,34 +289,40 @@
 
   /* ---------------- client ---------------- */
   var CSS = [
-    '{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;color:#fff;font-family:Inter,"Segoe UI",system-ui,sans-serif;background:#145c3a;user-select:none;-webkit-user-select:none;touch-action:manipulation}',
+    '{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;color:#fff;font-family:Inter,"Segoe UI",system-ui,sans-serif;background:radial-gradient(110% 80% at 50% 40%,#ffa524 0,#dd4a17 45%,#7c1710 100%);user-select:none;-webkit-user-select:none;touch-action:manipulation}',
     ' .opps{display:flex;justify-content:center;gap:8px;padding:10px 8px 0}',
-    ' .opp{flex:1;max-width:140px;min-width:0;background:#0d3f28;border:3px solid transparent;border-radius:12px;padding:5px 6px 6px;text-align:center}',
-    ' .opp.turn{border-color:#ffd51f;background:#0a2f1e}',
+    ' .opp{flex:1;max-width:140px;min-width:0;background:rgba(45,6,2,.55);border:3px solid var(--pc);border-radius:14px;padding:5px 6px 6px;text-align:center;transition:transform .2s}',
+    ' .opp.turn{background:var(--pc);transform:translateY(3px) scale(1.05);box-shadow:0 0 0 3px #fff,0 8px 20px rgba(60,5,0,.5)}',
+    ' .opp b,.opp .cnt,.opp .said{text-shadow:0 1px 2px rgba(0,0,0,.7)}',
     ' .opp b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     ' .bk{position:relative;height:36px;margin-top:4px}',
     ' .bk i{position:absolute;top:0;width:23px;height:35px}',
     ' svg{display:block}',
     ' .bk i svg{width:100%;height:100%}',
     ' .cnt{font-size:12px;margin-top:3px;font-weight:600}',
-    ' .cnt.one{color:#ffd51f;font-weight:800}',
-    ' .said{font-size:11px;line-height:14px;min-height:28px;margin-top:3px;color:#cfe8da}',
+    ' .cnt.one{color:#fff35a;font-weight:900}',
+    ' .said{font-size:11px;line-height:14px;min-height:28px;margin-top:3px;color:#fff}',
     ' .table{flex:1;position:relative;min-height:170px}',
     ' .deck{position:absolute;top:50%;left:calc(50% - 102px);width:84px;height:126px;margin-top:-70px;cursor:pointer;border-radius:10px}',
     ' .pile{position:absolute;top:50%;left:calc(50% + 18px);width:84px;height:126px;margin-top:-70px}',
-    ' .deck.can{outline:4px solid #ffd51f;outline-offset:6px}',
+    ' .halo{position:absolute;left:50%;top:50%;width:300px;height:230px;margin:-119px 0 0 -150px;border-radius:50%;background:radial-gradient(closest-side,var(--cur),transparent);opacity:.9;transition:background .3s;pointer-events:none}',
+    ' .under{position:absolute;inset:0;filter:brightness(.8) drop-shadow(0 2px 2px rgba(0,0,0,.4))}',
+    ' .tag{position:absolute;left:50%;bottom:calc(100% + 8px);translate:-50% 0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 12px;border-radius:12px;border:2px solid #fff;font-size:13px;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.7);z-index:2}',
+    ' .tag:empty{display:none}',
+    ' .st::after,.pc::after,.hc::after,.fly::after{content:"";position:absolute;inset:0;border-radius:11%/7.5%;background:linear-gradient(118deg,rgba(255,255,255,.34),rgba(255,255,255,.06) 38%,transparent 52%,rgba(0,0,0,.18));box-shadow:inset 0 0 0 1px rgba(255,255,255,.5),0 2px 0 #c9c2b4,0 3px 0 #8d867a;pointer-events:none}',
+    ' .deck.can{outline:4px solid #fff;outline-offset:6px}',
     ' .st{position:absolute;inset:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}',
     ' .pc{position:absolute;inset:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}',
     ' .st svg{width:100%;height:100%}',
     ' .pile svg{width:100%;height:100%}',
-    ' .st:nth-child(1){transform:translate(-4px,4px)}',
-    ' .st:nth-child(2){transform:translate(-2px,2px)}',
+    ' .st:nth-child(1){transform:translate(-6px,6px)}',
+    ' .st:nth-child(2){transform:translate(-3px,3px)}',
     ' .deck small{position:absolute;left:-10px;right:-10px;top:calc(100% + 11px);text-align:center;font-size:13px;font-weight:700}',
     ' .cur{position:absolute;left:calc(50% + 18px);width:84px;top:calc(50% + 66px);text-align:center;font-size:13px;font-weight:800;border-radius:12px;line-height:22px;border:2px solid #fff;box-sizing:border-box}',
-    ' .dir{position:absolute;left:8px;right:8px;top:6px;text-align:center;font-size:12px;color:#cfe8da}',
-    ' .log{text-align:center;font-size:14px;min-height:20px;padding:0 12px;color:#e6f5ec}',
-    ' .msg{align-self:center;text-align:center;font-size:15px;font-weight:800;margin:6px 10px 0;padding:6px 18px;border-radius:18px;background:#0d3f28}',
-    ' .msg.me{background:#ffd51f;color:#1c1500}',
+    ' .dir{position:absolute;left:8px;right:8px;top:6px;text-align:center;font-size:12px;color:#fff;font-weight:700}',
+    ' .log{text-align:center;font-size:14px;min-height:20px;padding:0 12px;color:#ffe9d6;font-weight:600}',
+    ' .msg{align-self:center;text-align:center;font-size:15px;font-weight:800;margin:6px 10px 0;padding:6px 18px;border-radius:18px;background:rgba(45,6,2,.6)}',
+    ' .msg.me{background:#fff;color:#2a0b02;box-shadow:0 6px 18px rgba(60,5,0,.45)}',
     ' .acts{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;min-height:56px;align-items:center;padding:4px 10px}',
     ' .acts button{min-height:44px;padding:0 20px;border-radius:22px;border:2px solid #fff;background:transparent;color:#fff;font:800 14px/1 inherit;cursor:pointer}',
     ' .acts button.hot{background:#ffd51f;color:#1c1500;border-color:#ffd51f}',
@@ -336,6 +344,10 @@
   ].map(function (r) { return '.g-color-clash' + (r.charAt(0) === '{' ? '' : '') + r; }).join('') +
     '@keyframes ccfade{0%{opacity:0;scale:.8}12%{opacity:1;scale:1}85%{opacity:1}100%{opacity:0}}' +
     '@keyframes ccshake{0%,100%{translate:0}25%{translate:-6px}75%{translate:6px}}.g-color-clash .shake{animation:ccshake .28s}';
+  // sideways phones: smaller seats, piles and hand so everything stays on screen
+  CSS += ['.said,.bk,.log,.dir{display:none}', '.table{min-height:100px}', '.deck,.pile{margin-top:-62px;scale:.7}', '.deck small{display:none}', '.cur{top:calc(50% + 42px);line-height:18px}',
+    '.msg{position:absolute;left:10px;bottom:112px;z-index:5;margin:0}', '.acts{position:absolute;right:10px;bottom:106px;z-index:5}', '.hand,.hand.two{height:104px}'
+  ].map(function (r) { return '.g-color-clash.short ' + r.replace(/,\./g, ',.g-color-clash.short .'); }).join('');
   var INK = ['#fff', '#fff', '#fff', '#1c1500'];
 
   function cardName(c, col) {
@@ -349,10 +361,13 @@
     var root = document.createElement('div');
     root.className = 'g-color-clash';
     el.appendChild(root);
-    root.innerHTML = '<div class="opps"></div><div class="table"><div class="dir"></div><div class="deck"></div><div class="pile"></div><div class="cur"></div></div><div class="log"></div><div class="msg"></div><div class="acts"></div><div class="hand"></div><div class="sheet" hidden></div>';
+    root.innerHTML = '<div class="opps"></div><div class="table"><div class="halo"></div><div class="dir"></div><div class="deck"></div><div class="pile"></div><div class="cur"></div></div><div class="log"></div><div class="msg"></div><div class="acts"></div><div class="hand"></div><div class="sheet" hidden></div>';
     var q = function (c) { return root.querySelector('.' + c); };
     var oppsEl = q('opps'), deckEl = q('deck'), pileEl = q('pile'), curEl = q('cur'), dirEl = q('dir'), logEl = q('log'), msgEl = q('msg'), actsEl = q('acts'), handEl = q('hand'), sheetEl = q('sheet');
     var me = ctx.me >= 0 ? ctx.me : 0;
+    // each seat keeps its own color for the whole session
+    var SEAT = ['#2563eb', '#16a34a', '#9333ea', '#0f766e'];
+    function seat(p) { var c = ctx.players && ctx.players[p] && ctx.players[p].color; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : SEAT[p % 4]; }
     var S = null, armed = false, lastN = -1, tapPt = null, dead = false, timers = [], chips = {}, said = {};
     function later(f, ms) { var t = setTimeout(function () { if (!dead) f(); }, ms); timers.push(t); }
     function pt(e) { var r = e.getBoundingClientRect(), b = root.getBoundingClientRect(); return { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2 }; }
@@ -361,7 +376,7 @@
       f.className = 'fly'; f.style.width = w + 'px'; f.style.height = h + 'px'; f.innerHTML = html; root.appendChild(f);
       var from = 'translate(' + (a.x - w / 2) + 'px,' + (a.y - h / 2) + 'px)', to = 'translate(' + (b.x - w / 2) + 'px,' + (b.y - h / 2) + 'px)';
       f.style.transform = from;
-      var an = f.animate([{ transform: from }, { transform: to }], { duration: dur, delay: delay || 0, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
+      var an = f.animate([{ transform: from + ' rotate(-18deg) scale(.9)' }, { transform: to + ' translateY(-34px) rotate(4deg) scale(1.2)', offset: .75 }, { transform: to }], { duration: dur, delay: delay || 0, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'both' });
       an.onfinish = function () { f.remove(); if (cb && !dead) cb(); };
     }
     function toast(t) { var old = root.querySelector('.toast'); if (old) old.remove(); var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; root.appendChild(d); later(function () { d.remove(); }, 1700); }
@@ -392,6 +407,7 @@
         var p = (me + k) % s.n;
         var d = document.createElement('div');
         d.className = 'opp' + (s.turn === p && s.winner < 0 ? ' turn' : '');
+        d.style.setProperty('--pc', seat(p));
         var b = document.createElement('b'); b.textContent = ctx.name(p); d.appendChild(b);
         var bk = document.createElement('div'); bk.className = 'bk';
         var cnt = s.hands[p].length, shown = Math.min(cnt, 7), w = 23 + (shown - 1) * 9, h = '';
@@ -418,8 +434,10 @@
     function renderHand(s, prev, newDelay) {
       var h = s.hands[me], n = h.length, W = handEl.clientWidth || 360;
       handEl.textContent = '';
-      var rows = 1, cw = Math.min(80, Math.max(58, W * 0.2));
-      if (n > 1 && (W - cw - 16) / (n - 1) < 30) { rows = 2; cw = 62; }
+      var short = root.clientHeight < 460;
+      root.classList.toggle('short', short);
+      var rows = 1, cw = short ? 54 : Math.min(80, Math.max(58, W * 0.2));
+      if (!short && n > 1 && (W - cw - 16) / (n - 1) < 30) { rows = 2; cw = 62; }
       handEl.classList.toggle('two', rows === 2);
       var ch = cw * 1.5, per = Math.ceil(n / rows);
       var prevLen = prev && prev.hands[me] ? prev.hands[me].length : (prev ? n : 0);
@@ -461,7 +479,12 @@
       };
     }
     function renderTable(s) {
-      pileEl.innerHTML = '<div class="pc">' + face(top(s)) + '</div>';
+      // the last few discards stay visible under the top card, and the tag says who played it
+      var n3 = s.disc.length, under = '';
+      for (var u = Math.max(0, n3 - 4); u < n3 - 1; u++) under += '<div class="under" style="rotate:' + ((u * 47) % 31 - 15) + 'deg">' + face(s.disc[u]) + '</div>';
+      pileEl.innerHTML = under + '<div class="pc">' + face(top(s)) + '</div><div class="tag"></div>';
+      if (s.by >= 0) { var tg = pileEl.querySelector('.tag'); tg.textContent = who(s.by); tg.style.background = seat(s.by); }
+      q('halo').style.setProperty('--cur', COL[s.color]);
       curEl.textContent = CNAME[s.color];
       curEl.style.background = COL[s.color]; curEl.style.color = INK[s.color];
       var dk = '';
@@ -590,8 +613,9 @@ const REPORT = {
   Arcade.register({
     id: 'color-clash', title: 'Color Clash', tagline: 'Match the color. Empty your hand.',
     how: 'Match the color, number or symbol of the top card, or draw. Wild sets the color. Wild Draw Four only works when you have no card of the current color. Optional rule: stack draw cards, +2 on +2 and +4 on +4. With two players, Skip and Reverse both give you another turn. Tap Last card when you hold one card, or an opponent can catch you and make you draw two. First to empty their hand wins.',
-    colors: ['#d72600', '#145c3a'], kind: 'turn', cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
+    colors: ['#d72600', '#145c3a'], kind: 'turn', anyFirst: true, cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
     options: [{ id: 'stack', label: 'Stack draw cards', hint: '+2 on +2 and +4 on +4 only, any color. No crossing types.', type: 'toggle', default: false },
+      { id: 'until', label: 'Draw until you can play', type: 'toggle', default: false },
       { id: 'hand', label: 'Starting cards', type: 'select', choices: [{ v: 5, label: '5 cards' }, { v: 7, label: '7 cards' }, { v: 10, label: '10 cards' }], default: 7 }],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: matchReport(mount, result, REPORT)
   });

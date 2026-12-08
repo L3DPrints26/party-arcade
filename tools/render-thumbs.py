@@ -1361,6 +1361,225 @@ def ultimate_ttt(c):
                     elif q < .42: O((cx + a * .6, cy + b * .6, .06), .18, .065)
     box(1.9, 1.9, .06, mat('#ffd23a', .4, emit=.2), (2.2, 2.2, -.05), bv=.02)
 
+# ---------------------------------------------------------------- sport mascots (also rendered as game sprites by render-sprites.py)
+MASCOTS = ['kid', 'buns', 'ginger', 'frog', 'robot', 'panda']
+
+def mascot(kind, effort=False, p=(0, 0, 0), rz=0, s=1.0, tilt=0, parent=None):
+    '''big toy head, radius 1, faces -Y. effort = eyes squeezed shut and mouth open.'''
+    e = empty(p, (0, tilt, rz), s, parent)
+    ink = mat('#1b1210', .5); mouthm = mat('#4a0f12', .5); tongue = mat('#e2566a', .45)
+    def face(y, z, dx, r, brow=None, white=True):
+        if effort:
+            for k in (-1, 1):
+                tube([(k * (dx + r * .85), y - .02, z + r * .45), (k * (dx - r * .55), y - r * .5, z), (k * (dx + r * .85), y - .02, z - r * .45)], r * .2, ink, smooth=False, res=2, parent=e)
+        else:
+            eyes(e, y, z, dx, r, (.18, 0))
+        if brow:
+            for k in (-1, 1):
+                tube([(k * (dx - r * .9), y - r * .5, z + r * (1.25 if effort else 1.55)), (k * (dx + r * .9), y - r * .1, z + r * (1.75 if effort else 1.5))], r * .2, brow, parent=e)
+    def grin(y, z, w):
+        if effort:
+            sphere(w, mouthm, (0, y + .06, z - .04), (1.05, .42, .92), parent=e)
+            sphere(w * .6, tongue, (0, y + .03 - w * .3, z - w * .55), (1, .5, .55), parent=e)
+            box(w * 1.25, .1, w * .26, mat('#ffffff', .3), (0, y - w * .3, z + w * .5), bv=.04, parent=e)
+        else:
+            torus(w * 1.15, .045, mouthm, (0, y, z + w * .72), (90, 0, 0), 215, 325, parent=e)
+    if kind in ('kid', 'buns', 'ginger'):
+        skin, hair = {'kid': ('#f2b184', '#4a2410'), 'buns': ('#8d5128', '#24120a'), 'ginger': ('#ffc7a0', '#e2551a')}[kind]
+        sk = mat(skin, .42); hm = mat(hair, .55, coat=.15)
+        sphere(1.0, sk, seg=64, parent=e)
+        for k in (-1, 1):
+            sphere(.23, sk, (k * .98, .06, -.1), (.55, .75, 1), parent=e)
+            sphere(.1, mat('#b8624a', .6), (k * 1.07, -.06, -.1), (.4, .5, .9), parent=e)
+            sphere(.17, mat('#ee8272' if kind != 'buns' else '#a4472e', .6), (k * .62, -.74, -.2), (1, .3, .7), parent=e)
+        sphere(.15, sk, (0, -1.0, -.14), parent=e)
+        face(-.9, .1, .32, .22, hm)
+        grin(-.93, -.45, .24)
+        sphere(1.045, hm, (0, .17, .2), (1.02, 1.0, .94), seg=64, parent=e)
+        if kind == 'kid':
+            for x, z, r in ((-.52, .74, .3), (-.1, .9, .38), (.36, .84, .32), (.66, .62, .22)):
+                sphere(r, hm, (x, -.4, z), parent=e)
+            torus(1.01, .11, plastic('#ffffff'), (0, .02, .5), (-17, 0, 0), parent=e)
+        elif kind == 'buns':
+            for k in (-1, 1):
+                sphere(.46, hm, (k * .84, .12, .96), parent=e)
+                torus(.25, .085, plastic('#ffd21f'), (k * .66, .1, .74), (0, k * 40, 0), parent=e)
+            for x, z in ((-.55, .72), (-.2, .86), (.18, .87), (.55, .72)):
+                sphere(.27, hm, (x, -.48, z), parent=e)
+        else:
+            for x, y, z, r in ((-.55, -.5, .76, .3), (-.2, -.62, .84, .33), (.2, -.62, .86, .33), (.55, -.48, .78, .29), (0, -.1, 1.08, .34), (-.45, .05, .96, .3), (.46, .05, .96, .3)):
+                limb((x, y, z), (x + .34, y + .02, z + .16), r, .07, hm, parent=e)
+            for k in (-1, 1):
+                for dx, dz in ((.52, -.16), (.66, -.1), (.62, -.27)):
+                    sphere(.028, mat('#b9663c', .7), (k * dx, -.86 + abs(dx - .5) * .5, dz), parent=e)
+    elif kind == 'frog':
+        g = plastic('#3fc43a'); belly = plastic('#c8ee6a')
+        sphere(1.0, g, (0, 0, -.06), (1.1, 1.0, .9), seg=64, parent=e)
+        sphere(.8, belly, (0, -.32, -.38), (1.12, .86, .62), seg=48, parent=e)
+        for k in (-1, 1):
+            sphere(.43, g, (k * .5, -.28, .66), parent=e)
+            if effort:
+                tube([(k * .74, -.68, .86), (k * .34, -.76, .68), (k * .74, -.68, .52)], .055, ink, smooth=False, res=2, parent=e)
+            else:
+                sphere(.3, plastic('#ffffff'), (k * .5, -.55, .68), (1, .75, 1), parent=e)
+                sphere(.16, plastic('#14141c'), (k * .5 + .06, -.77, .68), (1, .6, 1.1), parent=e)
+                sphere(.05, glow('#ffffff', 1.5), (k * .5, -.88, .76), parent=e)
+            sphere(.15, plastic('#ff8f6a'), (k * .76, -.74, -.12), (1, .35, .65), parent=e)
+            sphere(.04, ink, (k * .12, -.99, .12), parent=e)
+        if effort: grin(-1.02, -.3, .3)
+        else: tube([(-.55, -.92, -.14), (-.28, -1.04, -.32), (0, -1.08, -.37), (.28, -1.04, -.32), (.55, -.92, -.14)], .048, mouthm, parent=e)
+    elif kind == 'robot':
+        body = mat('#c9d2e2', .28, .85); dark = mat('#2b3248', .35, .5)
+        box(1.9, 1.7, 1.7, body, (0, 0, -.04), bv=.55, parent=e)
+        box(1.5, .2, .98, mat('#0b1020', .08, coat=.8), (0, -.83, .02), bv=.09, parent=e)
+        eye = glow('#38f0ff', 2.4)
+        for k in (-1, 1):
+            if effort:
+                tube([(k * .56, -.96, .35), (k * .24, -.96, .2), (k * .56, -.96, .05)], .055, eye, smooth=False, res=2, parent=e)
+            else:
+                sphere(.17, eye, (k * .36 + .04, -.92, .17), (1, .3, 1.15), parent=e)
+            cyl(.34, .2, dark, (k * 1.0, 0, -.05), (0, 90, 0), parent=e)
+            cyl(.18, .24, plastic('#ffb020'), (k * 1.04, 0, -.05), (0, 90, 0), parent=e)
+        if effort: box(.5, .06, .22, eye, (.04, -.93, -.24), bv=.08, parent=e)
+        else:
+            for i in range(5): box(.09, .06, .09 + (i % 2) * .06, eye, (-.24 + i * .13, -.93, -.24), bv=.02, parent=e)
+        cyl(.06, .5, dark, (0, 0, 1.0), parent=e)
+        sphere(.19, plastic('#ff3b4e'), (0, 0, 1.28), parent=e)
+        box(1.1, 1.0, .16, dark, (0, 0, .82), bv=.07, parent=e)
+    elif kind == 'panda':
+        w = mat('#f4f1ea', .5); k_ = mat('#23222a', .45)
+        sphere(1.0, w, (0, 0, 0), (1.07, 1.0, .96), seg=64, parent=e)
+        for k in (-1, 1):
+            sphere(.4, k_, (k * .76, .1, .78), (1, .7, 1), parent=e)
+            sphere(.22, plastic('#ff9ab0'), (k * .76, -.16, .76), (1, .4, 1), parent=e)
+            sphere(.36, k_, (k * .4, -.8, .06), (.9, .48, 1.15), rot=(0, k * -28, 0), parent=e)
+        face(-1.0, .1, .34, .17)
+        sphere(.42, w, (0, -.82, -.36), (1.15, .8, .75), parent=e)
+        sphere(.14, k_, (0, -1.16, -.22), (1.35, .8, .9), parent=e)
+        grin(-1.13, -.5, .17)
+    return e
+
+def volley_ball(r, p, rot=(0, 0, 0), seg=36):
+    '''18 panel ball built from a cube pushed out to a sphere.'''
+    e = empty(p, rot)
+    cols = [mat('#ffd21f', .38, coat=.25), mat('#1c5fe0', .38, coat=.25), mat('#f6f4ee', .38, coat=.25)]
+    axes = [((1, 0, 0), (0, 1, 0), (0, 0, 1), 0), ((-1, 0, 0), (0, -1, 0), (0, 0, 1), 0), ((0, 1, 0), (0, 0, 1), (1, 0, 0), 1),
+            ((0, -1, 0), (0, 0, -1), (1, 0, 0), 1), ((0, 0, 1), (1, 0, 0), (0, 1, 0), 2), ((0, 0, -1), (-1, 0, 0), (0, 1, 0), 2)]
+    for n, a, b, ci in axes:
+        n, a, b = V(n), V(a), V(b)
+        for k in range(3):
+            v = []; f = []
+            nu, nv = seg, seg // 3
+            for j in range(nv + 1):
+                t = -1 + 2 / 3 * k + .035 + (2 / 3 - .07) * j / nv
+                for i in range(nu + 1):
+                    u = -.965 + 1.93 * i / nu
+                    q = n + a * math.tan(u * math.pi / 4) + b * math.tan(t * math.pi / 4)
+                    v.append(tuple(q.normalized() * r))
+            for j in range(nv):
+                for i in range(nu):
+                    o = j * (nu + 1) + i
+                    f.append((o, o + 1, o + nu + 2, o + nu + 1))
+            ob = mesh_ob(v, f, True, 60); ob.parent = e
+            ob.data.materials.append(cols[(ci + (k == 1)) % 3])
+    sphere(r * .975, mat('#4a4636', .6), parent=e)
+    return e
+
+def foot_ball(r, p, rot=(0, 0, 0), kind='classic', sub=6):
+    e = empty(p, rot)
+    phi = (1 + 5 ** .5) / 2
+    pent = [V(q).normalized() for a in (-1, 1) for b in (-1, 1) for q in ((0, a, b * phi), (a, b * phi, 0), (b * phi, 0, a))]
+    hexa = [V((a, b, c)).normalized() for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
+    hexa += [V(q).normalized() for a in (-1, 1) for b in (-1, 1) for q in ((0, a / phi, b * phi), (a / phi, b * phi, 0), (b * phi, 0, a / phi))]
+    cen = pent + hexa
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
+    me = bpy.data.meshes.new('b')
+    pal = {'classic': ('#f4f4f0', '#17181f', '#8d8f98'), 'orange': ('#ff7a18', '#1c1420', '#8a3a0a'), 'moon': ('#cfd8ff', '#4636c8', '#8890c0')}[kind]
+    for f in bm.faces:
+        d = f.calc_center_median().normalized()
+        top = sorted(((d.dot(q), i) for i, q in enumerate(cen)), reverse=True)
+        f.material_index = 2 if top[0][0] - top[1][0] < .0055 else (1 if top[0][1] < 12 else 0)
+        f.smooth = True
+    bm.to_mesh(me); bm.free()
+    for c_ in pal: me.materials.append(mat(c_, .34, coat=.35))
+    o = link(bpy.data.objects.new('b', me)); o.parent = e
+    return e
+
+def beach_ball(r, p, rot=(0, 0, 0), seg=60):
+    e = empty(p, rot)
+    ob = sphere(r, plastic('#f8f6f0'), seg=seg, parent=e)
+    cols = ['#f0303e', '#ffd21f', '#1769e6', '#22b84a']
+    me = ob.data
+    for c_ in cols: me.materials.append(plastic(c_))
+    for f in me.polygons:
+        c_ = f.center
+        a = int((math.atan2(c_.y, c_.x) / (2 * math.pi) % 1) * 8)
+        f.material_index = 0 if a % 2 else 1 + (a // 2) % 4
+        if abs(c_.z) > r * .94: f.material_index = 0
+    return e
+
+def volley_heads(c):
+    c.el = 11; c.az = -21; c.bg = ('#ffb457', '#c23a62'); c.fill = .96; c.rim = 2.8
+    box(60, 20, 1, felt('#d6a455', '#f0c878'), (0, -3, -.5), bv=0, bg=True)
+    box(90, 60, 1, mat('#1590c8', .25), (0, 37, -.52), bv=0, bg=True)
+    box(60, .35, .06, mat('#ffffff', .6, emit=.3), (0, 7.1, .0), bv=0, bg=True)
+    white = mat('#f8f6f0', .5)
+    for x in (.05,):
+        cyl(.09, 3.45, metal('#d8dce6', .3), (x, .9, 1.72))
+        for i in range(8):
+            box(.03, 3.2, .028, white, (x, 2.45, 1.8 + i * .2), bv=.01, bg=True)
+        for j in range(14):
+            box(.028, .028, 1.55, white, (x, 1.1 + j * .24, 2.5), bv=.01, bg=True)
+        box(.07, 3.2, .19, plastic('#ffffff'), (x, 2.45, 3.32), bv=.03, bg=True)
+    def player(x, z, kind, rz, col, effort, tilt, s):
+        mascot(kind, effort, (x, 0, z), rz, s, tilt)
+        body = plastic(col)
+        sphere(.5 * s, body, (x - tilt * .004, .05, z - 1.05 * s), (1, .9, 1.05))
+        for k in (-1, 1):
+            sphere(.27 * s, plastic('#ffffff'), (x + k * .4 * s - tilt * .008, -.1, z - 1.58 * s + (k > 0) * .12), (1.35, 1, .75))
+            sphere(.2 * s, plastic('#ffffff'), (x + k * (1.25 if effort and k > 0 else .92) * s, -.45, z - .85 * s + (effort and k > 0) * 1.45))
+    player(-1.62, 2.35, 'kid', 38, '#1769e6', True, 14, .95)
+    player(1.72, 1.62, 'frog', -34, '#f0303e', False, -4, .92)
+    volley_ball(.56, (.0, -.7, 3.55), (30, 25, 40))
+    for k, dz in enumerate((.0, .32, -.3)):
+        tube([(.32, -.7, 3.3 + dz), (1.25 - abs(dz) * .6, -.7, 2.82 + dz * 1.2)][::-1], .05, glow('#ffffff', 1.3), taper=[.05, 1], bg=True)
+    c.focus = [V((-2.6, 0, .6)), V((2.7, 0, .1)), V((-.2, -.7, 4.05)), V((-1.6, 0, 3.4)), V((0, -.5, 0))]
+
+def soccer_random(c):
+    c.el = 12; c.az = -6; c.bg = ('#63c8ff', '#14307e'); c.fill = .96; c.rim = 2.8
+    for i in range(-7, 8):
+        box(1.3, 22, .4, felt('#2c8a2a', '#44ac38') if i % 2 else felt('#25751f', '#379230'), (i * 1.3, 3, -.2), bv=0, bg=True)
+    white = mat('#f6f7fb', .35)
+    gx = 2.1
+    for y in (.4, 2.4):
+        limb((gx, y, 0), (gx, y, 2.5), .09, .09, white)
+        limb((gx, y, 2.5), (gx + 1.2, y, 2.15), .06, .06, white)
+        limb((gx + 1.2, y, 2.15), (gx + 1.35, y, 0), .06, .06, white)
+    limb((gx, .4, 2.5), (gx, 2.4, 2.5), .09, .09, white)
+    for j in range(9):
+        y = .4 + j * .25
+        tube([(gx, y, 2.5), (gx + 1.2, y, 2.15), (gx + 1.35, y, 0)], .012, white, smooth=False, res=2, bg=True)
+    for i in range(10):
+        tube([(gx + 1.33 - i * .012, .4, i * .22), (gx + 1.33 - i * .012, 2.4, i * .22)], .012, white, smooth=False, res=2, bg=True)
+    def man(p, tilt, rz, kind, kit, shorts, effort, legs):
+        e = empty(p, (0, tilt, 0), 1.0)
+        limb((0, 0, .95), (0, 0, 1.55), .36, .43, plastic(kit), parent=e)
+        sphere(.37, matte(shorts), (0, 0, .88), (1, 1, .85), parent=e)
+        for k, ang in zip((-1, 1), legs):
+            hp = V((0, k * .18, .86)); a = rad(ang)
+            kn = hp + V((math.sin(a) * .42, 0, -math.cos(a) * .42)); ft = kn + V((math.sin(a * 1.15) * .42, 0, -math.cos(a * 1.15) * .42))
+            limb(hp, kn, .2, .14, matte(shorts), parent=e); limb(kn, ft, .14, .12, plastic(kit), parent=e)
+            b = box(.5, .28, .24, plastic('#1b1d26'), ft + V((math.cos(a) * .13, 0, math.sin(a) * .13)), (0, -ang, 0), bv=.1, parent=e)
+            limb((0, k * .4, 1.52), (-k * .35 + .1, k * .78, 1.25 + (k > 0) * .55), .15, .11, plastic(kit), parent=e)
+            sphere(.15, plastic('#ffffff'), (-k * .35 + .1, k * .78, 1.25 + (k > 0) * .55), parent=e)
+        mascot(kind, effort, (0, 0, 2.15), rz, .66, parent=e)
+    man((-1.45, -.2, .42), 24, 42, 'ginger', '#f0303e', '#ffffff', True, (-38, 76))
+    man((1.05, .5, 0), -15, -36, 'panda', '#1769e6', '#14235a', False, (-22, 20))
+    foot_ball(.45, (.02, -.8, 1.0), (24, 18, 30))
+    for k, dz in enumerate((0, .28, -.28)):
+        tube([(-1.0 + abs(dz) * .5, -.8, .82 + dz * .9), (-.45, -.8, .92 + dz)], .045, glow('#ffffff', 1.3), taper=[.05, 1], bg=True)
+    c.focus = [V((-2.5, -.2, .1)), V((3.2, 1.2, .1)), V((-.9, 0, 3.3)), V((2.1, 1.4, 2.7)), V((0, -1, 0))]
+
 GAMES = {
     'air-hockey': air_hockey, 'aura-wars': aura_wars, 'blockfall': blockfall, 'bottle-flip': bottle_flip,
     'brick-pong': brick_pong, 'bump-arena': bump_arena, 'checkers': checkers, 'chess': chess,
@@ -1371,6 +1590,7 @@ GAMES = {
     'mini-golf': mini_golf, 'parkour-rush': parkour_rush, 'pool-8ball': pool, 'reversi': reversi,
     'snake-arena': snake_arena, 'solitaire': solitaire, 'spell-duel': spell_duel, 'sudoku-deluxe': sudoku,
     'tank-duel': tank_duel, 'ultimate-tic-tac-toe': ultimate_ttt,
+    'volley-heads': volley_heads, 'soccer-random': soccer_random,
 }
 
 failed = []

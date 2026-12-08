@@ -150,13 +150,13 @@
       }
       grid.textContent = '';
       for (let l = pack * per + 1; l <= Math.min(count, (pack + 1) * per); l++) {
-        const s = starsOf(l, sm), b = h('button', { class: 'lv' + (s ? ' done' : '') + (l === cur ? ' cur' : ''), 'data-l': String(l), 'aria-label': 'Level ' + l + (s ? ', ' + s + ' stars' : '') });
+        const s = starsOf(l, sm), b = h('button', { class: 'lv' + (s ? ' done' : '') + (l === cur ? ' cur' : ''), 'data-l': String(l), 'aria-label': 'Level ' + l + (s ? ', solved' : '') });
         if (o.preview) { const art = h('span', { class: 'lv-art' }); U.lazy(art, () => { try { art.innerHTML = o.preview(l); } catch (e) { console.warn(e); } }); b.append(art); }
-        const stars = h('span', { class: 'lv-s' }); stars.innerHTML = [1, 2, 3].map(k => `<span class="${k <= s ? 'f' : ''}">${STAR}</span>`).join('');
-        b.append(h('span', { class: 'lv-c' }, String(l)), stars);
+        b.append(h('span', { class: 'lv-c' }, String(l)));
+        if (s) b.append(h('span', { class: 'lv-s' }, 'Solved'));
         grid.append(b);
       }
-      prog.textContent = `${done} of ${count} solved  ·  ${total} of ${count * 3} stars`;
+      prog.textContent = `${done} of ${count} solved`;
       cont.textContent = 'Play level ' + cur;
       const on = tabs.querySelector('.on'); if (on) requestAnimationFrame(() => { tabs.scrollLeft = on.offsetLeft - tabs.clientWidth / 2 + on.clientWidth / 2; });
     }
@@ -175,6 +175,33 @@
       },
       destroy(){ root.remove(); }
     };
+  };
+
+  /* ---------- after-game report: line graph and stats ---------- */
+  // A.ui.report(el, { title, sub, series:[{ name, color, data:[numbers] }], xLabel, yLabel,
+  //   stats:[[label, value]], buttons:[{ label, primary, onClick }] }) -> { el, close() }
+  U.report = (el, o) => {
+    ensurePositioned(el);
+    const W = 320, H = 150, L = 8, series = (o.series || []).filter(s => s.data && s.data.length);
+    const max = Math.max(1, ...series.map(s => Math.max(...s.data))), min = Math.min(0, ...series.map(s => Math.min(...s.data)));
+    const n = Math.max(2, ...series.map(s => s.data.length));
+    const x = i => L + i * (W - 2 * L) / (n - 1), y = v => H - 10 - (v - min) / (max - min || 1) * (H - 22);
+    let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${o.yLabel || 'Progress'} over ${o.xLabel || 'time'}">`;
+    for (let k = 0; k <= 3; k++) { const gy = y(min + (max - min) * k / 3).toFixed(1); svg += `<line x1="${L}" x2="${W - L}" y1="${gy}" y2="${gy}" stroke="currentColor" stroke-opacity=".14"/>`; }
+    series.forEach(s => {
+      const d = s.data.length === 1 ? [s.data[0], s.data[0]] : s.data;
+      svg += `<polyline fill="none" stroke="${s.color || '#4fc3ff'}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${d.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>`;
+    });
+    const graph = h('div', { class: 'rp-graph' }); graph.innerHTML = svg + '</svg>';
+    const api = { el: null, close(){ if (api.el) { api.el.remove(); api.el = null; } } };
+    api.el = h('div', { class: 'rp', role: 'dialog', 'aria-label': o.title || 'Results' }, h('div', { class: 'rp-card' },
+      h('h3', {}, o.title || 'Results'), o.sub ? h('p', { class: 'rp-sub' }, o.sub) : null,
+      series.length ? h('div', {}, o.yLabel ? h('div', { class: 'rp-axis' }, o.yLabel) : null, graph,
+        h('div', { class: 'rp-key' }, series.length > 1 ? series.map(s => h('span', {}, h('i', { style: 'background:' + (s.color || '#4fc3ff') }), s.name)) : null, o.xLabel ? h('em', {}, o.xLabel) : null)) : null,
+      h('div', { class: 'rp-stats' }, (o.stats || []).map(p => h('div', {}, h('b', {}, String(p[1])), h('span', {}, p[0])))),
+      h('div', { class: 'rp-btns' }, (o.buttons || []).map(b => h('button', { class: 'btn' + (b.primary ? ' primary' : ''), onclick: () => { A.sfx('tap'); b.onClick && b.onClick(); } }, b.label)))));
+    el.append(api.el);
+    return api;
   };
 
   /* ---------- how to play (first run) ---------- */

@@ -289,5 +289,13 @@ svg{display:block}
 .lv-art{display:block;width:100%;aspect-ratio:1;border-radius:7px;overflow:hidden;background:#0a0d16}.lv-art svg{display:block;width:100%;height:100%}
 .lv.done{background:color-mix(in srgb,var(--accent) 24%,var(--surface-2));border-color:color-mix(in srgb,var(--accent) 65%,transparent)}
 .lv.cur{border:2px solid var(--accent)}
-.lv-s{display:flex;gap:1px;height:11px}.lv-s span{width:11px;height:11px;color:rgba(160,180,255,.22)}.lv-s span.f{color:var(--warn)}
-.lv-s svg{width:100%;height:100%;fill:currentColor}
+.lv-s{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+/* after-game report */
+.rp{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(5,6,12,.82);overflow-y:auto}
+.rp-card{width:100%;max-width:380px;max-height:100%;overflow-y:auto;display:grid;gap:12px;padding:18px;border-radius:16px;background:#14171f;color:#fff;border:1px solid #2c3140;text-align:center}
+.rp-card h3{margin:0;font-size:22px}.rp-sub{margin:-6px 0 0;color:#9aa3bb;font-size:13px}
+.rp-axis{text-align:left;font-size:11px;color:#9aa3bb;margin-bottom:2px}
+.rp-graph svg{display:block;width:100%;height:150px;color:#fff}
+.rp-key{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;font-size:11px;color:#9aa3bb}.rp-key i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.rp-key em{font-style:normal;margin-left:auto}
+.rp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}.rp-stats div{display:grid;padding:8px;border-radius:10px;background:#1d212c}.rp-stats b{font-size:18px}.rp-stats span{font-size:11px;color:#9aa3bb}
+.rp-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}

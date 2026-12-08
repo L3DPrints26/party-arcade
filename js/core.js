@@ -220,7 +220,8 @@
   A.hostSession = function(g, players, o){
     const local = o.mode === 'local';
     const ui = openPlay(g, { lat: false });
-    let run = null, gv = null, rt = 0, dead = false;
+    let run = null, gv = null, rt = 0, dead = false, first = null, rounds = 0;
+    const wins = {};
     const S = { ui, get run(){ return run; } };
     S.destroy = () => { dead = true; clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); run = gv = null; if (A.active === S) A.active = null; };
     const exit = () => { S.destroy(); A.closeLayer(); history.replaceState(null, '', '#/'); A.refreshHub(); };
@@ -246,6 +247,12 @@
       try { run = new A.Run(g, players, {
         update: (r, fin) => { if (r !== run || dead || !gv) return; gv.push(r.view(local ? -1 : me)); if (o.net) o.net.update(r, fin); },
         end: (r, res) => {
+          // running score across rematches; whoever lost starts the next round
+          rounds++;
+          const w = res.team ? res.team.members : res.winner >= 0 ? [res.winner] : [];
+          w.forEach(i => { wins[players[i].id] = (wins[players[i].id] || 0) + 1; });
+          if (rounds > 1) res = Object.assign({}, res, { text: (res.text ? res.text + ' \u00b7 ' : '') + 'Wins: ' + players.map(p => p.name + ' ' + (wins[p.id] || 0)).join(', ') });
+          first = players.length === 2 && w.length === 1 ? 1 - w[0] : ((first || 0) + 1) % players.length;
           if (o.net) o.net.end(r, res);
           rt = setTimeout(() => {
             if (dead || r !== run) return;
@@ -255,7 +262,7 @@
             ui.showResult(ri);
           }, g.kind === 'turn' ? 1000 : 600);
         }
-      }, o.opts); } catch (e) {
+      }, first == null ? o.opts : Object.assign({}, o.opts, { first })); } catch (e) {
         console.error(e); run = null; ui.area.textContent = '';
         failScreen(ui, 'The game failed to set up. Try again or pick another game.', () => o.mode === 'party' ? o.onLobby() : exit());
         return;
@@ -265,7 +272,8 @@
       gv.push(run.view(local ? -1 : me));
       run.start();
     }
-    function rematch(){ if (o.mode !== 'local') players = players.slice(1).concat(players[0]); begin(); }
+    // everyone keeps their seat (and so their color); only games with anyFirst change who moves first
+    function rematch(){ begin(); }
     S.rematch = rematch;
     if (o.mode !== 'party') A.active = S;
     begin();
@@ -339,7 +347,7 @@
       if (g.kind !== 'solo') {
         if (g.campaign) modes.push(['campaign', g.campaignLabel ? g.campaignLabel.replace(/^./, c => c.toUpperCase()) : 'Levels', 'On your own']);
         if (g.modes.includes('ai')) modes.push(['ai', 'vs computer', 'Five difficulties']);
-        if (g.modes.includes('local')) modes.push(['local', 'Pass and play', 'One device']);
+        if (g.modes.includes('local')) modes.push(g.kind === 'realtime' ? ['local', 'Same keyboard', 'Two or more here'] : ['local', 'Pass and play', 'One device']);
         if (g.modes.includes('party')) modes.push(['party', 'Online party', '4 digit code']);
       }
       const setup = h('div', { class: 'setup' }), btns = {};
@@ -352,7 +360,7 @@
         else if (mode === 'local') playLocal(g, n, opts);
         else if (mode === 'party') { m.close(true); history.replaceState(null, '', '#/'); A.party.host(g.id); }
       } });
-      const LABEL = { solo: 'Play', campaign: 'Play', ai: 'Start game', local: 'Start pass and play', party: 'Create party' };
+      const LABEL = { solo: 'Play', campaign: 'Play', ai: 'Start game', local: g.kind === 'realtime' ? 'Start together' : 'Start pass and play', party: 'Create party' };
       function renderSetup(){
         setup.textContent = '';
         go.textContent = LABEL[mode] || 'Play';

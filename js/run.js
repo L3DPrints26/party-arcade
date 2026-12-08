@@ -11,6 +11,8 @@
       this.seq = 0; this.over = false; this.res = null;
       this.opts = clone(opts || {});
       this.state = g.init(clone(players), clone(this.opts));
+      const first = this.opts.first;
+      if (g.anyFirst && Number.isInteger(first) && first >= 0 && first < players.length) this.state.turn = first;
     }
     diff(i){ const d = Math.round(+(this.players[i] && this.players[i].diff)); return d >= 1 && d <= 5 ? d : 3; }
     view(p){

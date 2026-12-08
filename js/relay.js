@@ -1,5 +1,6 @@
-/* Party Arcade: party connections through a public message relay (MQTT over WebSocket).
-   Direct phone-to-phone links failed on many networks; a relay only needs ordinary outgoing https-style traffic.
+/* Party Arcade: party connections. Everyone meets on a public message relay (MQTT over WebSocket), which works on
+   nearly any network but is slow, then tries a direct link (WebRTC) and uses that whenever it is up.
+   The direct-link details hold network addresses, so they are encrypted (ECDH) before crossing the public relay.
    Arcade.Relay behaves like the small part of PeerJS that party.js uses. */
 (function(){
   'use strict';
@@ -8,6 +9,53 @@
   const ROOT = 'partyarcade26/v1/';
   const enc = new TextEncoder(), dec = new TextDecoder();
   const rid = () => Math.random().toString(36).slice(2, 10);
+  const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }];
+  const CURVE = { name: 'ECDH', namedCurve: 'P-256' };
+  const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const canDirect = () => !!(window.RTCPeerConnection && window.crypto && crypto.subtle) && !A.noDirect;
+
+  // upgrades one link to a direct data channel; the relay stays as the backup
+  function Direct(c, reliable, signal){
+    let pc = null, dc = null, keys = null, aes = null, queue = Promise.resolve();
+    const d = { close(){ try { if (pc) pc.close(); } catch (e) {} pc = dc = null; } };
+    d.usable = () => !!(dc && dc.readyState === 'open' && pc && !/disconnected|failed|closed/.test(pc.connectionState));
+    d.send = text => { if (reliable || dc.bufferedAmount < 60000) dc.send(text); };
+    const seal = async o => { const iv = crypto.getRandomValues(new Uint8Array(12)); signal({ iv: b64(iv), x: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, enc.encode(JSON.stringify(o)))) }); };
+    const unseal = async m => JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(m.iv) }, aes, unb64(m.x))));
+    const hello = async () => { keys = await crypto.subtle.generateKey(CURVE, false, ['deriveKey']); return b64(await crypto.subtle.exportKey('raw', keys.publicKey)); };
+    const agree = async pub => { aes = await crypto.subtle.deriveKey({ name: 'ECDH', public: await crypto.subtle.importKey('raw', unb64(pub), CURVE, false, []) }, keys.privateKey, { name: 'AES-GCM', length: 128 }, false, ['encrypt', 'decrypt']); };
+    function wire(ch){
+      dc = ch;
+      ch.onopen = () => { if (A.stats) A.stats.direct = (A.stats.direct || 0) + 1; };
+      ch.onmessage = e => { if (c.done) return; let m = null; try { m = JSON.parse(e.data); } catch (x) {} if (m) c.emit('data', m); };
+    }
+    function make(){
+      pc = new RTCPeerConnection({ iceServers: ICE });
+      pc.onicecandidate = e => { if (e.candidate) seal({ ice: e.candidate }); };
+      pc.ondatachannel = e => wire(e.channel);
+    }
+    d.start = () => { queue = queue.then(async () => signal({ pub: await hello() })).catch(e => console.warn(e)); };   // guest
+    d.signal = m => {
+      queue = queue.then(async () => {
+        if (m.pub && !m.reply) { const mine = await hello(); await agree(m.pub); make(); signal({ pub: mine, reply: 1 }); return; }   // host
+        if (m.pub) {                                                                                                                // guest
+          await agree(m.pub); make();
+          wire(pc.createDataChannel('g', reliable ? {} : { ordered: false, maxRetransmits: 0 }));
+          await pc.setLocalDescription(await pc.createOffer()); await seal({ sdp: pc.localDescription });
+          return;
+        }
+        if (!pc || !aes) return;
+        const o = await unseal(m);
+        if (o.ice) await pc.addIceCandidate(o.ice);
+        else if (o.sdp) {
+          await pc.setRemoteDescription(o.sdp);
+          if (o.sdp.type === 'offer') { await pc.setLocalDescription(await pc.createAnswer()); await seal({ sdp: pc.localDescription }); }
+        }
+      }).catch(e => console.warn('direct link', e));
+    };
+    return d;
+  }
 
   /* ---- just enough MQTT 3.1.1: connect, subscribe, publish, ping ---- */
   const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
@@ -73,8 +121,17 @@
   function Conn(peer, key, to, metadata, reliable){
     const c = emitter({ open: false, metadata, key, broker: null });
     let last = 0, gap = 0;
+    const direct = canDirect() ? Direct(c, reliable, s => { if (c.broker && !c.done) c.broker.publish(to, { k: 'rtc', from: peer.rid, c: key, s }); }) : null;
+    c.upgrade = () => direct && direct.start();
+    c.signal = s => direct && s && direct.signal(s);
+    c.isDirect = () => !!(direct && direct.usable());
     c.send = d => {
-      if (!c.open || !c.broker) return;
+      if (!c.open) return;
+      if (c.isDirect()) {
+        const text = JSON.stringify(d);
+        if (text.length < 60000) { direct.send(text); return; }
+      }
+      if (!c.broker) return;
       if (!reliable) {
         // fast game state: about 15 a second, slower when it is large or the line is backed up
         const now = performance.now();
@@ -89,9 +146,10 @@
       c.done = true;
       if (c.broker) c.broker.publish(to, { k: 'x', from: peer.rid, c: key });
       c.open = false; delete peer.conns[key];
+      if (direct) setTimeout(direct.close, 200);
       setTimeout(() => c.emit('close'), 0);
     };
-    c.drop = () => { if (c.done) return; c.done = true; c.open = false; delete peer.conns[key]; c.emit('close'); };
+    c.drop = () => { if (c.done) return; c.done = true; c.open = false; delete peer.conns[key]; if (direct) direct.close(); c.emit('close'); };
     return c;
   }
 
@@ -132,6 +190,7 @@
             b.publish(guest, { k: 'ack', c: m.c });
           } else if (c && m.k === 'pick') c.broker = b;
           else if (c && m.k === 'd') { c.broker = b; c.emit('data', m.d); }
+          else if (c && m.k === 'rtc') c.signal(m.s);
           else if (c && m.k === 'x') c.drop();
         }
       };
@@ -149,10 +208,10 @@
             msg(b, m){
               const x = peer.conns[m.c];
               if (!x) return;
-              if (m.k === 'ack') { if (!x.open) { x.broker = b; x.open = true; b.publish(x.host, { k: 'pick', from: peer.rid, c: m.c }); x.emit('open'); } }
-              else if (b === x.broker) { if (m.k === 'd') x.emit('data', m.d); else if (m.k === 'x') x.drop(); }
+              if (m.k === 'ack') { if (!x.open) { x.broker = b; x.open = true; b.publish(x.host, { k: 'pick', from: peer.rid, c: m.c }); x.emit('open'); x.upgrade(); } }
+              else if (b === x.broker) { if (m.k === 'd') x.emit('data', m.d); else if (m.k === 'rtc') x.signal(m.s); else if (m.k === 'x') x.drop(); }
             },
-            down(b){ Object.values(peer.conns).forEach(x => { if (x.broker === b) x.drop(); }); }
+            down(b){ Object.values(peer.conns).forEach(x => { if (x.broker === b && !x.isDirect()) x.drop(); }); }
           };
           BROKERS.forEach(u => brokers.push(Broker(u, mine, hooks)));
           later(() => { if (!Object.values(peer.conns).some(x => x.open)) peer.emit('error', { type: reached ? 'peer-unavailable' : 'network' }); }, 8000);

@@ -363,7 +363,7 @@
           for (let k = pl.min; k <= Math.min(pl.max, 6); k++) seg.append(h('button', { class: k === n ? 'on' : '', onclick: e => { n = k; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, String(k)));
           box.append(h('div', { class: 'sec-h' }, 'Players'), seg);
         }
-        if (defs.length && mode !== 'party') box.append(h('div', { class: 'sec-h' }, 'Options'), A.ui.optionsForm(g, opts, saveO));
+        if (defs.length && mode !== 'party' && !(mode === 'campaign' && g.campaignOptions === false)) box.append(h('div', { class: 'sec-h' }, 'Options'), A.ui.optionsForm(g, opts, saveO));
         if (box.firstChild) setup.append(box);
       }
       const choose = k => { mode = k; Object.keys(btns).forEach(x => { btns[x].classList.toggle('sel', x === k); btns[x].setAttribute('aria-pressed', String(x === k)); }); renderSetup(); };

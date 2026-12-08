@@ -87,8 +87,15 @@ function aiMove(s, p, diff, budget) {
   return { i: best };
 }
 
+// procedural textures: tiny inline SVGs, so there are no image files to load
+function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
+function grain(base, rgb, freq, strength, bias) {
+  const f = '<filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="' + freq + '" numOctaves="3" seed="7" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ' + rgb[0] + ' 0 0 0 0 ' + rgb[1] + ' 0 0 0 0 ' + rgb[2] + ' ' + strength + ' 0 0 0 ' + bias + '"/></filter>';
+  return tex(320, 320, f + '<rect width="320" height="320" fill="' + base + '"/><rect width="320" height="320" filter="url(#n)"/>');
+}
+const WOOD = grain('#6b3f20', [.16, .07, .02], '.006 .11', 2.4, -.75), FELT = grain('#17714a', [.01, .2, .1], '.75', 1.5, -.5), TABLE = grain('#241812', [.06, .03, .01], '.004 .07', 2.2, -.7);
 const CSS = `
-.g-reversi{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
+.g-reversi{background:${TABLE};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
 .g-reversi .rv-bar{display:flex;gap:8px;width:100%;max-width:440px}
 .g-reversi .rv-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
 .g-reversi .rv-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
@@ -97,18 +104,19 @@ const CSS = `
 .g-reversi .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
 .g-reversi .sc{margin-left:auto;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 .g-reversi .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
-.g-reversi .board{box-sizing:border-box;position:relative;flex:none;border-radius:8px;background:#1c1c1e;box-shadow:0 3px 0 #000,0 14px 26px rgba(0,0,0,.5)}
-.g-reversi .felt{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;height:100%;background:#1e7a46;box-shadow:0 0 0 2px #0a2e1a}
-.g-reversi .star{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#0a2e1a;pointer-events:none}
-.g-reversi .rv-cell{position:relative;min-width:0;min-height:0;border:1px solid #0f4a29;perspective:420px;cursor:default}
+.g-reversi .board{box-sizing:border-box;position:relative;flex:none;border-radius:10px;background:${WOOD};box-shadow:inset 0 1px 0 rgba(255,225,190,.4),inset 0 -2px 0 rgba(0,0,0,.45),0 5px 0 #2b160a,0 20px 34px rgba(0,0,0,.65)}
+.g-reversi .felt{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;height:100%;background:radial-gradient(120% 100% at 35% 20%,rgba(255,255,255,.1),rgba(0,0,0,.28)),${FELT};box-shadow:0 0 0 2px #06210f,0 0 0 3px rgba(255,220,170,.25)}
+.g-reversi .felt::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 4px 9px rgba(0,0,0,.55)}
+.g-reversi .star{position:absolute;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#052012;pointer-events:none}
+.g-reversi .rv-cell{position:relative;min-width:0;min-height:0;border:solid rgba(2,25,12,.75);border-width:0 1px 1px 0;box-shadow:inset 1px 1px 0 rgba(190,255,220,.09);perspective:420px;cursor:default}
 .g-reversi .rv-cell.can{cursor:pointer}
 .g-reversi .rv-cell.can::before{content:"";position:absolute;left:37%;top:37%;width:26%;height:26%;border-radius:50%;background:var(--hint,#fff);opacity:.35}
 .g-reversi .rv-cell.last::after{content:"";position:absolute;left:41%;top:41%;width:18%;height:18%;border-radius:50%;background:#e8382b;pointer-events:none;z-index:3}
-.g-reversi .sh{position:absolute;left:11%;top:14%;width:78%;height:78%;border-radius:50%;background:rgba(0,0,0,.35)}
+.g-reversi .sh{position:absolute;left:12%;top:17%;width:78%;height:78%;border-radius:50%;background:rgba(0,0,0,.45);box-shadow:0 2px 6px 2px rgba(0,0,0,.4)}
 .g-reversi .disc{position:absolute;left:10%;top:10%;width:80%;height:80%;transform-style:preserve-3d;will-change:transform}
 .g-reversi .face{position:absolute;inset:0;border-radius:50%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.g-reversi .f0{background:#17181b;box-shadow:inset 0 -3px 0 #000,inset 0 2px 1px #4a4c53}
-.g-reversi .f1{transform:rotateY(180deg);background:#f4f2ec;box-shadow:inset 0 -3px 0 #bdb9ad,inset 0 2px 1px #fff}
+.g-reversi .f0{background:radial-gradient(circle at 36% 28%,#63666f 0,#25272c 30%,#101114 62%,#08090b 100%);box-shadow:0 3px 0 -.5px #d6d1c3,inset 0 0 0 1px #000,inset 0 0 0 3px rgba(255,255,255,.07),inset 0 -2px 3px rgba(255,255,255,.14)}
+.g-reversi .f1{transform:rotateY(180deg);background:radial-gradient(circle at 36% 28%,#fff 0,#f7f4ea 38%,#e2ddce 78%,#c9c3b1 100%);box-shadow:0 3px 0 -.5px #17181b,inset 0 0 0 1px #aaa391,inset 0 0 0 3px rgba(255,255,255,.55),inset 0 -2px 3px rgba(0,0,0,.18)}
 @keyframes rvshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .g-reversi .shake{animation:rvshake .25s ease}
 /* short, wide screens (phone sideways): players and status on the left, board on the right */
@@ -285,4 +293,47 @@ const G = {
   }
 };
 Arcade.register(G);
+
+/* After-game report: records one value per player from every state this device receives, then graphs it. */
+function matchReport(mount, result, cfg) {
+  return function (el, ctx) {
+    const view = mount.call(this, el, ctx) || {}, end = view.destroy, t0 = Date.now(), T = {};
+    let lines = null, prev = null, last = 0, rep = null, timer = 0, done = false;
+    const bump = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = (T[k][i] || 0) + n; };
+    const top = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = Math.max(T[k][i] || 0, n); };
+    const of = (k, i) => (T[k] && T[k][i]) || 0;
+    ctx.onState(s => {
+      if (done) return;
+      const res = result(s), now = Date.now();
+      if (cfg.watch) cfg.watch(s, prev, { T, bump, top, of });
+      prev = s;
+      if (cfg.every && !res && lines && now - last < cfg.every) return;
+      const v = cfg.sample(s);
+      if (v) { last = now; if (!lines) lines = v.map(() => []); v.forEach((x, i) => lines[i].push(x)); }
+      if (!res) return;
+      done = true;
+      timer = setTimeout(() => {
+        const me = ctx.me, who = me >= 0 ? me : res.winner >= 0 ? res.winner : 0, secs = Math.round((now - t0) / 1000);
+        const names = cfg.names || ctx.players.map((p, i) => ctx.name(i));
+        const mine = res.team ? res.team.members.indexOf(me) >= 0 : res.winner === me;
+        const data = lines || [];
+        rep = Arcade.ui.report(el, {
+          title: res.draw ? 'Draw' : me >= 0 && mine ? 'You win' : res.team ? res.team.name + ' wins' : me >= 0 && res.winner >= 0 && ctx.players.length === 2 ? 'You lose' : res.winner >= 0 ? ctx.name(res.winner) + ' wins' : 'Game over',
+          sub: res.text, yLabel: cfg.y, xLabel: cfg.x,
+          series: data.map((d, i) => ({ name: names[i], color: (cfg.colors && cfg.colors[i]) || (ctx.players[i] && ctx.players[i].color) || ['#60a5fa', '#f87171', '#34d399', '#fbbf24'][i % 4], data: d })),
+          stats: cfg.stats(s, { who, of, data, names, time: Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'), my: t => (me >= 0 ? 'Your ' + t : names[who] + ' ' + t) }),
+          buttons: [{ label: 'Continue', primary: true, onClick: () => rep.close() }]
+        });
+      }, cfg.every ? 550 : 940);
+    });
+    view.destroy = () => { done = true; clearTimeout(timer); if (rep) rep.close(); if (end) end.call(view); };
+    return view;
+  };
+}
+G.mount = matchReport(G.mount, s => G.result(s), {
+  y: 'Discs on the board', x: 'Moves', colors: ['#64748b', '#f1f5f9'],
+  sample: s => [0, 1].map(p => s.b.filter(v => v === p).length),
+  watch: (s, prev, h) => { if (s.last >= 0 && s.b[s.last] >= 0 && s.fl) h.top('flip', s.b[s.last], s.fl.length); },
+  stats: (s, r) => [['Moves', s.n], [r.my('biggest flip'), r.of('flip', r.who)], [r.my('corners'), [0, 7, 56, 63].filter(i => s.b[i] === r.who).length], ['Game time', r.time]]
+});
 })();

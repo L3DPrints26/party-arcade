@@ -209,12 +209,9 @@ const CSS = `
 .g-link-flow .wcard{width:100%;max-width:340px;padding:22px 20px 18px;border-radius:14px;text-align:center;background:#161616;border:2px solid #555}
 .g-link-flow .wcard h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.03em}
 .g-link-flow .wcard p{margin:0 0 12px;color:#9aa6cf;font-size:14px}
-.g-link-flow .stars{display:flex;justify-content:center;gap:8px;margin:6px 0 10px}
-.g-link-flow .stars svg{width:44px;height:44px}
 .g-link-flow .wb{display:grid;gap:8px}
 @keyframes lffade{from{opacity:0}to{opacity:1}}
 @keyframes lfpop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.2)}100%{transform:scale(1);opacity:1}}
-.g-link-flow .stars svg.on{animation:lfpop .45s ease both}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
@@ -222,7 +219,6 @@ function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (
 function rgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
 function mix(h, t, to) { const c = rgb(h), o = to || [255, 255, 255]; return 'rgb(' + c.map((v, i) => Math.round(v + (o[i] - v) * t)).join(',') + ')'; }
 function alpha(h, a) { return 'rgba(' + rgb(h).join(',') + ',' + a + ')'; }
-const STAR = '<svg viewBox="0 0 24 24"><defs><linearGradient id="lfs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" fill="CLR" stroke="STR" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 
 function mount(host, ctx) {
   const root = mk('div', 'g-link-flow', null, host);
@@ -354,20 +350,20 @@ function mount(host, ctx) {
   function startLevel(L) {
     if (dead) return;
     lv = gen(L); paths = lv.ends.map(() => []);
-    hist = []; moves = 0; hintUsed = false; solved = false; stroking = false; cur = -1;
+    hist = []; moves = 0; hintUsed = false; solved = false; stroking = false; cur = -1; trace = [0]; began = Date.now(); hints = 0;
     root.classList.add('playing');
     const pk = Math.floor((L - 1) / PACK);
     t1.textContent = 'Level ' + L; t2.textContent = PACKS[pk] + ' · ' + lv.k + ' colors';
     lastCol = -1;
     closeWin(); layout(); refreshUI(); dirty = true;
   }
-  function restart() { if (!lv || solved) return; paths = lv.ends.map(() => []); hist = []; moves = 0; lastCol = -1; hintUsed = false; refreshUI(); dirty = true; }
+  function restart() { if (!lv || solved) return; paths = lv.ends.map(() => []); hist = []; moves = 0; lastCol = -1; hintUsed = false; trace = [0]; began = Date.now(); hints = 0; refreshUI(); dirty = true; }
   function undo() { if (!hist.length || solved) return; const h = hist.pop(); paths = JSON.parse(h[0]); moves = h[1]; lastCol = h[2]; sfx('tap'); refreshUI(); dirty = true; }
   function hint() {
     if (!lv || solved) return;
     const i = lv.sol.findIndex((s, k) => { const p = paths[k]; return !(p.length === s.length && (p.every((c, j) => c === s[j]) || p.every((c, j) => c === s[s.length - 1 - j]))); });
     if (i < 0) return;
-    hist.push([snap(), moves, lastCol]); hintUsed = true;
+    hist.push([snap(), moves, lastCol]); hintUsed = true; hints++;
     const s = lv.sol[i], set = new Set(s.filter(c => lv.kind[c] !== 2));
     paths.forEach((p, k) => {
       if (k === i) return;
@@ -376,20 +372,19 @@ function mount(host, ctx) {
     });
     paths[i] = s.slice(); sfx('good'); moves++; lastCol = i; refreshUI(); dirty = true; testWin();
   }
-  function stars() { const k = lv.k; let st = moves <= k ? 3 : moves <= k * 2 ? 2 : 1; if (hintUsed) st = Math.min(st, 2); return st; }
+  let trace = [0], began = 0, hints = 0;
   let winEl = null;
   function closeWin() { if (winEl) { winEl.remove(); winEl = null; } }
   function showWin() {
-    const st = stars(); ls.complete(lv.L, st);
+    ls.complete(lv.L, 1);
     const best = prog.get('bm.' + lv.L, 0); if (!best || moves < best) prog.set('bm.' + lv.L, moves);
-    winEl = mk('div', 'win', null, playw); const card = mk('div', 'wcard', null, winEl);
-    mk('h3', null, moves <= lv.k && !hintUsed ? 'Perfect' : 'Level complete', card); mk('p', null, moves + ' moves' + (hintUsed ? ', hint used' : '') + (best && best <= moves ? '' : '. New best'), card);
-    const row = mk('div', 'stars', null, card);
-    for (let i = 1; i <= 3; i++) { const s = mk('span', null, null, row); s.innerHTML = STAR.replace('CLR', i <= st ? 'url(#lfs)' : 'rgba(255,255,255,.08)').replace('STR', i <= st ? '#b45309' : 'rgba(255,255,255,.2)'); const sv = s.firstChild; if (i <= st) { sv.classList.add('on'); sv.style.animationDelay = (i * 0.18) + 's'; } }
-    const wb = mk('div', 'wb', null, card);
-    if (lv.L < COUNT) mk('button', 'btn primary block', 'Next level', wb).addEventListener('click', () => startLevel(lv.L + 1));
-    mk('button', 'btn', 'Play again', wb).addEventListener('click', () => startLevel(lv.L));
-    mk('button', 'btn ghost', 'Level map', wb).addEventListener('click', toMap);
+    const secs = Math.round((Date.now() - began) / 1000), L = lv.L;
+    winEl = Arcade.ui.report(playw, {
+      title: moves <= lv.k && !hintUsed ? 'Perfect' : 'Level complete', sub: 'Level ' + L + (best && best <= moves ? '' : '. New best'),
+      yLabel: 'Board filled (%)', xLabel: 'Changes to the pipes', series: [{ name: 'Filled', color: '#4f7cff', data: trace.slice() }],
+      stats: [['Moves', moves], ['Colors', lv.k], ['Time', Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0')], ['Hints', hints]],
+      buttons: (L < COUNT ? [{ label: 'Next level', primary: true, onClick: () => startLevel(L + 1) }] : []).concat([{ label: 'Play again', onClick: () => startLevel(L) }, { label: 'Level map', onClick: toMap }])
+    }).el;
   }
   function toMap() { closeWin(); root.classList.remove('playing'); ls.refresh(); lv = null; }
   function refreshUI() {
@@ -398,6 +393,7 @@ function mount(host, ctx) {
     const cov = new Uint8Array(lv.n * lv.n);
     lv.ends.forEach((e, i) => { const p = paths[i]; if (joined(p, i)) linked++; p.forEach(c => { cov[c] = 1; }); });
     for (let c = 0; c < cov.length; c++) { need++; if (cov[c]) fill++; }
+    const done = Math.round(100 * fill / need); if (done !== trace[trace.length - 1]) trace.push(done);
     const pct = need ? Math.floor(100 * fill / need) : 100, best = prog.get('bm.' + lv.L, 0);
     sF.textContent = 'flows: ' + linked + '/' + lv.k; sM.textContent = 'moves: ' + moves + '  best: ' + (best || '-'); sP.textContent = 'pipe: ' + pct + '%';
     msg.textContent = linked === lv.k && pct < 100 && needFill ? 'All connected. Now cover every square.' : '';

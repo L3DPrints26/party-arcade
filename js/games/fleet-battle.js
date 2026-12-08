@@ -135,7 +135,7 @@ const CSS = `
 .g-fleet-battle .chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.55)}
 .g-fleet-battle .chip .nm{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .g-fleet-battle .pips{display:flex;gap:3px;margin-top:4px}
-.g-fleet-battle .pips i{height:6px;border-radius:3px;background:#a9b2bd}
+.g-fleet-battle .pips i{box-shadow:inset 0 1px 0 rgba(255,255,255,.35);height:6px;border-radius:3px;background:#a9b2bd}
 .g-fleet-battle .pips i.x{background:#c62f1f}
 .g-fleet-battle .msg{font-size:15px;font-weight:600;text-align:center;min-height:20px}
 .g-fleet-battle .boards{display:flex;gap:10px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
@@ -175,15 +175,29 @@ if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
 const NS = 'http://www.w3.org/2000/svg';
 const DEFS = '<svg width="0" height="0" style="position:absolute"><defs>' +
+  '<radialGradient id="fbSea" cx=".4" cy=".3" r=".85"><stop offset="0" stop-color="#2f86b8"/><stop offset=".55" stop-color="#155a8c"/><stop offset="1" stop-color="#072c4d"/></radialGradient>' +
+  '<pattern id="fbWave" width="53" height="37" patternUnits="userSpaceOnUse"><path d="M3 9q5-4 10 0t10 0M29 27q5-4 10 0t9 0" fill="none" stroke="#bfe6ff" stroke-opacity=".22" stroke-width="1.3" stroke-linecap="round"/><path d="M32 8q4 3 9 0M6 29q5 3 10 0" fill="none" stroke="#021b30" stroke-opacity=".35" stroke-width="1.6" stroke-linecap="round"/></pattern>' +
+  '<linearGradient id="fbSteel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3d9df"/><stop offset=".45" stop-color="#97a2ad"/><stop offset="1" stop-color="#4d5863"/></linearGradient>' +
+  '<linearGradient id="fbFrame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6c7885"/><stop offset=".5" stop-color="#3c4550"/><stop offset="1" stop-color="#252c35"/></linearGradient>' +
   '<radialGradient id="fbHit" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff6c2"/><stop offset=".35" stop-color="#ffb02e"/><stop offset=".75" stop-color="#e5391a"/><stop offset="1" stop-color="#e5391a" stop-opacity="0"/></radialGradient>' +
   '<radialGradient id="fbSmoke" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#555" stop-opacity=".9"/><stop offset="1" stop-color="#222" stop-opacity="0"/></radialGradient></defs></svg>';
 function hull(l, idx, cls) {
   const L = 32 * l - 6;
-  let o = '<g class="' + (cls || '') + '"><path d="M7 2H' + (L - 14) + 'Q' + (L - 2) + ' 4 ' + L + ' 11Q' + (L - 2) + ' 18 ' + (L - 14) + ' 20H7Q0 19 0 11Q0 3 7 2Z" fill="#9aa3ad" stroke="#454d57" stroke-width="1.5"/>';
-  if (l === 5) o += '<path d="M10 11H' + (L - 18) + '" stroke="#e8ebee" stroke-width="2" stroke-dasharray="7 5"/><rect x="' + (L * .55) + '" y="2" width="26" height="6" fill="#6b737d"/>';
-  else if (idx === 3 && l === 3) o += '<rect x="' + (L * .38) + '" y="5" width="22" height="12" rx="6" fill="#6b737d"/>';
-  else o += '<rect x="' + (L * .36) + '" y="6" width="' + (L * .24) + '" height="10" fill="#6b737d"/>';
-  for (let i = 0; i < l; i++) o += '<circle cx="' + (13 + i * 32) + '" cy="11" r="3" fill="#3b424b"/>';
+  const body = 'M6 2H' + (L - 18) + 'Q' + (L - 6) + ' 3 ' + L + ' 11Q' + (L - 6) + ' 19 ' + (L - 18) + ' 20H6Q1 19 1 11Q1 3 6 2Z';
+  const turret = (x, dir) => '<path d="M' + x + ' 9.6h' + dir * 12 + 'M' + x + ' 12.4h' + dir * 12 + '" stroke="#343c45" stroke-width="1.5"/><circle cx="' + x + '" cy="11" r="4.6" fill="url(#fbSteel)" stroke="#343c45"/>';
+  let o = '<g class="' + (cls || '') + '"><path d="' + body + '" transform="translate(2 3.5)" fill="#00121f" opacity=".42"/><path d="' + body + '" fill="url(#fbSteel)" stroke="#2c343d" stroke-width="1.2"/>' +
+    '<path d="M7 5H' + (L - 19) + 'Q' + (L - 10) + ' 7 ' + (L - 6) + ' 11Q' + (L - 10) + ' 15 ' + (L - 19) + ' 17H7Q4 11 7 5Z" fill="#7c8792" stroke="#e9edf1" stroke-opacity=".45" stroke-width=".8"/>';
+  if (l === 5) {
+    // carrier: flight deck, centre line, island and parked aircraft
+    o += '<rect x="5" y="4" width="' + (L - 18) + '" height="14" rx="2" fill="#4a525c"/><path d="M9 11H' + (L - 17) + '" stroke="#f4f1da" stroke-width="1.4" stroke-dasharray="8 5"/><rect x="' + L * .56 + '" y="2" width="24" height="6" rx="2" fill="url(#fbSteel)" stroke="#2c343d"/>';
+    for (const x of [16, 30, 44]) o += '<path d="M' + x + ' 15.5l8 0M' + (x + 4) + ' 12.5v6M' + (x + 1) + ' 14v3" stroke="#c8d0d8" stroke-width="1.4"/>';
+  } else if (idx === 3 && l === 3) {
+    // submarine: rounded pressure hull and a sail
+    o = '<g class="' + (cls || '') + '"><rect x="3" y="7" width="' + (L - 4) + '" height="13" rx="6.5" fill="#00121f" opacity=".42"/><rect x="1" y="4" width="' + (L - 2) + '" height="14" rx="7" fill="url(#fbSteel)" stroke="#2c343d" stroke-width="1.2"/><path d="M12 11H' + (L - 12) + '" stroke="#3d4650" stroke-width="1" stroke-dasharray="2 4"/><rect x="' + L * .38 + '" y="6.5" width="22" height="9" rx="4.5" fill="url(#fbSteel)" stroke="#2c343d"/><circle cx="' + (L * .38 + 11) + '" cy="11" r="2" fill="#2c343d"/>';
+  } else {
+    o += '<rect x="' + L * .37 + '" y="6.5" width="' + L * .24 + '" height="9" rx="1.5" fill="url(#fbSteel)" stroke="#2c343d"/><circle cx="' + L * .49 + '" cy="11" r="2.4" fill="#1f262d"/>';
+    if (l >= 3) o += turret(L * .2, -1) + turret(L * .74, 1); else o += turret(L * .72, 1);
+  }
   return o + '</g>';
 }
 function shipSvg(l, idx, x, y, r, cls) {
@@ -192,11 +206,12 @@ function shipSvg(l, idx, x, y, r, cls) {
 
 function makeBoard(parent) {
   const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'sea'); svg.setAttribute('viewBox', '-16 -16 336 336');
-  let o = '<rect x="-16" y="-16" width="336" height="336" fill="#39434f"/><rect width="320" height="320" fill="#2a74b0"/>';
+  let o = '<rect x="-16" y="-16" width="336" height="336" fill="url(#fbFrame)"/><rect x="-14.5" y="-14.5" width="333" height="333" rx="8" fill="none" stroke="#aab6c3" stroke-opacity=".35"/>' +
+    '<rect width="320" height="320" fill="url(#fbSea)"/><rect width="320" height="320" fill="url(#fbWave)"/><rect x="-1.5" y="-1.5" width="323" height="323" fill="none" stroke="#10161d" stroke-width="3"/>';
   let g = '';
   for (let i = 0; i <= SZ; i++) g += 'M' + i * 32 + ' 0V320M0 ' + i * 32 + 'H320';
-  o += '<path d="' + g + '" stroke="#bfe0f7" stroke-opacity=".55" stroke-width="1" fill="none"/>';
-  for (let c = 0; c < NC; c++) o += '<circle cx="' + ((c % SZ) * 32 + 16) + '" cy="' + (((c / SZ) | 0) * 32 + 16) + '" r="3" fill="#13476f"/>';
+  o += '<path d="' + g + '" stroke="#bfe0f7" stroke-opacity=".28" stroke-width="1" fill="none"/>';
+  for (let c = 0; c < NC; c++) o += '<circle cx="' + ((c % SZ) * 32 + 16) + '" cy="' + (((c / SZ) | 0) * 32 + 16) + '" r="3.2" fill="#052338" stroke="#8cc7ee" stroke-opacity=".4" stroke-width=".8"/>';
   let lb = '';
   for (let i = 0; i < SZ; i++) lb += '<text x="' + (i * 32 + 16) + '" y="-4" text-anchor="middle" font-size="12" font-weight="700" fill="#e8edf3" font-family="system-ui,sans-serif">' + (i + 1) + '</text><text x="-8" y="' + (i * 32 + 20) + '" text-anchor="middle" font-size="12" font-weight="700" fill="#e8edf3" font-family="system-ui,sans-serif">' + String.fromCharCode(65 + i) + '</text>';
   o += lb + '<g class="ships"></g><g class="marks"></g><g class="ghost"></g><g class="fxl"></g><g class="aiml"></g><rect class="hit" width="320" height="320" fill="transparent"/>';
@@ -474,4 +489,46 @@ const G = {
   }
 };
 Arcade.register(G);
+
+/* After-game report: records one value per player from every state this device receives, then graphs it. */
+function matchReport(mount, result, cfg) {
+  return function (el, ctx) {
+    const view = mount.call(this, el, ctx) || {}, end = view.destroy, t0 = Date.now(), T = {};
+    let lines = null, prev = null, last = 0, rep = null, timer = 0, done = false;
+    const bump = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = (T[k][i] || 0) + n; };
+    const top = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = Math.max(T[k][i] || 0, n); };
+    const of = (k, i) => (T[k] && T[k][i]) || 0;
+    ctx.onState(s => {
+      if (done) return;
+      const res = result(s), now = Date.now();
+      if (cfg.watch) cfg.watch(s, prev, { T, bump, top, of });
+      prev = s;
+      if (cfg.every && !res && lines && now - last < cfg.every) return;
+      const v = cfg.sample(s);
+      if (v) { last = now; if (!lines) lines = v.map(() => []); v.forEach((x, i) => lines[i].push(x)); }
+      if (!res) return;
+      done = true;
+      timer = setTimeout(() => {
+        const me = ctx.me, who = me >= 0 ? me : res.winner >= 0 ? res.winner : 0, secs = Math.round((now - t0) / 1000);
+        const names = cfg.names || ctx.players.map((p, i) => ctx.name(i));
+        const mine = res.team ? res.team.members.indexOf(me) >= 0 : res.winner === me;
+        const data = lines || [];
+        rep = Arcade.ui.report(el, {
+          title: res.draw ? 'Draw' : me >= 0 && mine ? 'You win' : res.team ? res.team.name + ' wins' : me >= 0 && res.winner >= 0 && ctx.players.length === 2 ? 'You lose' : res.winner >= 0 ? ctx.name(res.winner) + ' wins' : 'Game over',
+          sub: res.text, yLabel: cfg.y, xLabel: cfg.x,
+          series: data.map((d, i) => ({ name: names[i], color: (cfg.colors && cfg.colors[i]) || (ctx.players[i] && ctx.players[i].color) || ['#60a5fa', '#f87171', '#34d399', '#fbbf24'][i % 4], data: d })),
+          stats: cfg.stats(s, { who, of, data, names, time: Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'), my: t => (me >= 0 ? 'Your ' + t : names[who] + ' ' + t) }),
+          buttons: [{ label: 'Continue', primary: true, onClick: () => rep.close() }]
+        });
+      }, cfg.every ? 550 : 940);
+    });
+    view.destroy = () => { done = true; clearTimeout(timer); if (rep) rep.close(); if (end) end.call(view); };
+    return view;
+  };
+}
+G.mount = matchReport(G.mount, s => G.result(s), {
+  y: 'Hits landed', x: 'Shots fired',
+  sample: s => (s.ph === 'place' ? null : [s.st[0][1], s.st[1][1]]),
+  stats: (s, r) => [[r.my('shots'), s.st[r.who][0]], [r.my('accuracy'), (s.st[r.who][0] ? Math.round(100 * s.st[r.who][1] / s.st[r.who][0]) : 0) + '%'], [r.my('ships sunk'), s.sunk[1 - r.who].filter(Boolean).length], ['Game time', r.time]]
+});
 })();

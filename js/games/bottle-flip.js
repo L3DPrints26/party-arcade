@@ -266,7 +266,6 @@ function preview(L) {
   });
   return s + '</svg>';
 }
-const starsFor = falls => falls === 0 ? 3 : falls <= 2 ? 2 : 1;
 
 const LOOKS = [
   { id: 'spring', name: 'Spring Water', cost: 0, water: [.25, .68, 1], cap: [.1, .35, .9], label: [.96, .98, 1], stripe: [.1, .5, .95] },
@@ -579,9 +578,6 @@ const CSS = `
 .g-bottle-flip .card{width:100%;max-width:360px;max-height:100%;overflow:auto;box-sizing:border-box;padding:20px 18px 18px;border-radius:24px;background:#141a38;border:1px solid rgba(255,255,255,.14);text-align:center;animation:gbf-in .22s ease-out}
 .g-bottle-flip .card h3{margin:0 0 6px;font-size:22px;font-weight:800}
 .g-bottle-flip .card p{margin:4px 0 12px;color:#bfc8ee;font-size:14px}
-.g-bottle-flip .stars{display:flex;justify-content:center;gap:8px;margin:8px 0 10px}
-.g-bottle-flip .stars svg{width:46px;height:46px;fill:#323a63}
-.g-bottle-flip .stars svg.f{fill:#ffc857}
 .g-bottle-flip .btns{display:grid;gap:8px;margin-top:10px}
 .g-bottle-flip .btns .btn{min-height:46px}
 .g-bottle-flip .setrow{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;margin:10px 0;font-size:14px;font-weight:700}
@@ -600,7 +596,6 @@ const IC = {
   redo: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v5h-5"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>'
 };
-const STARSVG = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
 const rgb = c => 'rgb(' + c.map(v => Math.round(v * 255)).join(',') + ')';
 const lookSVG = L => `<svg viewBox="0 0 24 48"><rect x="8" y="1" width="8" height="6" rx="1.5" fill="${rgb(L.cap)}"/><path d="M9 7h6v3c0 3 6 4 6 10v22q0 5-5 5H8q-5 0-5-5V20c0-6 6-7 6-10z" fill="rgba(200,230,255,.3)" stroke="rgba(255,255,255,.55)"/><path d="M4 30q4-3 8 0t8 0v12q0 4-4 4H8q-4 0-4-4z" fill="${rgb(L.water)}"/><rect x="3.5" y="21" width="17" height="9" fill="${rgb(L.label)}"/><rect x="3.5" y="24" width="17" height="3" fill="${rgb(L.stripe)}"/></svg>`;
 let cssDone = false;
@@ -625,7 +620,8 @@ function mount(el, ctx) {
   let W = 0, H = 0;
 
   const button = (cls, label, fn) => { const b = mk('button', cls, label); b.type = 'button'; b.addEventListener('click', e => { e.stopPropagation(); fn(b); }); return b; };
-  function closePanel() { if (panel) { panel.remove(); panel = null; } wake(); }
+  function closePanel() { if (panel) { panel.remove(); panel = null; } if (rep) { rep.close(); rep = null; } wake(); }
+  let rep = null, trace = [], jumps = 0, began = 0;
   function openPanel(build) {
     closePanel();
     panel = mk('div', 'panel'); const card = mk('div', 'card'); panel.appendChild(card); build(card); root.appendChild(panel);
@@ -711,6 +707,7 @@ function mount(el, ctx) {
     ren.setLook(lookNow()); ren.setRoom(buildRoom(level));
     falls = 0; ck = null; coins = level.coins.map(c => ({ x: c.x, y: c.y, got: false })); got = 0;
     spawn();
+    trace = [0]; jumps = 0; began = Date.now();
     cam.x = st.x; cam.y = st.y;
     hint = L <= 3; say(hint ? 'Tap to jump. Tap again in the air.' : level.title);
     resize(); wake();
@@ -741,6 +738,7 @@ function mount(el, ctx) {
     if (mode !== 'play') return;
     const second = !grounded(st);
     if (jump(st)) {
+      if (!second) jumps++;
       sfx(second ? 'whoosh' : 'flip'); settle = 9; sloshV += second ? 5 : -5; squashV = second ? .6 : 1.2;
       if (!second) { airSteps = 0; for (let i = 0; i < 5; i++) puff(st.x, st.y, [1, 1, 1]); }
       if (hint && !second && level.L <= 3) say('Tap again to flip further');
@@ -769,36 +767,34 @@ function mount(el, ctx) {
       else if (up && combo > 1) { got += 1; sfx('good'); say(combo + ' in a row on its feet'); }
       else { sfx('tap'); say(''); }
       paintHud();
+      trace.push(Math.round(clamp(st.x / level.goalX, 0, 1) * 100));
       ck = { plat: st.plat, x: clamp(st.x, plats[st.plat].x0 + R.IN, plats[st.plat].x1 - R.IN) };
       if (hint) { if (st.plat > 1) hint = false; else say('Tap to jump'); }
       if (e === 'goal') win();
     } else if (e === 'bounce') { squashV = -4; sfx('pop'); sloshV += 7; for (let i = 0; i < 9; i++) puff(st.x, st.y, [1, 1, 1]); }
     else if (e === 'floor') {
-      if (mode === 'play') { mode = 'fail'; failT = 0; falls++; paintHud(); say('Tap to retry'); }
+      if (mode === 'play') { mode = 'fail'; failT = 0; falls++; trace.push(set.checkpoint && ck ? trace[trace.length - 1] : 0); paintHud(); say('Tap to retry'); }
       sfx('bad'); squashV = -3; for (let i = 0; i < 14; i++) puff(st.x, 0, lookNow().water);
     }
   }
   function win() {
     mode = 'win'; say(''); sfx('win');
-    const stars = starsFor(falls), first = !((save.get('lv.stars', {}) || {})[level.L]);
+    const first = !((save.get('lv.stars', {}) || {})[level.L]);
     const earned = got + (first ? 5 : 0);
     save.set('coins', coinsHave() + earned);
-    map.complete(level.L, stars);
+    map.complete(level.L, 1);
     const best = ctx.best.get() | 0; if (level.L > best) ctx.best.set(level.L);
     for (let i = 0; i < 46; i++) bits.push({ x: st.x + (Math.random() - .5) * 2, y: st.y + .4 + Math.random(), z: (Math.random() - .5) * 1.2, vx: (Math.random() - .5) * 3, vy: 1.5 + Math.random() * 4, vz: (Math.random() - .5) * 2, g: 7, s: .05 + Math.random() * .04, c: BOOK[i % 7], life: 1.6 });
     const L = level.L;
     winT = setTimeout(() => {
       if (dead || mode !== 'win' || level.L !== L) return;
-      openPanel(card => {
-        card.appendChild(mk('h3', null, L === LEVELS ? 'All levels cleared' : 'Level ' + L + ' complete'));
-        const s = mk('div', 'stars'); s.innerHTML = STARSVG.repeat(3);
-        [...s.children].forEach((c, i) => c.classList.toggle('f', i < stars));
-        card.appendChild(s);
-        card.appendChild(mk('p', null, (falls ? falls + (falls === 1 ? ' fall' : ' falls') : 'No falls') + ' · +' + earned + ' coins'));
-        const b = mk('div', 'btns');
-        if (L < LEVELS) b.appendChild(button('btn primary', 'Next level', () => { sfx('tap'); start(L + 1); }));
-        b.append(button('btn', 'Replay', () => { sfx('tap'); start(L); }), button('btn ghost', 'Levels', () => { sfx('tap'); showMap(); }));
-        card.appendChild(b);
+      closePanel();
+      const secs = Math.round((Date.now() - began) / 1000), go = f => () => { sfx('tap'); f(); };
+      rep = UI.report(root, {
+        title: L === LEVELS ? 'All levels cleared' : 'Level ' + L + ' complete', sub: level.title,
+        yLabel: 'Distance to the goal (%)', xLabel: 'Landings and falls', series: [{ name: 'Distance', color: '#38bdf8', data: trace }],
+        stats: [['Jumps', jumps], ['Falls', falls], ['Time', Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0')], ['Coins earned', earned]],
+        buttons: (L < LEVELS ? [{ label: 'Next level', primary: true, onClick: go(() => start(L + 1)) }] : []).concat([{ label: 'Replay', onClick: go(() => start(L)) }, { label: 'Levels', onClick: go(showMap) }])
       });
     }, 750);
   }
@@ -869,7 +865,7 @@ function mount(el, ctx) {
   ctx.onResize(() => { if (!dead && mode !== 'map') resize(); });
 
   showMap();
-  how = UI.howTo(root, { title: 'How to play', key: 'bottle-flip-3d', steps: ['Tap to jump the bottle forward with a flip.', 'Tap again in the air for a second flip. The later you tap, the further you go.', 'Tipping over is fine. Just never hit the floor. Beds and sofas bounce you.', 'Landing on your base, or even your cap, wins bonus coins.', 'Reach the gold stand. Fewer falls earn more stars.'] });
+  how = UI.howTo(root, { title: 'How to play', key: 'bottle-flip-3d', steps: ['Tap to jump the bottle forward with a flip.', 'Tap again in the air for a second flip. The later you tap, the further you go.', 'Tipping over is fine. Just never hit the floor. Beds and sofas bounce you.', 'Landing on your base, or even your cap, wins bonus coins.', 'Reach the gold stand. After each level you get a graph of how it went.'] });
 
   return {
     destroy() {
@@ -930,6 +926,6 @@ Arcade.register({
   cover,
   mount,
   // pure logic, used by tests/bottle-flip.test.js
-  sim: { R, LEVELS, PER, LOOKS, preview, genLevel, restState, bounceState, jump, step, simMove, movesFrom, plan, checkPlatform, starsFor, buildRoom }
+  sim: { R, LEVELS, PER, LOOKS, preview, genLevel, restState, bounceState, jump, step, simMove, movesFrom, plan, checkPlatform, buildRoom }
 });
 })();

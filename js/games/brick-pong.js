@@ -19,16 +19,12 @@
 .g-brick-pong .bp-card{width:100%;max-width:360px;padding:22px 18px 18px;border-radius:26px;background:linear-gradient(180deg,#1b2766,#0f1736);border:1px solid rgba(160,180,255,.26);box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center;animation:bpPop .35s cubic-bezier(.22,.8,.24,1)}
 .g-brick-pong .bp-card h3{margin:0 0 4px;font-size:26px;font-weight:800;letter-spacing:-.03em}
 .g-brick-pong .bp-card .sub{color:#9aa6cf;font-size:14px;margin-bottom:12px}
-.g-brick-pong .bp-stars{display:flex;justify-content:center;gap:8px;margin:6px 0 12px}
-.g-brick-pong .bp-stars svg{width:46px;height:46px;fill:rgba(160,180,255,.2);transform:scale(.5);opacity:.4}
-.g-brick-pong .bp-stars svg.f{fill:#ffc857;animation:bpStar .5s cubic-bezier(.3,1.6,.5,1) forwards}
 .g-brick-pong .bp-rows{display:grid;gap:6px;margin:0 0 14px;text-align:left;font-size:14px}
 .g-brick-pong .bp-rows div{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:12px;background:rgba(160,180,255,.08)}
 .g-brick-pong .bp-rows div.ok{background:rgba(61,220,151,.12);color:#b6f3d6}
 .g-brick-pong .bp-rows b{font-variant-numeric:tabular-nums}
 .g-brick-pong .bp-btns{display:grid;gap:8px}.g-brick-pong .bp-btns.two{grid-template-columns:1fr 1fr}
 @keyframes bpPop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
-@keyframes bpStar{to{transform:scale(1);opacity:1}}
 `);
 
   // ---------- constants ----------
@@ -491,11 +487,6 @@
       S.acc += Math.min(dt, 0.05);
       while (S.acc >= H && !S.over) { S.acc -= H; phys(H); }
     };
-    S.stars = () => {
-      if (S.over !== 1) return 0;
-      const okLives = S.lost <= (isBoss ? 2 : 1), okFast = S.t <= lv.par || S.maxCombo >= lv.comboT;
-      return 1 + (okLives ? 1 : 0) + (okLives && okFast ? 1 : 0);
-    };
     return S;
   }
 
@@ -630,7 +621,7 @@
       bCam.onclick = () => { sfx('tap'); setMode('campaign'); }; bWall.onclick = () => { sfx('tap'); setMode('wall'); };
       wPlay.onclick = () => { sfx('tap'); startRun('wall', 0); };
       if (A && A.ui && A.ui.levelSelect) ls = A.ui.levelSelect(lsHost, { count: COUNT, pack: PACK, packs: WORLDS.map(w => w.name), preview, save, title: 'Brick Pong', onPick: l => startRun('campaign', l) });
-      const howSteps = ['Drag anywhere to slide the paddle. Tap to launch the ball.', 'Where the ball lands on the paddle sets its angle. Hit the edge for a sharp angle.', 'Catch falling capsules: multi-ball, wide paddle, lasers, catch, slow, fireball, shield, extra life.', 'Clear every breakable brick for stars. Fewer lost lives, speed and combos earn more stars.', 'Every 10th level is a boss. Hit its yellow cores and dodge its shots.'];
+      const howSteps = ['Drag anywhere to slide the paddle. Tap to launch the ball.', 'Where the ball lands on the paddle sets its angle. Hit the edge for a sharp angle.', 'Catch falling capsules: multi-ball, wide paddle, lasers, catch, slow, fireball, shield, extra life.', 'Clear every breakable brick to finish the level. After each run you get a graph of how it went.', 'Every 10th level is a boss. Hit its yellow cores and dodge its shots.'];
       const mkHow = () => { try { how = A && A.ui && A.ui.howTo ? A.ui.howTo(root, { title: 'How to play', steps: howSteps, key: 'brick-pong' }) : null; } catch (e) { how = null; } };
       bHelp.onclick = () => { if (how) how.show(); };
       setMode(mode); mkHow();
@@ -825,36 +816,41 @@
         closeOv(); parts = []; rings = []; texts = []; trails.clear(); shake = 0; flash = 0; paused = false; bestFlag = false;
         sim = createSim(kind === 'wall' ? genPong((Math.random() * 1e6) | 0) : genLevel(n), { rng: rng0 });
         lvNum = kind === 'wall' ? 0 : n; screen = 'play'; bgWorld = -1; menu.style.display = 'none'; cv.style.display = 'block'; introT = 1.8;
-        sim.setTarget(FW / 2); last = performance.now(); if (!raf) raf = requestAnimationFrame(frame);
+        sim.hist = [0]; sim.setTarget(FW / 2); last = performance.now(); if (!raf) raf = requestAnimationFrame(frame);
       }
       function toMenu() { closeOv(); screen = 'menu'; sim = null; cv.style.display = 'none'; menu.style.display = ''; if (ls) ls.refresh(); setMode(mode); }
       function closeOv() { if (ov) { ov.remove(); ov = null; } }
-      const starSvg = f => `<svg viewBox="0 0 24 24" class="${f ? 'f' : ''}"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>`;
       const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
       function card(html, btns) {
         closeOv(); ov = mk('div', 'bp-ov'); const cd = mk('div', 'bp-card'); cd.innerHTML = html; const row = mk('div', 'bp-btns' + (btns.length > 2 ? '' : ' two'));
         btns.forEach(b => { const e = mk('button', 'btn ' + (b.p ? 'primary ' : '') + 'lg block', b.t); e.onclick = () => { sfx('tap'); b.f(); }; row.appendChild(e); });
         cd.appendChild(row); ov.appendChild(cd); root.appendChild(ov);
-        const st = cd.querySelectorAll('.bp-stars svg.f'); st.forEach((s, i) => { s.style.animationDelay = (0.25 + i * 0.22) + 's'; });
+      }
+      function report(title, sub, stats, buttons) {
+        closeOv();
+        if (sim.hist[sim.hist.length - 1] !== sim.score) sim.hist.push(sim.score);
+        ov = A.ui.report(root, {
+          title, sub, yLabel: 'Score', xLabel: 'Seconds in play', series: [{ name: 'Score', color: '#f97316', data: sim.hist }], stats,
+          buttons: buttons.map(b => ({ label: b.t, primary: !!b.p, onClick: b.f }))
+        }).el;
       }
       function finish() {
-        const W = worldOf();
         if (sim.pong) {
           const sc0 = sim.score, prev = save.get('bp.wall', 0) | 0, nb = sc0 > prev;
           if (nb) { save.set('bp.wall', sc0); try { ctx.best && ctx.best.set(sc0); } catch (e) { } }
           const rp = Math.max(save.get('bp.wallRally', 0) | 0, sim.rally); save.set('bp.wallRally', Math.max(rp, sim.maxRally || 0));
-          card(`<h3>Run over</h3><div class="sub">${nb ? 'New best score' : 'Nice rally'}</div><div class="bp-rows"><div><span>Score</span><b>${sc0.toLocaleString()}</b></div><div><span>Best</span><b>${Math.max(prev, sc0).toLocaleString()}</b></div><div><span>Longest combo</span><b>${sim.maxCombo}</b></div></div>`, [{ t: 'Play again', p: 1, f: () => startRun('wall', 0) }, { t: 'Back', f: () => { toMenu(); } }]);
+          report('Run over', nb ? 'New best score' : 'Versus Wall', [['Score', sc0.toLocaleString()], ['Best', Math.max(prev, sc0).toLocaleString()], ['Longest combo', sim.maxCombo], ['Time', mmss(sim.t)]],
+            [{ t: 'Play again', p: 1, f: () => startRun('wall', 0) }, { t: 'Back', f: () => { toMenu(); } }]);
           sfx(nb ? 'win' : 'lose'); return;
         }
+        const stats = [['Score', sim.score.toLocaleString()], ['Time', mmss(sim.t)], ['Longest combo', sim.maxCombo], ['Lives lost', sim.lost]];
         if (sim.over === 1) {
-          const stars = sim.stars(), lv = sim.lv;
-          if (ls) ls.complete(lvNum, stars);
-          const fast = sim.t <= lv.par, cmb = sim.maxCombo >= lv.comboT;
-          card(`<h3>${lv.boss ? 'Boss defeated' : 'Level cleared'}</h3><div class="sub">${lv.boss ? lv.name : 'Level ' + lvNum + ' - ' + lv.name}</div><div class="bp-stars">${[1, 2, 3].map(i => starSvg(i <= stars)).join('')}</div>
-<div class="bp-rows"><div class="ok"><span>Level cleared</span><b>Done</b></div><div class="${sim.lost <= (lv.boss ? 2 : 1) ? 'ok' : ''}"><span>Lose at most ${lv.boss ? 'two lives' : 'one life'}</span><b>${sim.lives} left</b></div><div class="${sim.lost <= (lv.boss ? 2 : 1) && (fast || cmb) ? 'ok' : ''}"><span>Fast or big combo</span><b>${mmss(sim.t)} / ${mmss(lv.par)}, x${sim.maxCombo}/${lv.comboT}</b></div><div><span>Score</span><b>${sim.score.toLocaleString()}</b></div></div>`,
+          const lv = sim.lv;
+          if (ls) ls.complete(lvNum, 1);
+          report(lv.boss ? 'Boss defeated' : 'Level cleared', lv.boss ? lv.name : 'Level ' + lvNum + ' - ' + lv.name, stats,
             [lvNum < COUNT ? { t: 'Next level', p: 1, f: () => startRun('campaign', lvNum + 1) } : { t: 'Level map', p: 1, f: toMenu }, { t: 'Replay', f: () => startRun('campaign', lvNum) }, ...(lvNum < COUNT ? [{ t: 'Level map', f: toMenu }] : [])]);
         } else {
-          card(`<h3>Out of lives</h3><div class="sub">${sim.lv.boss ? sim.lv.name + ' wins this round' : 'Level ' + lvNum + ' - ' + (sim.left) + ' bricks left'}</div>`, [{ t: 'Try again', p: 1, f: () => startRun('campaign', lvNum) }, { t: 'Level map', f: toMenu }]);
+          report('Out of lives', sim.lv.boss ? sim.lv.name + ' wins this round' : 'Level ' + lvNum + ' - ' + sim.left + ' bricks left', stats, [{ t: 'Try again', p: 1, f: () => startRun('campaign', lvNum) }, { t: 'Level map', f: toMenu }]);
         }
       }
       function pauseCard() {
@@ -876,6 +872,7 @@
           const mv = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0);
           if (mv) { sim.setTarget(clamp(sim.target + mv * 560 * dt, 0, FW)); }
           sim.step(dt);
+          if (sim.t >= sim.hist.length) sim.hist.push(sim.score);
           if (introT > 0) introT -= dt; wallFl = Math.max(0, wallFl - dt * 4); shake *= Math.pow(0.0008, dt); flash = Math.max(0, flash - dt * 2.5);
           if (sim.maxRally == null || sim.rally > sim.maxRally) sim.maxRally = sim.rally;
         }

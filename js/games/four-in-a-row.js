@@ -104,8 +104,15 @@ function aiMove(s, p, diff, budget) {
   return { c: best };
 }
 
+// procedural textures: tiny inline SVGs, so there are no image files to load
+function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
+function grain(base, rgb, freq, strength, bias) {
+  const f = '<filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="' + freq + '" numOctaves="3" seed="7" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ' + rgb[0] + ' 0 0 0 0 ' + rgb[1] + ' 0 0 0 0 ' + rgb[2] + ' ' + strength + ' 0 0 0 ' + bias + '"/></filter>';
+  return tex(320, 320, f + '<rect width="320" height="320" fill="' + base + '"/><rect width="320" height="320" filter="url(#n)"/>');
+}
+const TABLE = grain('#6f4a2c', [.17, .08, .02], '.004 .07', 2.2, -.7);
 const CSS = `
-.g-four-in-a-row{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
+.g-four-in-a-row{background:linear-gradient(rgba(10,8,14,.55),rgba(10,8,14,.2) 45%,rgba(10,8,14,.45)),${TABLE};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
 .g-four-in-a-row .f4-bar{display:flex;gap:8px;width:100%;max-width:440px}
 .g-four-in-a-row .f4-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
 .g-four-in-a-row .f4-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
@@ -113,16 +120,18 @@ const CSS = `
 .g-four-in-a-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
 .g-four-in-a-row .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
 .g-four-in-a-row .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
-.g-four-in-a-row .board{position:relative;flex:none}
+.g-four-in-a-row .board{position:relative;flex:none;isolation:isolate}
 .g-four-in-a-row .board>*{position:absolute;left:0}
 .g-four-in-a-row .back,.g-four-in-a-row .front{top:0}
 .g-four-in-a-row .front{pointer-events:none}
 .g-four-in-a-row .back{border-radius:14px;box-shadow:0 10px 22px rgba(0,0,0,.45)}
 .g-four-in-a-row .discs{inset:0;pointer-events:none}
 .g-four-in-a-row .disc{position:absolute;border-radius:50%;pointer-events:none;will-change:transform}
-.g-four-in-a-row .disc::after{content:"";position:absolute;inset:17%;border-radius:50%;border:3px solid rgba(0,0,0,.18)}
+.g-four-in-a-row .disc{box-shadow:inset 0 -3px 5px rgba(0,0,0,.38),inset 0 3px 4px rgba(255,255,255,.35)}
+.g-four-in-a-row .disc::after{content:"";position:absolute;inset:17%;border-radius:50%;box-shadow:inset 0 3px 4px rgba(0,0,0,.34),inset 0 -2px 3px rgba(255,255,255,.35),0 1px 1px rgba(255,255,255,.35)}
 .g-four-in-a-row .disc.last::before{content:"";position:absolute;left:40%;top:40%;width:20%;height:20%;border-radius:50%;background:#fff;z-index:1}
-.g-four-in-a-row .foot{top:auto;bottom:0;width:9%;background:#123a8f;border-radius:4px 4px 10px 10px}
+.g-four-in-a-row .foot{top:auto;bottom:0;width:15%;background:linear-gradient(100deg,#3f7ae6,#1b4cbb 45%,#0b2766);clip-path:polygon(24% 0,76% 0,100% 100%,0 100%);filter:drop-shadow(0 4px 3px rgba(0,0,0,.5))}
+.g-four-in-a-row .board::after{content:"";position:absolute;left:0;right:0;bottom:-14px;height:24px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.6),transparent);z-index:-1}
 .g-four-in-a-row .ring{position:absolute;box-sizing:border-box;border-radius:50%;border:5px solid #fff;pointer-events:none;animation:g4ring .6s ease-out 3}
 .g-four-in-a-row .ghost{opacity:0;transition:opacity .12s;pointer-events:none}
 .g-four-in-a-row .ghost.show{opacity:.7}
@@ -150,7 +159,8 @@ function mount(host, ctx) {
   const col = ['#d92d20', '#f7c815'], NAMES = ['red', 'yellow'];
   const root = mk('div', 'g-four-in-a-row', null, host);
   const bar = mk('div', 'f4-bar', null, root);
-  const discBg = p => col[p];
+  const SHADE = [['#ff8577', '#a81408'], ['#fff09a', '#c79300']];
+  const discBg = p => 'radial-gradient(circle at 36% 30%,' + SHADE[p][0] + ' 0,' + col[p] + ' 46%,' + SHADE[p][1] + ' 100%)';
   const chips = [0, 1].map(i => {
     const c = mk('div', 'f4-chip', null, bar), d = mk('span', 'dot', null, c);
     d.style.background = discBg(i);
@@ -166,17 +176,25 @@ function mount(host, ctx) {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const hx = PAD + 50 + c * 100, hy = PAD + 50 + r * 100;
     holes += 'M' + (hx + 42) + ' ' + hy + 'a42 42 0 1 0 -84 0a42 42 0 1 0 84 0z';
-    rims += '<circle cx="' + hx + '" cy="' + hy + '" r="42" fill="none" stroke="#123a8f" stroke-width="6"/>';
+    // a countersunk hole: shadow on the upper inside wall, light catching the lower lip
+    rims += '<circle cx="' + hx + '" cy="' + hy + '" r="45.5" fill="none" stroke="url(#f4Rim)" stroke-width="7"/>' +
+      '<path d="M' + (hx - 40) + ' ' + hy + 'a40 40 0 0 1 80 0" fill="none" stroke="#000" stroke-opacity=".34" stroke-width="5"/>';
   }
   const outer = 'M30 0H' + (W - 30) + 'A30 30 0 0 1 ' + W + ' 30V' + (H - 30) + 'A30 30 0 0 1 ' + (W - 30) + ' ' + H + 'H30A30 30 0 0 1 0 ' + (H - 30) + 'V30A30 30 0 0 1 30 0Z';
   const back = document.createElementNS(NSV, 'svg'); back.setAttribute('class', 'back'); back.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  back.innerHTML = '<path d="' + outer + '" fill="#0a1128"/>';
+  back.innerHTML = '<path d="' + outer + '" fill="#081638" fill-opacity=".88"/>';
   board.appendChild(back);
   const discsL = mk('div', 'discs', null, board);
   const ghost = mk('div', 'disc ghost', null, board);
   const front = document.createElementNS(NSV, 'svg'); front.setAttribute('class', 'front'); front.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  front.innerHTML = '<path fill-rule="evenodd" d="' + outer + holes + '" fill="#1c55cc"/>' +
-    '<path d="' + outer + '" fill="none" stroke="#123a8f" stroke-width="8"/>' + rims;
+  const grad = (id, stops, to) => '<linearGradient id="' + id + '" x1="0" y1="0" x2="' + to[0] + '" y2="' + to[1] + '">' + stops.map(s => '<stop offset="' + s[0] + '" stop-color="' + s[1] + '" stop-opacity="' + (s[2] == null ? 1 : s[2]) + '"/>').join('') + '</linearGradient>';
+  front.innerHTML = '<defs>' + grad('f4Body', [[0, '#3f82f5'], [.45, '#1f5bd2'], [1, '#10389a']], [.35, 1]) +
+    grad('f4Gloss', [[0, '#fff', .28], [.22, '#fff', .05], [.23, '#fff', 0], [.5, '#fff', 0], [.62, '#fff', .12], [.7, '#fff', 0]], [1, .8]) +
+    grad('f4Rim', [[0, '#082463'], [.5, '#1a4cb8'], [1, '#8ab6ff']], [0, 1]) + '</defs>' +
+    '<path fill-rule="evenodd" d="' + outer + holes + '" fill="url(#f4Body)"/>' + rims +
+    '<path fill-rule="evenodd" d="' + outer + holes + '" fill="url(#f4Gloss)"/>' +
+    '<path d="' + outer + '" fill="none" stroke="#0c2c7c" stroke-width="9"/>' +
+    '<path d="M30 6H' + (W - 30) + '" stroke="#a9cbff" stroke-opacity=".8" stroke-width="4" stroke-linecap="round"/>';
   board.appendChild(front);
   const land = mk('div', 'land', null, board);
   const feet = [mk('div', 'foot', null, board), mk('div', 'foot', null, board)];
@@ -336,4 +354,59 @@ const G = {
   }
 };
 Arcade.register(G);
+
+/* After-game report: records one value per player from every state this device receives, then graphs it. */
+function matchReport(mount, result, cfg) {
+  return function (el, ctx) {
+    const view = mount.call(this, el, ctx) || {}, end = view.destroy, t0 = Date.now(), T = {};
+    let lines = null, prev = null, last = 0, rep = null, timer = 0, done = false;
+    const bump = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = (T[k][i] || 0) + n; };
+    const top = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = Math.max(T[k][i] || 0, n); };
+    const of = (k, i) => (T[k] && T[k][i]) || 0;
+    ctx.onState(s => {
+      if (done) return;
+      const res = result(s), now = Date.now();
+      if (cfg.watch) cfg.watch(s, prev, { T, bump, top, of });
+      prev = s;
+      if (cfg.every && !res && lines && now - last < cfg.every) return;
+      const v = cfg.sample(s);
+      if (v) { last = now; if (!lines) lines = v.map(() => []); v.forEach((x, i) => lines[i].push(x)); }
+      if (!res) return;
+      done = true;
+      timer = setTimeout(() => {
+        const me = ctx.me, who = me >= 0 ? me : res.winner >= 0 ? res.winner : 0, secs = Math.round((now - t0) / 1000);
+        const names = cfg.names || ctx.players.map((p, i) => ctx.name(i));
+        const mine = res.team ? res.team.members.indexOf(me) >= 0 : res.winner === me;
+        const data = lines || [];
+        rep = Arcade.ui.report(el, {
+          title: res.draw ? 'Draw' : me >= 0 && mine ? 'You win' : res.team ? res.team.name + ' wins' : me >= 0 && res.winner >= 0 && ctx.players.length === 2 ? 'You lose' : res.winner >= 0 ? ctx.name(res.winner) + ' wins' : 'Game over',
+          sub: res.text, yLabel: cfg.y, xLabel: cfg.x,
+          series: data.map((d, i) => ({ name: names[i], color: (cfg.colors && cfg.colors[i]) || (ctx.players[i] && ctx.players[i].color) || ['#60a5fa', '#f87171', '#34d399', '#fbbf24'][i % 4], data: d })),
+          stats: cfg.stats(s, { who, of, data, names, time: Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'), my: t => (me >= 0 ? 'Your ' + t : names[who] + ' ' + t) }),
+          buttons: [{ label: 'Continue', primary: true, onClick: () => rep.close() }]
+        });
+      }, cfg.every ? 550 : 940);
+    });
+    view.destroy = () => { done = true; clearTimeout(timer); if (rep) rep.close(); if (end) end.call(view); };
+    return view;
+  };
+}
+
+// lines of `len` cells that hold only player p's pieces and at least `need` of them (one value per player)
+function openLines(b, cols, rows, len, need) {
+  const out = [0, 0];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    const ex = x + dx * (len - 1), ey = y + dy * (len - 1);
+    if (ex >= cols || ey < 0 || ey >= rows) continue;
+    const c = [0, 0];
+    for (let k = 0; k < len; k++) { const v = b[(y + dy * k) * cols + x + dx * k]; if (v === 0 || v === 1) c[v]++; }
+    for (let p = 0; p < 2; p++) if (c[p] >= need && !c[1 - p]) out[p]++;
+  }
+  return out;
+}
+G.mount = matchReport(G.mount, s => G.result(s), {
+  y: 'Open threes (one disc from four)', x: 'Discs dropped',
+  sample: s => openLines(s.b, +s.size.split('x')[0], +s.size.split('x')[1], 4, 3),
+  stats: (s, r) => [['Discs dropped', s.n], [r.my('discs'), s.b.filter(v => v === r.who).length], [r.my('most threats'), Math.max(0, ...(r.data[r.who] || []))], ['Game time', r.time]]
+});
 })();

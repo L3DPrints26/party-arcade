@@ -357,6 +357,8 @@ function mount(el, ctx) {
     rec.forEach(([c, , , v, n]) => { S.v[c] = v; S.nt[c] = n; });
     S.us.push(rec); S.rs.length = 0; S.hl = new Set(); S.tg = -1; S.hint = null; showMsg('');
   }
+  let trace = [];
+  const right = () => { let n = 0; for (let c = 0; c < 81; c++) if (S.v[c] === +S.sol[c]) n++; return n; };
   function enter(d) {
     if (!S || S.done || S.sel < 0) { ctx.sfx('bad'); return; }
     const c = S.sel; if (S.given[c]) { ctx.sfx('bad'); return; }
@@ -366,7 +368,7 @@ function mount(el, ctx) {
     if (opt('autonotes')) for (const p of PEERS[c]) if (S.nt[p] & bit) l.push([p, S.v[p], S.nt[p] & ~bit]);
     change(l);
     if (d !== +S.sol[c]) { S.miss++; ctx.sfx('bad'); } else ctx.sfx('place');
-    S.pop = c; paint(); persist(); checkDone();
+    S.pop = c; trace.push(right()); paint(); persist(); checkDone();
   }
   function erase() { if (!S || S.done || S.sel < 0 || S.given[S.sel]) return; const c = S.sel; if (!S.v[c] && !S.nt[c]) return; change([[c, 0, 0]]); paint(); persist(); }
   function undo() { if (!S || !S.us.length) return; const r = S.us.pop(); r.forEach(([c, v, n]) => { S.v[c] = v; S.nt[c] = n; }); S.rs.push(r); paint(); persist(); }
@@ -407,26 +409,27 @@ function mount(el, ctx) {
     setTimeout(() => alive && S && complete(), 450);
   }
   function complete() {
-    const ov = mk('div', 'sd-over'), card = mk('div', 'sd-card'); ov.append(card);
-    card.append(mk('h3', '', S.daily ? 'Daily solved' : 'Solved'), mk('p', '', TIERS[S.tier] + (S.daily ? '' : S.record ? '  ·  new best time' : '  ·  best ' + fmt(save.get('free.best', {})[S.tier]))));
-    const stat = mk('div', 'stat'); [[fmt(S.time), 'Time'], [S.miss, 'Mistakes'], [S.hints, 'Hints']].forEach(([a, b]) => { const d = mk('div'); d.append(mk('b', '', a), mk('small', '', b)); stat.append(d); }); card.append(stat);
-    const row = mk('div', 'row');
-    if (!S.daily) { const t = S.tier, n = mk('button', 'hb primary', 'New puzzle'); n.onclick = () => { ov.remove(); startFree(t); }; row.append(n); }
-    const m = mk('button', 'hb', 'Menu'); m.onclick = () => { ov.remove(); leave(); }; row.append(m);
-    card.append(row); game.append(ov);
+    const t = S.tier, daily = S.daily;
+    window.Arcade.ui.report(game, {
+      title: daily ? 'Daily solved' : 'Solved', sub: TIERS[t] + (daily ? '' : S.record ? ', new best time' : ', best ' + fmt(save.get('free.best', {})[t])),
+      yLabel: 'Correct cells', xLabel: 'Digits entered', series: [{ name: 'Correct', color: '#4f8cff', data: trace.slice() }],
+      stats: [['Time', fmt(S.time)], ['Mistakes', S.miss], ['Hints', S.hints], ['Digits entered', trace.length - 1]],
+      buttons: (daily ? [] : [{ label: 'New puzzle', primary: true, onClick: () => startFree(t) }]).concat([{ label: 'Menu', primary: daily, onClick: () => { const o = game.querySelector('.rp'); if (o) o.remove(); leave(); } }])
+    });
   }
   function begin(level, p, daily, resume, free) {
     const given = new Uint8Array(81), v = new Int8Array(81); for (let c = 0; c < 81; c++) { v[c] = +p.puz[c]; given[c] = v[c] ? 1 : 0; }
     S = { level, daily, free: !!free, tier: p.tier, puz: p.puz, sol: p.sol, v, given, nt: new Uint16Array(81), he: new Uint16Array(81), sel: -1, notes: false, us: [], rs: [], miss: 0, hints: 0, time: 0, done: false, hl: new Set(), tg: -1, pop: -1, hint: null };
     if (resume) { for (let c = 0; c < 81; c++) { S.v[c] = +resume.v[c]; S.nt[c] = resume.nt[c] | 0; S.he[c] = (resume.he || [])[c] | 0; } S.time = resume.time || 0; S.miss = resume.miss || 0; S.hints = resume.hints || 0; }
+    trace = [right()]; game.querySelectorAll('.rp').forEach(o => o.remove());
     tTitle.textContent = (daily ? 'Daily  ·  ' : '') + TIERS[p.tier];
     root.classList.add('playing'); const g = game.querySelector('.gen'); if (g) g.remove(); mkHow();
     showMsg(''); paint(); layout();
     let last = Date.now(); clearInterval(timer);
-    timer = setInterval(() => { const n = Date.now(); const dt = Math.min(1000, n - last); last = n; if (!S || S.done || document.hidden || game.querySelector('.howto,.sd-over')) return; S.time += dt / 1000; tSub.textContent = subText(); if (((S.time | 0) % 10) === 0) persist(); }, 250);
+    timer = setInterval(() => { const n = Date.now(); const dt = Math.min(1000, n - last); last = n; if (!S || S.done || document.hidden || game.querySelector('.howto,.rp')) return; S.time += dt / 1000; tSub.textContent = subText(); if (((S.time | 0) % 10) === 0) persist(); }, 250);
   }
   function loading(fn) {
-    root.classList.add('playing'); const o = game.querySelector('.sd-over'); if (o) o.remove();
+    root.classList.add('playing'); game.querySelectorAll('.rp').forEach(o => o.remove());
     const g = mk('div', 'gen', 'Preparing puzzle'); game.append(g); S = null;
     setTimeout(() => { if (alive) fn(); }, 40);
   }

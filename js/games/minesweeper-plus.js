@@ -324,19 +324,34 @@ function mount(el, ctx) {
     after(reveal(g, i));
   }
   function doChord(i) { if (g.over) return; const o = chord(g, i); if (o.ok) after(o); }
+  let trace = [0], clicks = 0, rep = null, repT = 0;
+  const cleared = () => { let open = 0, safe = 0; for (let i = 0; i < g.n; i++) if (!g.mines[i]) { safe++; if (g.rev[i]) open++; } return safe ? Math.round(100 * open / safe) : 0; };
   function after(o) {
     const now = performance.now(); if (o.opened.length > 1) o.opened.forEach((j, k) => anim.set(j, now + Math.min(k, 100) * 3));
     if (o.hit < 0 && o.opened.length) ctx.sfx(o.opened.length > 6 ? 'pop' : 'tap');
+    if (g.mines) { clicks++; trace.push(cleared()); }
     if (g.over) finish(g.over === 'won');
     draw(); updHud();
   }
+  function closeRep() { clearTimeout(repT); if (rep) { rep.close(); rep = null; } }
   function finish(win) {
     clearInterval(timer); ctx.sfx(win ? 'win' : 'lose'); const sp = g.spec;
-    if (!win) return;
-    for (let i = 0; i < g.n; i++) if (g.mines[i]) g.flag[i] = 1; // the classic game flags the rest for you
-    if (sp.preset !== 'cus') { const b = save.get('classic.best', {}); if (!b[sp.preset] || time < b[sp.preset]) { b[sp.preset] = Math.max(0.1, +time.toFixed(1)); save.set('classic.best', b); paintMenu(); } }
+    if (win) {
+      for (let i = 0; i < g.n; i++) if (g.mines[i]) g.flag[i] = 1; // the classic game flags the rest for you
+      if (sp.preset !== 'cus') { const b = save.get('classic.best', {}); if (!b[sp.preset] || time < b[sp.preset]) { b[sp.preset] = Math.max(0.1, +time.toFixed(1)); save.set('classic.best', b); paintMenu(); } }
+    }
+    const secs = time.toFixed(1) + ' s', pct = cleared(), best = (save.get('classic.best', {}) || {})[sp.preset];
+    repT = setTimeout(() => {
+      rep = window.Arcade.ui.report(root, {
+        title: win ? 'Field cleared' : 'You hit a mine', sub: preset().name + ', ' + sp.cols + ' by ' + sp.rows,
+        yLabel: 'Safe squares opened (%)', xLabel: 'Clicks', series: [{ name: 'Cleared', color: win ? '#34d399' : '#f87171', data: trace.slice() }],
+        stats: [['Time', secs], ['Cleared', pct + '%'], ['Clicks', clicks], ['Best time', best ? best + ' s' : 'None']],
+        buttons: [{ label: 'New game', primary: true, onClick: start }, { label: 'View board', onClick: closeRep }]
+      });
+    }, win ? 700 : 1100);
   }
   function start() {
+    closeRep(); trace = [0]; clicks = 0;
     const p = preset(), cs = p.id === 'cus' ? Object.assign({}, PRESETS[3], save.get('classic.custom', null), { id: 'cus' }) : p;
     let spec = classicSpec(cs, save.get('opt.noguess', false), (Math.random() * 1e8) | 0 || 1);
     // wide boards stand upright on a phone
@@ -348,7 +363,7 @@ function mount(el, ctx) {
   }
   start(); mkHow();
   const later = setTimeout(() => { resize(); fit(); }, 60);
-  return { destroy() { clearTimeout(later); clearTimeout(lpTimer); clearInterval(timer); cancelAnimationFrame(raf); how && how.close(); root.remove(); } };
+  return { destroy() { closeRep(); clearTimeout(later); clearTimeout(lpTimer); clearInterval(timer); cancelAnimationFrame(raf); how && how.close(); root.remove(); } };
 }
 
 const SPEC = {

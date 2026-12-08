@@ -574,11 +574,53 @@
     return { destroy: function () { dead = true; timers.forEach(clearTimeout); root.remove(); } };
   }
 
+/* After-game report: records one value per player from every state this device receives, then graphs it. */
+function matchReport(mount, result, cfg) {
+  return function (el, ctx) {
+    const view = mount.call(this, el, ctx) || {}, end = view.destroy, t0 = Date.now(), T = {};
+    let lines = null, prev = null, last = 0, rep = null, timer = 0, done = false;
+    const bump = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = (T[k][i] || 0) + n; };
+    const top = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = Math.max(T[k][i] || 0, n); };
+    const of = (k, i) => (T[k] && T[k][i]) || 0;
+    ctx.onState(s => {
+      if (done) return;
+      const res = result(s), now = Date.now();
+      if (cfg.watch) cfg.watch(s, prev, { T, bump, top, of });
+      prev = s;
+      if (cfg.every && !res && lines && now - last < cfg.every) return;
+      const v = cfg.sample(s);
+      if (v) { last = now; if (!lines) lines = v.map(() => []); v.forEach((x, i) => lines[i].push(x)); }
+      if (!res) return;
+      done = true;
+      timer = setTimeout(() => {
+        const me = ctx.me, who = me >= 0 ? me : res.winner >= 0 ? res.winner : 0, secs = Math.round((now - t0) / 1000);
+        const names = cfg.names || ctx.players.map((p, i) => ctx.name(i));
+        const mine = res.team ? res.team.members.indexOf(me) >= 0 : res.winner === me;
+        const data = lines || [];
+        rep = Arcade.ui.report(el, {
+          title: res.draw ? 'Draw' : me >= 0 && mine ? 'You win' : res.team ? res.team.name + ' wins' : me >= 0 && res.winner >= 0 && ctx.players.length === 2 ? 'You lose' : res.winner >= 0 ? ctx.name(res.winner) + ' wins' : 'Game over',
+          sub: res.text, yLabel: cfg.y, xLabel: cfg.x,
+          series: data.map((d, i) => ({ name: names[i], color: (cfg.colors && cfg.colors[i]) || (ctx.players[i] && ctx.players[i].color) || ['#60a5fa', '#f87171', '#34d399', '#fbbf24'][i % 4], data: d })),
+          stats: cfg.stats(s, { who, of, data, names, time: Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'), my: t => (me >= 0 ? 'Your ' + t : names[who] + ' ' + t) }),
+          buttons: [{ label: 'Continue', primary: true, onClick: () => rep.close() }]
+        });
+      }, cfg.every ? 550 : 940);
+    });
+    view.destroy = () => { done = true; clearTimeout(timer); if (rep) rep.close(); if (end) end.call(view); };
+    return view;
+  };
+}
+const REPORT = {
+  y: 'Health', x: 'Actions',
+  sample: s => s.hp.map(v => Math.max(0, v)),
+  watch: (s, prev, h) => { if (prev) s.hp.forEach((v, i) => { const d = Math.max(0, v) - Math.max(0, prev.hp[i]); if (d < 0) h.bump('hurt', i, -d); else if (d > 0) h.bump('heal', i, d); }); },
+  stats: (s, r) => [['Turns', s.turns], [r.my('damage taken'), r.of('hurt', r.who)], [r.my('health healed'), r.of('heal', r.who)], ['Game time', r.time]]
+};
   Arcade.register({
     id: 'spell-duel', title: 'Spell Duel', tagline: 'Cast spells. Last wizard standing.',
     how: 'Knock the other wizards to 0 health. On your turn, play one card. A card marked +1 lets you play a second one. Keep at most 5 cards.', pace: 2800,
     colors: ['#22d3ee', '#2a0f6b'], kind: 'turn', cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
     options: [{ id: 'hp', label: 'Health', hint: 'Less health means a shorter duel', type: 'select', choices: [{ v: 12, label: 'Quick, 12' }, { v: 20, label: 'Normal, 20' }, { v: 30, label: 'Long, 30' }], default: 20 }],
-    cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: mount
+    cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: matchReport(mount, result, REPORT)
   });
 })();

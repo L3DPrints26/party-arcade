@@ -225,16 +225,12 @@ const CSS = `
 .g-crate-push .wcard{width:100%;max-width:340px;padding:22px 20px 18px;border-radius:24px;text-align:center;background:#2b2620;border:1px solid rgba(255,200,140,.26);box-shadow:0 24px 70px rgba(0,0,0,.6)}
 .g-crate-push .wcard h3{margin:0 0 4px;font-size:24px;font-weight:800;letter-spacing:-.03em}
 .g-crate-push .wcard p{margin:0 0 12px;color:#c9b8a2;font-size:14px}
-.g-crate-push .stars{display:flex;justify-content:center;gap:8px;margin:6px 0 10px}
-.g-crate-push .stars svg{width:44px;height:44px}
 .g-crate-push .wb{display:grid;gap:8px}
 @keyframes cpfade{from{opacity:0}to{opacity:1}}
 @keyframes cppop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.2)}100%{transform:scale(1);opacity:1}}
-.g-crate-push .stars svg.on{animation:cppop .45s ease both}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 function mk(tag, cls, txt, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; if (parent) parent.appendChild(e); return e; }
-const STAR = '<svg viewBox="0 0 24 24"><defs><linearGradient id="cps" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" fill="CLR" stroke="STR" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 const ARROWS = ['M9 5l7 7-7 7', 'M15 5l-7 7 7 7', 'M5 9l7 7 7-7', 'M5 15l7-7 7 7'];
 
 function mount(host, ctx) {
@@ -270,7 +266,7 @@ function mount(host, ctx) {
     'Swipe anywhere on the floor, or use the arrows, to walk. Tap a floor tile to walk there.',
     'Walk into a crate to push it. You can push one crate at a time and never pull.',
     'Put every crate on a red goal mark. A crate turns green when it is on one.',
-    'Stuck? Undo is unlimited, and Hint marks the next push. Fewer moves without hints earn more stars.'] });
+    'Stuck? Undo is unlimited, and Hint marks the next push. The report after each room graphs how close the crates got.'] });
   /* ---- play state ---- */
   function startLevel(L) {
     if (dead) return;
@@ -278,7 +274,7 @@ function mount(host, ctx) {
     t1.textContent = 'Level ' + L; t2.textContent = PACKS[Math.floor((L - 1) / PACK)] + '  ·  ' + lv.crates.length + (lv.crates.length > 1 ? ' crates' : ' crate');
     closeWin(); layout(); dirty = true;
   }
-  function restartState() { st = { p: lv.player, c: lv.crates.slice() }; hist = []; moves = 0; pushes = 0; solved = false; queue = []; anim = null; face = 2; tip = null; msg.textContent = ''; refresh(); dirty = true; }
+  function restartState() { trace = [away(lv.crates)]; began = Date.now(); undos = 0; st = { p: lv.player, c: lv.crates.slice() }; hist = []; moves = 0; pushes = 0; solved = false; queue = []; anim = null; face = 2; tip = null; msg.textContent = ''; refresh(); dirty = true; }
   function refresh() { mvN.textContent = String(moves); mvP.textContent = 'moves (best ' + par + '), ' + pushes + (pushes === 1 ? ' push' : ' pushes'); bUndo.style.opacity = hist.length ? 1 : .45; }
   function pump() {
     if (anim || solved || !lv) return;
@@ -290,10 +286,10 @@ function mount(host, ctx) {
       if (r.ci >= 0) pushes++;
       tip = null; if (r.ci >= 0) msg.textContent = stuck(lv, r.c, r.c[r.ci], dist) ? 'That crate is stuck. Tap Undo.' : '';
       anim = { t0: performance.now(), dur: r.ci >= 0 ? 150 : 110, p0: st.p, p1: r.p, ci: r.ci, c0: r.ci >= 0 ? st.c[r.ci] : -1, c1: r.ci >= 0 ? r.c[r.ci] : -1 };
-      st = { p: r.p, c: r.c }; moves++; refresh(); sfx(r.ci >= 0 ? 'place' : 'tick'); dirty = true; return;
+      st = { p: r.p, c: r.c }; moves++; trace[moves] = away(r.c); refresh(); sfx(r.ci >= 0 ? 'place' : 'tick'); dirty = true; return;
     }
   }
-  function undo() { if (!hist.length || solved) return; const h = hist.pop(); st = { p: h.p, c: h.c }; face = h.f; moves = h.m; pushes = h.u; queue = []; anim = null; tip = null; msg.textContent = ''; sfx('tap'); refresh(); dirty = true; }
+  function undo() { if (!hist.length || solved) return; const h = hist.pop(); st = { p: h.p, c: h.c }; face = h.f; moves = h.m; pushes = h.u; undos++; trace.length = moves + 1; queue = []; anim = null; tip = null; msg.textContent = ''; sfx('tap'); refresh(); dirty = true; }
   // next push of a shortest finish from the current position
   function hint() {
     if (!lv || solved || anim) return;
@@ -313,18 +309,19 @@ function mount(host, ctx) {
   }
   let winEl = null;
   function closeWin() { if (winEl) { winEl.remove(); winEl = null; } }
-  function stars() { const s = moves <= par + Math.max(2, Math.ceil(par * 0.12)) ? 3 : moves <= Math.ceil(par * 1.6) + 6 ? 2 : 1; return hinted ? Math.min(2, s) : s; }
+  let trace = [], began = 0, undos = 0;
+  // pushes still needed if every crate went to its nearest goal on its own
+  const away = crates => crates.reduce((a, c) => a + (dist[c] < 1e9 ? dist[c] : 0), 0);
   function showWin() {
-    const s = stars(); ls.complete(lv.L, s); msg.textContent = '';
+    ls.complete(lv.L, 1); msg.textContent = '';
     const best = prog.get('bm.' + lv.L, 0); if (!best || moves < best) prog.set('bm.' + lv.L, moves);
-    winEl = mk('div', 'win', null, playw); const card = mk('div', 'wcard', null, winEl);
-    mk('h3', null, 'Room cleared', card); mk('p', null, moves + ' moves. Best possible: ' + par + (best && best < moves ? '. Your best: ' + best : ''), card);
-    const row = mk('div', 'stars', null, card);
-    for (let i = 1; i <= 3; i++) { const sp = mk('span', null, null, row); sp.innerHTML = STAR.replace('CLR', i <= s ? 'url(#cps)' : 'rgba(255,255,255,.08)').replace('STR', i <= s ? '#b45309' : 'rgba(255,255,255,.2)'); if (i <= s) { sp.firstChild.classList.add('on'); sp.firstChild.style.animationDelay = (i * 0.18) + 's'; } }
-    const wb = mk('div', 'wb', null, card);
-    if (lv.L < COUNT) mk('button', 'btn primary block', 'Next level', wb).addEventListener('click', () => startLevel(lv.L + 1));
-    mk('button', 'btn', 'Play again', wb).addEventListener('click', () => startLevel(lv.L));
-    mk('button', 'btn ghost', 'Level map', wb).addEventListener('click', toMap);
+    const secs = Math.round((Date.now() - began) / 1000), L = lv.L;
+    winEl = Arcade.ui.report(playw, {
+      title: 'Room cleared', sub: 'Level ' + L + (best && best < moves ? '. Your best: ' + best + ' moves' : ''),
+      yLabel: 'Pushes left to the goals', xLabel: 'Moves', series: [{ name: 'Distance', color: '#f59e0b', data: trace.slice() }],
+      stats: [['Moves', moves], ['Fewest possible', par], ['Pushes', pushes], ['Time', Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0')]].concat(undos ? [['Undos', undos]] : []).concat(hinted ? [['Hint', 'Used']] : []),
+      buttons: (L < COUNT ? [{ label: 'Next level', primary: true, onClick: () => startLevel(L + 1) }] : []).concat([{ label: 'Play again', onClick: () => startLevel(L) }, { label: 'Level map', onClick: toMap }])
+    }).el;
   }
   function toMap() { closeWin(); root.classList.remove('playing'); ls.refresh(); lv = null; }
 
@@ -348,25 +345,78 @@ function mount(host, ctx) {
     rr(px, py, w, d, r); f = g.createLinearGradient(px, py, px + w, py + d); f.addColorStop(0, topA); f.addColorStop(1, topB); g.fillStyle = f; g.fill();
     return { px, py, w, d };
   }
-  function drawWall(x, y) {
-    g.fillStyle = '#6e2c1e'; g.fillRect(x, y, S, S);
-    const h = S / 3, m = Math.max(1, S * .045);
-    for (let row = 0; row < 3; row++) {
-      const cuts = row === 1 ? [0, .5, 1] : [0, .25, .75, 1];
-      for (let i = 0; i < cuts.length - 1; i++) {
-        const a = cuts[i] * S, b = cuts[i + 1] * S, l = cuts[i] === 0 ? 0 : m / 2, rt = cuts[i + 1] === 1 ? 0 : m / 2;
-        g.fillStyle = '#a4442c'; g.fillRect(x + a + l, y + row * h + m / 2, b - a - l - rt, h - m);
-        g.fillStyle = 'rgba(255,215,180,.16)'; g.fillRect(x + a + l, y + row * h + m / 2, b - a - l - rt, Math.max(1, S * .045));
-      }
-    }
+  // textures are painted once per tile size, then stamped
+  let art = null, artS = 0;
+  const hash = n => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
+  function tile(paint) {
+    const c = document.createElement('canvas'); c.width = c.height = Math.ceil(S * dpr);
+    const k = c.getContext('2d'); k.scale(c.width / S, c.height / S); paint(k); return c;
   }
+  function planks(k, x, y, w, h, base, dark, n, seed, vert) {
+    k.save(); k.beginPath(); k.rect(x, y, w, h); k.clip(); k.fillStyle = base; k.fillRect(x, y, w, h);
+    for (let i = 0; i < 26; i++) {
+      k.strokeStyle = hash(seed + i) > .5 ? dark : 'rgba(255,225,170,.22)'; k.lineWidth = .4 + hash(seed + i * 3) * .9; k.beginPath();
+      const t = hash(seed + i * 7), bow = (hash(seed + i * 11) - .5) * 3;
+      if (vert) { k.moveTo(x + t * w, y); k.quadraticCurveTo(x + t * w + bow, y + h / 2, x + t * w, y + h); } else { k.moveTo(x, y + t * h); k.quadraticCurveTo(x + w / 2, y + t * h + bow, x + w, y + t * h); }
+      k.stroke();
+    }
+    k.strokeStyle = 'rgba(40,18,0,.55)'; k.lineWidth = 1;
+    for (let i = 1; i < n; i++) { k.beginPath(); if (vert) { k.moveTo(x + i * w / n, y); k.lineTo(x + i * w / n, y + h); } else { k.moveTo(x, y + i * h / n); k.lineTo(x + w, y + i * h / n); } k.stroke(); }
+    k.restore();
+  }
+  function crateArt(on) {
+    return tile(k => {
+      const i = S * .05, w = S - 2 * i, h = w - S * .1, e = S * .13;
+      const base = on ? '#5d9a4c' : '#b9813f', frame = on ? '#427a37' : '#8d5a26', dark = on ? 'rgba(15,55,10,.4)' : 'rgba(85,42,5,.45)';
+      // front face, then the lid
+      planks(k, i, i + h, w, S * .1, on ? '#2f5a27' : '#65401a', dark, 3, 5, true);
+      planks(k, i, i, w, h, base, dark, 4, 11, true);
+      k.save(); k.translate(i + w / 2, i + h / 2); k.rotate(-Math.atan2(h - 2 * e, w - 2 * e));
+      const diag = Math.hypot(w - 2 * e, h - 2 * e); k.fillStyle = 'rgba(0,0,0,.3)'; k.fillRect(-diag / 2, -e / 2 + 2, diag, e * .85); planks(k, -diag / 2, -e / 2, diag, e * .85, frame, dark, 1, 23, false); k.restore();
+      planks(k, i, i, w, e, frame, dark, 1, 31, false); planks(k, i, i + h - e, w, e, frame, dark, 1, 37, false);
+      planks(k, i, i + e, e, h - 2 * e, frame, dark, 1, 41, true); planks(k, i + w - e, i + e, e, h - 2 * e, frame, dark, 1, 43, true);
+      k.strokeStyle = 'rgba(255,232,190,.4)'; k.lineWidth = 1; k.beginPath(); k.moveTo(i + .5, i + h); k.lineTo(i + .5, i + .5); k.lineTo(i + w, i + .5); k.stroke();
+      k.strokeStyle = 'rgba(30,12,0,.7)'; k.strokeRect(i + .5, i + .5, w - 1, h + S * .1 - 1); k.strokeRect(i + e, i + e, w - 2 * e, h - 2 * e);
+      for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const nx = i + e / 2 + a * (w - e), ny = i + e / 2 + b * (h - e);
+        k.fillStyle = '#2a2a2c'; k.beginPath(); k.arc(nx, ny, S * .032, 0, 7); k.fill(); k.fillStyle = '#d8dadd'; k.beginPath(); k.arc(nx - S * .01, ny - S * .01, S * .012, 0, 7); k.fill();
+      }
+    });
+  }
+  function concrete(seed) {
+    return tile(k => {
+      k.fillStyle = '#8f8d87'; k.fillRect(0, 0, S, S);
+      for (let i = 0; i < 120; i++) { k.fillStyle = hash(seed + i) > .5 ? 'rgba(255,255,255,.09)' : 'rgba(0,0,0,.09)'; const r = .5 + hash(seed + i * 5) * 1.4; k.fillRect(hash(seed + i * 3) * S, hash(seed + i * 9) * S, r, r); }
+      const gr = k.createRadialGradient(S * hash(seed + 2), S * hash(seed + 4), 0, S / 2, S / 2, S); gr.addColorStop(0, 'rgba(255,250,235,.1)'); gr.addColorStop(1, 'rgba(0,0,0,.12)'); k.fillStyle = gr; k.fillRect(0, 0, S, S);
+      k.fillStyle = 'rgba(0,0,0,.3)'; k.fillRect(0, S - 1, S, 1); k.fillRect(S - 1, 0, 1, S); k.fillStyle = 'rgba(255,255,255,.14)'; k.fillRect(0, 0, S, 1); k.fillRect(0, 0, 1, S);
+    });
+  }
+  function bricks(front) {
+    return tile(k => {
+      k.fillStyle = '#4b2016'; k.fillRect(0, 0, S, S);
+      const rows = 3, h = S / rows, m = Math.max(1, S * .045);
+      for (let row = 0; row < rows; row++) {
+        const cuts = row === 1 ? [0, .5, 1] : [0, .25, .75, 1];
+        for (let i = 0; i < cuts.length - 1; i++) {
+          const a = cuts[i] * S, b = cuts[i + 1] * S, l = cuts[i] === 0 ? 0 : m / 2, rt = cuts[i + 1] === 1 ? 0 : m / 2, v = hash(row * 7 + i + 3);
+          k.fillStyle = 'rgb(' + Math.round(138 + v * 36) + ',' + Math.round(58 + v * 18) + ',' + Math.round(38 + v * 12) + ')'; k.fillRect(a + l, row * h + m / 2, b - a - l - rt, h - m);
+          k.fillStyle = 'rgba(255,215,180,.2)'; k.fillRect(a + l, row * h + m / 2, b - a - l - rt, Math.max(1, S * .045));
+          k.fillStyle = 'rgba(0,0,0,.28)'; k.fillRect(a + l, row * h + h - m / 2 - Math.max(1, S * .04), b - a - l - rt, Math.max(1, S * .04));
+        }
+      }
+      for (let i = 0; i < 60; i++) { k.fillStyle = hash(i * 13) > .5 ? 'rgba(0,0,0,.16)' : 'rgba(255,220,200,.1)'; k.fillRect(hash(i * 3) * S, hash(i * 17) * S, 1.2, 1.2); }
+      // a stone cap on top of walls that face the floor gives the wall height
+      if (front) { const cap = k.createLinearGradient(0, 0, 0, S * .3); cap.addColorStop(0, '#b9b2a6'); cap.addColorStop(1, '#8b8478'); k.fillStyle = cap; k.fillRect(0, 0, S, S * .26); k.fillStyle = 'rgba(0,0,0,.4)'; k.fillRect(0, S * .26, S, S * .07); k.fillStyle = 'rgba(0,0,0,.25)'; k.fillRect(S - 1, 0, 1, S * .26); }
+    });
+  }
+  function ensureArt() {
+    const key = S * 100 + dpr; if (artS === key) return; artS = key;
+    art = { crate: crateArt(false), done: crateArt(true), floor: [concrete(3), concrete(57), concrete(131)], wall: bricks(false), cap: bricks(true) };
+  }
+  const drawWall = (x, y, front) => g.drawImage(front ? art.cap : art.wall, x, y, S, S);
   function drawCrate(x, y, on) {
-    const i = S * .06, w = S - 2 * i, e = S * .14;
-    g.fillStyle = on ? '#2f7d32' : '#7a4a1d'; g.fillRect(x + i, y + i, w, w);
-    g.fillStyle = on ? '#58b85c' : '#c98a42'; g.fillRect(x + i + e, y + i + e, w - 2 * e, w - 2 * e);
-    g.strokeStyle = on ? '#2f7d32' : '#7a4a1d'; g.lineWidth = S * .11; g.beginPath(); g.moveTo(x + i + e, y + S - i - e); g.lineTo(x + S - i - e, y + i + e); g.stroke();
-    g.strokeStyle = '#000'; g.globalAlpha = .45; g.lineWidth = 1; g.strokeRect(x + i + .5, y + i + .5, w - 1, w - 1); g.strokeRect(x + i + e, y + i + e, w - 2 * e, w - 2 * e); g.globalAlpha = 1;
-    g.fillStyle = '#2b1a0a'; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { g.beginPath(); g.arc(x + i + e / 2 + a * (w - e), y + i + e / 2 + b * (w - e), S * .025, 0, 7); g.fill(); }
+    g.fillStyle = 'rgba(10,8,5,.34)'; rr(x + S * .1, y + S * .14, S * .93, S * .9, S * .06); g.fill();
+    g.drawImage(on ? art.done : art.crate, x, y - S * .04, S, S);
   }
   // the warehouse keeper from above: overalls, arms toward where he is heading, yellow hard hat
   function drawPlayer(x, y, f) {
@@ -380,7 +430,7 @@ function mount(host, ctx) {
   }
   const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
   function draw(now) {
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); ensureArt();
     const Wc = lv.w, Hc = lv.h, wall = lv.wall;
     g.fillStyle = '#2b2620'; g.fillRect(0, 0, W, H);
     // display positions
@@ -397,15 +447,21 @@ function mount(host, ctx) {
     for (let c = 0; c < wall.length; c++) {
       if (wall[c]) continue;
       const [x, y] = cell(c), px = x * S + OX, py = y * S + OY;
-      g.fillStyle = (x + y) & 1 ? '#cdbb96' : '#c6b38d'; g.fillRect(px, py, S, S);
+      g.drawImage(art.floor[(x * 7 + y * 3) % 3], px, py, S, S);
     }
-    for (let c = 0; c < wall.length; c++) if (wall[c] && !lv.out[c]) { const [x, y] = cell(c); drawWall(x * S + OX, y * S + OY); }
+    for (let c = 0; c < wall.length; c++) if (wall[c] && !lv.out[c]) { const [x, y] = cell(c); drawWall(x * S + OX, y * S + OY, c + Wc < wall.length && !wall[c + Wc]); }
     // walls shade the floor below them
-    g.fillStyle = 'rgba(60,35,15,.22)'; for (let c = Wc; c < wall.length; c++) if (!wall[c] && wall[c - Wc]) { const [x, y] = cell(c); g.fillRect(x * S + OX, y * S + OY, S, S * .13); }
+    g.fillStyle = 'rgba(15,10,5,.34)'; for (let c = Wc; c < wall.length; c++) if (!wall[c] && wall[c - Wc]) { const [x, y] = cell(c); g.fillRect(x * S + OX, y * S + OY, S, S * .13); }
     // goal marks
     for (const tcell of lv.targets) {
       const [x, y] = cell(tcell), cx = x * S + OX + S / 2, cy = y * S + OY + S / 2;
-      g.fillStyle = '#c8281e'; g.beginPath(); g.moveTo(cx, cy - S * .2); g.lineTo(cx + S * .2, cy); g.lineTo(cx, cy + S * .2); g.lineTo(cx - S * .2, cy); g.closePath(); g.fill();
+      // painted loading bay mark with a hazard border
+      const q = S * .38;
+      g.save(); g.beginPath(); g.rect(cx - q, cy - q, q * 2, q * 2); g.rect(cx - q * .7, cy - q * .7, q * 1.4, q * 1.4); g.clip('evenodd');
+      g.fillStyle = '#e8b21c'; g.fillRect(cx - q, cy - q, q * 2, q * 2); g.strokeStyle = '#26241f'; g.lineWidth = S * .08;
+      for (let k = -4; k <= 4; k++) { g.beginPath(); g.moveTo(cx + k * S * .19 - q, cy + q); g.lineTo(cx + k * S * .19 + q, cy - q); g.stroke(); }
+      g.restore();
+      g.fillStyle = '#c8281e'; g.beginPath(); g.arc(cx, cy, S * .09, 0, 7); g.fill();
     }
     // sorted objects
     const objs = [];

@@ -199,8 +199,15 @@ function aiMove(s, p, diff, budget) {
 }
 
 /* ---------------- UI ---------------- */
+// procedural textures: tiny inline SVGs, so there are no image files to load
+function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
+function grain(base, rgb, freq, strength, bias) {
+  const f = '<filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="' + freq + '" numOctaves="3" seed="7" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ' + rgb[0] + ' 0 0 0 0 ' + rgb[1] + ' 0 0 0 0 ' + rgb[2] + ' ' + strength + ' 0 0 0 ' + bias + '"/></filter>';
+  return tex(320, 320, f + '<rect width="320" height="320" fill="' + base + '"/><rect width="320" height="320" filter="url(#n)"/>');
+}
+const MAT = grain('#2a2119', [.55, .45, .3], '.35 .5', .5, -.2);
 const CSS = `
-.g-gomoku{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#f3ece2}
+.g-gomoku{background:${MAT};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#f3ece2}
 .g-gomoku .gm-bar{display:flex;gap:8px;width:100%;max-width:460px}
 .g-gomoku .gm-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
 .g-gomoku .gm-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
@@ -210,7 +217,7 @@ const CSS = `
 .g-gomoku .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
 .g-gomoku .msg.warn{color:#ffb4a8}
 .g-gomoku .rule{font-size:12px;color:#c9b48f;margin-top:-4px}
-.g-gomoku canvas{flex:none;border-radius:14px;box-shadow:0 20px 44px rgba(0,0,0,.55),0 2px 0 rgba(255,255,255,.12) inset;touch-action:manipulation}
+.g-gomoku canvas{flex:none;border-radius:5px;box-shadow:0 2px 0 #b8812f,0 5px 0 #96641f,0 8px 0 #6d4713,0 22px 36px rgba(0,0,0,.65);touch-action:manipulation}
 @keyframes gmshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .g-gomoku canvas.shake{animation:gmshake .25s ease}
 /* short, wide screens (phone sideways): players and status on the left, board on the right */
@@ -403,4 +410,59 @@ const G = {
   core: { forbidden, winRun, N: 15, setSize }
 };
 Arcade.register(G);
+
+/* After-game report: records one value per player from every state this device receives, then graphs it. */
+function matchReport(mount, result, cfg) {
+  return function (el, ctx) {
+    const view = mount.call(this, el, ctx) || {}, end = view.destroy, t0 = Date.now(), T = {};
+    let lines = null, prev = null, last = 0, rep = null, timer = 0, done = false;
+    const bump = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = (T[k][i] || 0) + n; };
+    const top = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = Math.max(T[k][i] || 0, n); };
+    const of = (k, i) => (T[k] && T[k][i]) || 0;
+    ctx.onState(s => {
+      if (done) return;
+      const res = result(s), now = Date.now();
+      if (cfg.watch) cfg.watch(s, prev, { T, bump, top, of });
+      prev = s;
+      if (cfg.every && !res && lines && now - last < cfg.every) return;
+      const v = cfg.sample(s);
+      if (v) { last = now; if (!lines) lines = v.map(() => []); v.forEach((x, i) => lines[i].push(x)); }
+      if (!res) return;
+      done = true;
+      timer = setTimeout(() => {
+        const me = ctx.me, who = me >= 0 ? me : res.winner >= 0 ? res.winner : 0, secs = Math.round((now - t0) / 1000);
+        const names = cfg.names || ctx.players.map((p, i) => ctx.name(i));
+        const mine = res.team ? res.team.members.indexOf(me) >= 0 : res.winner === me;
+        const data = lines || [];
+        rep = Arcade.ui.report(el, {
+          title: res.draw ? 'Draw' : me >= 0 && mine ? 'You win' : res.team ? res.team.name + ' wins' : me >= 0 && res.winner >= 0 && ctx.players.length === 2 ? 'You lose' : res.winner >= 0 ? ctx.name(res.winner) + ' wins' : 'Game over',
+          sub: res.text, yLabel: cfg.y, xLabel: cfg.x,
+          series: data.map((d, i) => ({ name: names[i], color: (cfg.colors && cfg.colors[i]) || (ctx.players[i] && ctx.players[i].color) || ['#60a5fa', '#f87171', '#34d399', '#fbbf24'][i % 4], data: d })),
+          stats: cfg.stats(s, { who, of, data, names, time: Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'), my: t => (me >= 0 ? 'Your ' + t : names[who] + ' ' + t) }),
+          buttons: [{ label: 'Continue', primary: true, onClick: () => rep.close() }]
+        });
+      }, cfg.every ? 550 : 940);
+    });
+    view.destroy = () => { done = true; clearTimeout(timer); if (rep) rep.close(); if (end) end.call(view); };
+    return view;
+  };
+}
+
+// lines of `len` cells that hold only player p's pieces and at least `need` of them (one value per player)
+function openLines(b, cols, rows, len, need) {
+  const out = [0, 0];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    const ex = x + dx * (len - 1), ey = y + dy * (len - 1);
+    if (ex >= cols || ey < 0 || ey >= rows) continue;
+    const c = [0, 0];
+    for (let k = 0; k < len; k++) { const v = b[(y + dy * k) * cols + x + dx * k]; if (v === 0 || v === 1) c[v]++; }
+    for (let p = 0; p < 2; p++) if (c[p] >= need && !c[1 - p]) out[p]++;
+  }
+  return out;
+}
+G.mount = matchReport(G.mount, s => G.result(s), {
+  y: 'Live lines of three or more', x: 'Stones placed', colors: ['#64748b', '#f1f5f9'],
+  sample: s => openLines(s.b, s.size, s.size, 5, 3),
+  stats: (s, r) => [['Stones placed', s.n], [r.my('stones'), s.b.filter(v => v === r.who).length], [r.my('most live lines'), Math.max(0, ...(r.data[r.who] || []))], ['Game time', r.time]]
+});
 })();

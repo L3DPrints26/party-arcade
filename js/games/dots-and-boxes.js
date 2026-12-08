@@ -87,8 +87,15 @@ function aiMove(s, p, diff) {
   return { l: rpick(free) };
 }
 
+// procedural textures: tiny inline SVGs, so there are no image files to load
+function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
+function grain(base, rgb, freq, strength, bias) {
+  const f = '<filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="' + freq + '" numOctaves="3" seed="7" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ' + rgb[0] + ' 0 0 0 0 ' + rgb[1] + ' 0 0 0 0 ' + rgb[2] + ' ' + strength + ' 0 0 0 ' + bias + '"/></filter>';
+  return tex(320, 320, f + '<rect width="320" height="320" fill="' + base + '"/><rect width="320" height="320" filter="url(#n)"/>');
+}
+const DESK = grain('#5d3c24', [.14, .07, .02], '.004 .07', 2.2, -.7), PAPER = grain('#f7f3e6', [.45, .4, .3], '.6', .55, -.2);
 const CSS = `
-.g-dots-and-boxes{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
+.g-dots-and-boxes{background:linear-gradient(rgba(10,8,14,.5),rgba(10,8,14,.22) 45%,rgba(10,8,14,.45)),${DESK};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
 .g-dots-and-boxes .db-bar{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:460px}
 .g-dots-and-boxes .db-chip{flex:1 1 40%;display:flex;align-items:center;gap:8px;min-width:0;padding:7px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
 .g-dots-and-boxes .db-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
@@ -98,20 +105,22 @@ const CSS = `
 .g-dots-and-boxes .sc{margin-left:auto;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
 .g-dots-and-boxes .sc.pop{animation:dbpop .35s ease}
 .g-dots-and-boxes .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
-.g-dots-and-boxes .pad{flex:none;border-radius:6px;background:#f6f1e2;box-shadow:0 3px 0 #cfc7ae,0 14px 26px rgba(0,0,0,.45);padding:2%;box-sizing:border-box}
+.g-dots-and-boxes .pad{position:relative;flex:none;border-radius:4px 4px 8px 8px;background:linear-gradient(90deg,transparent 5.2%,rgba(214,70,70,.45) 5.2% 5.55%,transparent 5.55%),repeating-linear-gradient(transparent 0 21px,rgba(70,130,205,.2) 21px 22px),linear-gradient(115deg,rgba(255,255,255,.35),rgba(0,0,0,.07)),${PAPER};box-shadow:0 2px 0 #e3dcc6,0 4px 0 #cbc3aa,1px 6px 0 #ece6d3,0 18px 30px rgba(0,0,0,.55);padding:2.5%;box-sizing:border-box;margin-top:8px}
+.g-dots-and-boxes .pad::before{content:"";position:absolute;left:3%;right:3%;top:-9px;height:20px;pointer-events:none;background:radial-gradient(circle at 50% 15px,#3a322a 0 3px,transparent 3.5px) 0 0/22px 20px repeat-x}
+.g-dots-and-boxes .pad::after{content:"";position:absolute;left:3%;right:3%;top:-9px;height:16px;pointer-events:none;background:linear-gradient(90deg,transparent 0 8px,#5d636b 8px,#f1f4f7 10.5px,#7c838c 13px,transparent 13px) 0 0/22px 16px repeat-x;border-radius:6px}
 .g-dots-and-boxes svg{display:block;width:100%;height:100%;overflow:visible}
 .g-dots-and-boxes .hit:focus{outline:none}
-.g-dots-and-boxes .base{stroke:rgba(40,40,60,.09);stroke-width:5;stroke-linecap:round}
-.g-dots-and-boxes .ln{stroke-width:12;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0;}
+.g-dots-and-boxes .base{stroke:rgba(70,70,80,.16);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:3 9;fill:none}
+.g-dots-and-boxes .ln{stroke-width:8;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0;fill:none}
 .g-dots-and-boxes .ln.draw{animation:dbdraw .26s ease-out}
-.g-dots-and-boxes .ln.hov{stroke-width:11;opacity:.5}
+.g-dots-and-boxes .ln.hov{stroke-width:8;opacity:.5}
 .g-dots-and-boxes .hit{fill:transparent;cursor:pointer}
 .g-dots-and-boxes .hit.done{cursor:default}
 .g-dots-and-boxes .bx{transform-box:fill-box;transform-origin:center}
 .g-dots-and-boxes .bx.fill{animation:dbfill .38s cubic-bezier(.2,1.4,.4,1)}
-.g-dots-and-boxes .pt{fill:#23232b}
-.g-dots-and-boxes .mark{stroke:#ffe14d;stroke-width:30;stroke-linecap:round}
-.g-dots-and-boxes .bx text{font:700 44px "Segoe Print","Bradley Hand",cursive;text-anchor:middle;dominant-baseline:central}
+.g-dots-and-boxes .pt{fill:#1f2128}
+.g-dots-and-boxes .mark{stroke:#ffe14d;stroke-opacity:.6;stroke-width:24;stroke-linecap:round}
+.g-dots-and-boxes .bx text{paint-order:stroke;stroke:#f7f3e6;stroke-width:9;font:700 44px "Segoe Print","Bradley Hand",cursive;text-anchor:middle;dominant-baseline:central}
 .g-dots-and-boxes .shake{animation:dbshake .25s ease}
 @keyframes dbdraw{from{stroke-dashoffset:100;opacity:.4}to{stroke-dashoffset:0;opacity:1}}
 @keyframes dbfill{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
@@ -159,17 +168,23 @@ function mount(host, ctx) {
   const svg = sv('svg', { viewBox: '-4 -4 ' + (size * 100 + 108) + ' ' + (size * 100 + 108) }, pad);
   const gb = sv('g', {}, svg), gm = sv('g', {}, svg), gl = sv('g', {}, svg), gd = sv('g', {}, svg), gh = sv('g', {}, svg);
   const boxes = [], lines = [], hits = [];
+  // pencil hatching in each player's pen color, used to shade the boxes they close
+  const defs = sv('defs', {}, svg);
+  col.forEach((c, i) => { const p = sv('pattern', { id: 'dbHatch' + i, width: 11, height: 11, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(' + (38 + i * 31) + ')' }, defs); sv('line', { x1: 2, y1: -1, x2: 2.8, y2: 12, stroke: c, 'stroke-width': 3, 'stroke-linecap': 'round' }, p); });
+  // a ruled-by-hand line: a slight bow that is the same every time for the same line
+  const wob = (l, k) => ((Math.sin(l * 12.9898 + k * 78.233) * 43758.5453) % 1) * 4.5;
+  const stroke = l => { const g = lineGeom(l); return 'M' + (g.x1 + wob(l, 1) * .4) + ' ' + (g.y1 + wob(l, 2) * .4) + 'Q' + ((g.x1 + g.x2) / 2 + wob(l, 3)) + ' ' + ((g.y1 + g.y2) / 2 + wob(l, 4)) + ' ' + (g.x2 + wob(l, 5) * .4) + ' ' + (g.y2 + wob(l, 6) * .4); };
   for (let bi = 0; bi < nb; bi++) {
     const r = Math.floor(bi / size), c = bi % size;
     const g = sv('g', { class: 'bx', opacity: 0 }, gb);
-    sv('rect', { x: 50 + c * 100 + 7, y: 50 + r * 100 + 7, width: 86, height: 86, 'fill-opacity': .16 }, g);
+    sv('rect', { x: 50 + c * 100 + 9, y: 50 + r * 100 + 9, width: 82, height: 82, rx: 9, 'fill-opacity': .62 }, g);
     sv('text', { x: 100 + c * 100, y: 100 + r * 100 }, g);
     boxes.push(g);
   }
   for (let l = 0; l < nl; l++) {
     const g = lineGeom(l);
     sv('line', { class: 'base', x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 }, gl);
-    lines.push(sv('line', { class: 'ln', x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, pathLength: 100, opacity: 0 }, gl));
+    lines.push(sv('path', { class: 'ln', d: stroke(l), pathLength: 100, opacity: 0 }, gl));
   }
   for (let r = 0; r <= size; r++) for (let c = 0; c <= size; c++) sv('circle', { class: 'pt', cx: 50 + c * 100, cy: 50 + r * 100, r: 9 }, gd);
   // each line owns the diamond between its two dots and the two box centres, so the whole board is tappable with no overlap
@@ -223,7 +238,7 @@ function mount(host, ctx) {
       const o = s.bx[bi], e = boxes[bi];
       if (o < 0) { e.setAttribute('opacity', 0); e.classList.remove('fill'); filled.delete(bi); continue; }
       if (!filled.has(bi)) {
-        filled.add(bi); e.firstChild.setAttribute('fill', col[o]); e.lastChild.setAttribute('fill', col[o]); e.lastChild.textContent = ini[o]; e.setAttribute('opacity', 1);
+        filled.add(bi); e.firstChild.setAttribute('fill', 'url(#dbHatch' + o + ')'); e.lastChild.setAttribute('fill', col[o]); e.lastChild.textContent = ini[o]; e.setAttribute('opacity', 1);
         if (animate) { got++; e.classList.remove('fill'); void e.getBoundingClientRect(); e.classList.add('fill'); }
       }
     }
@@ -297,4 +312,47 @@ const G = {
   }
 };
 Arcade.register(G);
+
+/* After-game report: records one value per player from every state this device receives, then graphs it. */
+function matchReport(mount, result, cfg) {
+  return function (el, ctx) {
+    const view = mount.call(this, el, ctx) || {}, end = view.destroy, t0 = Date.now(), T = {};
+    let lines = null, prev = null, last = 0, rep = null, timer = 0, done = false;
+    const bump = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = (T[k][i] || 0) + n; };
+    const top = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = Math.max(T[k][i] || 0, n); };
+    const of = (k, i) => (T[k] && T[k][i]) || 0;
+    ctx.onState(s => {
+      if (done) return;
+      const res = result(s), now = Date.now();
+      if (cfg.watch) cfg.watch(s, prev, { T, bump, top, of });
+      prev = s;
+      if (cfg.every && !res && lines && now - last < cfg.every) return;
+      const v = cfg.sample(s);
+      if (v) { last = now; if (!lines) lines = v.map(() => []); v.forEach((x, i) => lines[i].push(x)); }
+      if (!res) return;
+      done = true;
+      timer = setTimeout(() => {
+        const me = ctx.me, who = me >= 0 ? me : res.winner >= 0 ? res.winner : 0, secs = Math.round((now - t0) / 1000);
+        const names = cfg.names || ctx.players.map((p, i) => ctx.name(i));
+        const mine = res.team ? res.team.members.indexOf(me) >= 0 : res.winner === me;
+        const data = lines || [];
+        rep = Arcade.ui.report(el, {
+          title: res.draw ? 'Draw' : me >= 0 && mine ? 'You win' : res.team ? res.team.name + ' wins' : me >= 0 && res.winner >= 0 && ctx.players.length === 2 ? 'You lose' : res.winner >= 0 ? ctx.name(res.winner) + ' wins' : 'Game over',
+          sub: res.text, yLabel: cfg.y, xLabel: cfg.x,
+          series: data.map((d, i) => ({ name: names[i], color: (cfg.colors && cfg.colors[i]) || (ctx.players[i] && ctx.players[i].color) || ['#60a5fa', '#f87171', '#34d399', '#fbbf24'][i % 4], data: d })),
+          stats: cfg.stats(s, { who, of, data, names, time: Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'), my: t => (me >= 0 ? 'Your ' + t : names[who] + ' ' + t) }),
+          buttons: [{ label: 'Continue', primary: true, onClick: () => rep.close() }]
+        });
+      }, cfg.every ? 550 : 940);
+    });
+    view.destroy = () => { done = true; clearTimeout(timer); if (rep) rep.close(); if (end) end.call(view); };
+    return view;
+  };
+}
+G.mount = matchReport(G.mount, s => G.result(s), {
+  y: 'Boxes claimed', x: 'Lines drawn',
+  sample: s => s.sc.slice(),
+  watch: (s, prev, h) => { if (s.by >= 0) h.top('run', s.by, s.got); },
+  stats: (s, r) => [['Lines drawn', s.n], [r.my('boxes'), s.sc[r.who]], [r.my('best turn'), r.of('run', r.who)], ['Game time', r.time]]
+});
 })();

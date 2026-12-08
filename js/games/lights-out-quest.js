@@ -56,13 +56,12 @@ function hintPress(spec, map, state, prefer) {
   const c = []; for (let i = 0; i < s.x.length; i++) if (s.x[i]) c.push(i);
   return c.includes(prefer) ? prefer : c[0];
 }
-const starsFor = (moves, min) => moves <= min ? 3 : moves <= min + Math.max(2, Math.ceil(min * 0.4)) ? 2 : 1;
 
 /* ---------------- UI ---------------- */
 const CSS = `
 .g-lights-out-quest{position:absolute;inset:0;color:#eee;font-family:var(--font);user-select:none;-webkit-user-select:none}
 .g-lights-out-quest .lo-map{position:absolute;inset:0}
-.g-lights-out-quest .lo-game{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:12px;padding:8px 10px calc(12px + var(--bot));background:#34363b}
+.g-lights-out-quest .lo-game{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;gap:12px;padding:8px 10px calc(12px + var(--bot));background:radial-gradient(120% 80% at 40% 20%,#44474e,#25272c)}
 .g-lights-out-quest.playing .lo-game{display:flex}.g-lights-out-quest.playing .lo-map{display:none}
 .g-lights-out-quest .lo-top{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px}
 .g-lights-out-quest .lo-top b{font-size:18px}
@@ -70,11 +69,11 @@ const CSS = `
 .g-lights-out-quest .lo-stat{flex:1;padding:6px 10px;border-radius:8px;background:#111;text-align:center;font-variant-numeric:tabular-nums}
 .g-lights-out-quest .lo-stat b{display:block;font:700 26px/1.2 Consolas,"Courier New",monospace;color:#ff3b2f}.g-lights-out-quest .lo-stat small{font-size:12px;color:#bbb}
 .g-lights-out-quest .lo-wrap{flex:1;min-height:0;display:grid;place-items:center;width:100%}
-.g-lights-out-quest .lo-board{display:grid;padding:14px;border-radius:22px;background:#0d0d0f;border:4px solid #55585f;box-shadow:0 8px 18px rgba(0,0,0,.45)}
-.g-lights-out-quest .lt{position:relative;border:0;padding:0;border-radius:12px;background:#4a1512;box-shadow:inset 0 -4px 0 rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.12);touch-action:manipulation;cursor:pointer}
-.g-lights-out-quest .lt.s1{background:#ff3b2f;box-shadow:inset 0 -4px 0 #b51d14,inset 0 2px 0 #ff9a90,0 0 8px #ff3b2f}
+.g-lights-out-quest .lo-board{display:grid;padding:14px;border-radius:30px;background:radial-gradient(130% 100% at 30% 15%,#2b2d33,#0b0b0d 70%);border:7px solid #6a6e77;border-color:#8d929c #565a63 #3c3f46 #6a6e77;box-shadow:0 0 0 2px #222429,inset 0 5px 12px rgba(0,0,0,.8),0 16px 30px rgba(0,0,0,.6)}
+.g-lights-out-quest .lt{position:relative;border:0;padding:0;border-radius:24%;background:radial-gradient(circle at 36% 28%,rgba(255,255,255,.3),transparent 32%),radial-gradient(circle,#561a16 30%,#2d0b09 100%);box-shadow:0 0 0 3px #050506,0 4px 0 3px #050506,inset 0 -5px 7px rgba(0,0,0,.55),inset 0 2px 1px rgba(255,255,255,.18);touch-action:manipulation;cursor:pointer}
+.g-lights-out-quest .lt.s1{background:radial-gradient(circle at 36% 26%,rgba(255,255,255,.75),transparent 26%),radial-gradient(circle,#ffb09a 0,#ff3b2f 40%,#b3160c 100%);box-shadow:0 0 0 3px #050506,0 4px 0 3px #050506,0 0 22px 5px rgba(255,59,47,.6),inset 0 -5px 7px rgba(110,0,0,.55)}
 .g-lights-out-quest .lt:active{transform:translateY(2px)}
-.g-lights-out-quest .lt{transition:background-color .16s ease,box-shadow .16s ease}
+.g-lights-out-quest .lt{transition:box-shadow .16s ease}
 .g-lights-out-quest .lt.flip{animation:loflip .22s ease}@keyframes loflip{45%{transform:scale(.9)}}
 .g-lights-out-quest .lt.hint::after{content:'';position:absolute;inset:-5px;border-radius:14px;border:4px solid #ffd51f;animation:lohint 1s ease-in-out infinite}@keyframes lohint{50%{opacity:.3}}
 .g-lights-out-quest .lo-tools{display:flex;gap:8px;width:100%;max-width:420px}
@@ -83,10 +82,8 @@ const CSS = `
 .g-lights-out-quest .lo-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.7)}
 .g-lights-out-quest .lo-card{width:100%;max-width:340px;padding:22px 18px 18px;border-radius:16px;text-align:center;background:#1c1d21;border:3px solid #55585f}
 .g-lights-out-quest .lo-card h3{font-size:24px;margin:0 0 4px}.g-lights-out-quest .lo-card p{margin:0 0 12px;color:#bbb;font-size:14px}
-.g-lights-out-quest .stars{display:flex;justify-content:center;gap:8px;margin:10px 0 14px}.g-lights-out-quest .stars svg{width:44px;height:44px;fill:#45474d}.g-lights-out-quest .stars svg.f{fill:#ffd51f}
 .g-lights-out-quest .lo-card .row{display:grid;gap:8px}
 `;
-const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
 const IC = { undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>', redo: '<path d="M4 4v6h6"/><path d="M5.5 15a8 8 0 100-6"/>', hint: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17.5h.01"/>' };
 const svg = k => '<svg viewBox="0 0 24 24">' + IC[k] + '</svg>';
 
@@ -121,31 +118,38 @@ function mount(el, ctx) {
     sMoves.innerHTML = '<b>' + moves + '</b><small>Presses</small>'; sTarget.innerHTML = '<b>' + lv.min + '</b><small>Par</small>';
     bUndo.disabled = !undoStack.length;
   }
+  let trace = [], began = 0, undos = 0, hints = 0;
+  const lit = () => state.reduce((a, v) => a + (v ? 1 : 0), 0);
   function press(i) {
     if (!lv || locked) return;
-    applyPress(lv.spec, lv.map, state, i); moves++; undoStack.push(i); hintCell = -1; ctx.sfx('tap');
+    applyPress(lv.spec, lv.map, state, i); trace.push(lit()); moves++; undoStack.push(i); hintCell = -1; ctx.sfx('tap');
     paint(); persist();
     if (!state.some(v => v)) win();
   }
-  function undo() { if (!undoStack.length || locked) return; applyPress(lv.spec, lv.map, state, undoStack.pop()); moves = Math.max(0, moves - 1); hintCell = -1; paint(); persist(); }
-  function hint() { if (!lv || locked) return; const h = hintPress(lv.spec, lv.map, state, hintCell); hintCell = h; paint(); }
+  function undo() { if (!undoStack.length || locked) return; applyPress(lv.spec, lv.map, state, undoStack.pop()); trace.push(lit()); undos++; moves = Math.max(0, moves - 1); hintCell = -1; paint(); persist(); }
+  function hint() { if (!lv || locked) return; hints++; const h = hintPress(lv.spec, lv.map, state, hintCell); hintCell = h; paint(); }
   function persist() { if (lv && !locked) save.set('play', { level: lv.spec.level, state: state.slice(), moves, undo: undoStack.slice() }); }
   function win() {
-    locked = true; save.set('play', null); const stars = starsFor(moves, lv.min); ctx.sfx('win'); ls.complete(lv.spec.level, stars);
+    locked = true; save.set('play', null); ctx.sfx('win'); ls.complete(lv.spec.level, 1);
     const bm = save.get('best.moves', {}); if (!bm[lv.spec.level] || moves < bm[lv.spec.level]) { bm[lv.spec.level] = moves; save.set('best.moves', bm); }
-    setTimeout(() => { if (!alive) return; const sp = lv.spec, ov = mk('div', 'lo-over'), card = mk('div', 'lo-card'); ov.append(card);
-      card.append(mk('h3', '', 'Level ' + sp.level + ' clear'), mk('p', '', moves + ' presses. ' + (moves <= lv.min ? 'That is the fewest possible.' : 'It can be done in ' + lv.min + '.')));
-      const st = mk('div', 'stars'); for (let i = 0; i < 3; i++) { const w = mk('span'); w.innerHTML = STAR; const s = w.firstChild; s.style.setProperty('--i', i); if (i < stars) s.classList.add('f'); st.append(s); } card.append(st);
-      const row = mk('div', 'row');
-      if (sp.level < COUNT) { const n = mk('button', 'btn primary lg', 'Next level'); n.onclick = () => { ov.remove(); start(sp.level + 1, true); }; row.append(n); }
-      const r = mk('button', 'btn', 'Play again'); r.onclick = () => { ov.remove(); start(sp.level, true); }; row.append(r);
-      const m = mk('button', 'btn ghost', 'Level map'); m.onclick = () => { ov.remove(); leave(); }; row.append(m); card.append(row); game.append(ov); }, 650);
+    const secs = Math.round((Date.now() - began) / 1000);
+    setTimeout(() => {
+      if (!alive || !lv) return;
+      const L = lv.spec.level;
+      A.ui.report(game, {
+        title: 'Level ' + L + ' clear', sub: moves <= lv.min ? 'That is the fewest presses possible' : 'It can be done in ' + lv.min,
+        yLabel: 'Lights on', xLabel: 'Presses', series: [{ name: 'Lights', color: '#ff4d3d', data: trace.slice() }],
+        stats: [['Presses', moves], ['Par', lv.min], ['Time', Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0')]].concat(undos ? [['Undos', undos]] : []).concat(hints ? [['Hints', hints]] : []),
+        buttons: (L < COUNT ? [{ label: 'Next level', primary: true, onClick: () => start(L + 1, true) }] : []).concat([{ label: 'Play again', onClick: () => start(L, true) }, { label: 'Level map', onClick: leave }])
+      });
+    }, 650);
   }
   function start(L, fresh) {
-    const o = game.querySelector('.lo-over'); if (o) o.remove();
+    const o = game.querySelector('.rp'); if (o) o.remove();
     lv = makeLevel(L); state = Int8Array.from(lv.state); moves = 0; undoStack = []; hintCell = -1; locked = false;
     const pr = save.get('play', null);
     if (!fresh && pr && pr.level === L) { state = Int8Array.from(pr.state); moves = pr.moves | 0; undoStack = pr.undo || []; }
+    trace = [lit()]; began = Date.now(); undos = 0; hints = 0;
     root.classList.add('playing'); mkHow();
     const sp = lv.spec, n = sp.n; board.textContent = ''; cellsEl = [];
     for (let i = 0; i < n * n; i++) { const b = mk('button', 'lt'); b.setAttribute('aria-label', 'Tile ' + ((i / n | 0) + 1) + ',' + (i % n + 1));
@@ -153,7 +157,7 @@ function mount(el, ctx) {
     tT.textContent = 'Level ' + sp.level + ' · ' + PACKS[((sp.level - 1) / PACK) | 0];
     layout(); paint();
   }
-  function leave() { persist(); root.classList.remove('playing'); lv = null; const o = game.querySelector('.lo-over'); if (o) o.remove(); ls.refresh(); }
+  function leave() { persist(); root.classList.remove('playing'); lv = null; const o = game.querySelector('.rp'); if (o) o.remove(); ls.refresh(); }
   return { destroy() { alive = false; how && how.close(); ls && ls.destroy(); root.remove(); } };
 }
 
@@ -168,7 +172,7 @@ const SPEC = {
   },
   mount
 };
-SPEC.logic = { makeLevel, solve, pressMap, applyPress, affected, hintPress, starsFor, preview, COUNT };
+SPEC.logic = { makeLevel, solve, pressMap, applyPress, affected, hintPress, preview, COUNT };
 if (typeof document !== 'undefined') Arcade.css(CSS);
 Arcade.register(SPEC);
 })();

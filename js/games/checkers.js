@@ -104,8 +104,15 @@ function aiMove(s, p, diff, budget) {
   return { f: best.f, t: best.t };
 }
 
+// procedural textures: tiny inline SVGs, so there are no image files to load
+function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
+function grain(base, rgb, freq, strength, bias) {
+  const f = '<filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="' + freq + '" numOctaves="3" seed="7" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ' + rgb[0] + ' 0 0 0 0 ' + rgb[1] + ' 0 0 0 0 ' + rgb[2] + ' ' + strength + ' 0 0 0 ' + bias + '"/></filter>';
+  return tex(320, 320, f + '<rect width="320" height="320" fill="' + base + '"/><rect width="320" height="320" filter="url(#n)"/>');
+}
+const WALNUT = grain('#7c4a28', [.17, .07, .02], '.008 .14', 2.4, -.75), MAPLE = grain('#e8cc9a', [.55, .33, .12], '.008 .14', 1.7, -.55), FRAME = grain('#4f2a12', [.12, .05, .01], '.006 .11', 2.4, -.75), TABLE = grain('#2a211d', [.5, .42, .35], '.5', .35, -.14);
 const CSS = `
-.g-checkers{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
+.g-checkers{background:${TABLE};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
 .g-checkers .ck-bar{display:flex;gap:8px;width:100%;max-width:440px}
 .g-checkers .ck-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
 .g-checkers .ck-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);box-shadow:0 4px 18px rgba(0,0,0,.35)}
@@ -114,22 +121,24 @@ const CSS = `
 .g-checkers .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
 .g-checkers .sc{margin-left:auto;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}
 .g-checkers .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
-.g-checkers .board{box-sizing:border-box;position:relative;flex:none;border-radius:8px;background:#5b3418;box-shadow:0 3px 0 #38200e,0 14px 26px rgba(0,0,0,.5)}
-.g-checkers .ck-grid{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));gap:0;width:100%;height:100%;overflow:hidden;box-shadow:0 0 0 2px #2c180a}
+.g-checkers .board{box-sizing:border-box;position:relative;flex:none;border-radius:10px;background:${FRAME};box-shadow:inset 0 1px 0 rgba(255,225,190,.4),inset 0 -2px 0 rgba(0,0,0,.45),0 5px 0 #2b160a,0 20px 34px rgba(0,0,0,.65)}
+.g-checkers .ck-grid{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));gap:0;width:100%;height:100%;overflow:hidden;box-shadow:0 0 0 2px #2c180a,0 0 0 3px rgba(255,220,170,.28)}
+.g-checkers .ck-grid::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(125deg,rgba(255,255,255,.14),transparent 40%,transparent 65%,rgba(0,0,0,.18))}
 .g-checkers .sq{position:relative}
-.g-checkers .sq.l{background:#ead3a6}
-.g-checkers .sq.d{background:#87532f}
-.g-checkers .sq.mv{background:#b08a2e}
-.g-checkers .sq.sel{background:#c9a23a}
+.g-checkers .sq.l{background:${MAPLE}}
+.g-checkers .sq.d{background:${WALNUT};box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+.g-checkers .sq:nth-child(3n){background-position:97px 41px}.g-checkers .sq:nth-child(5n){background-position:43px 177px}.g-checkers .sq:nth-child(7n){background-position:211px 113px}
+.g-checkers .sq.d.mv{background:linear-gradient(rgba(255,196,40,.45),rgba(255,196,40,.45)),${WALNUT}}
+.g-checkers .sq.d.sel{background:linear-gradient(rgba(255,214,60,.65),rgba(255,214,60,.65)),${WALNUT}}
 .g-checkers .sq.dest{cursor:pointer}
 .g-checkers .sq.dest::after{content:"";position:absolute;left:35%;top:35%;width:30%;height:30%;border-radius:50%;background:#ffe27a}
 .g-checkers .sq.dest.cap::after{left:14%;top:14%;width:72%;height:72%;box-sizing:border-box;background:transparent;border:4px solid #ffe27a}
 .g-checkers .pcs{position:absolute;inset:0;pointer-events:none}
 .g-checkers .pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%}
-.g-checkers .pc i,.g-checkers .pc.k::before{content:"";position:absolute;inset:11%;border-radius:50%;display:block;background:var(--top);box-shadow:0 3px 0 var(--edge),0 5px 6px rgba(0,0,0,.45),inset 0 0 0 2px var(--edge);transition:transform .15s ease}
+.g-checkers .pc i,.g-checkers .pc.k::before{content:"";position:absolute;inset:11%;border-radius:50%;display:block;background:radial-gradient(circle at 36% 28%,rgba(255,255,255,.38),transparent 42%),radial-gradient(circle,transparent 55%,rgba(0,0,0,.3) 100%),var(--top);box-shadow:0 3px 0 var(--edge),0 5px 6px rgba(0,0,0,.45),inset 0 0 0 2px var(--edge);transition:transform .15s ease}
 .g-checkers .pc.p0{--top:#c42b22;--edge:#7c140f;--ring:#e4635a}
 .g-checkers .pc.p1{--top:#26262a;--edge:#050506;--ring:#5c5d66}
-.g-checkers .pc i::before{content:"";position:absolute;inset:15%;border-radius:50%;border:2px solid var(--ring)}
+.g-checkers .pc i::before{content:"";position:absolute;inset:15%;border-radius:50%;border:2px solid var(--ring);box-shadow:0 2px 2px var(--edge),inset 0 2px 2px var(--edge)}
 .g-checkers .pc i::after{content:"";position:absolute;inset:30%;border-radius:50%;border:2px solid var(--ring)}
 .g-checkers .pc.k::before{transform:translateY(7%)}
 .g-checkers .pc.k i{transform:translateY(-9%)}
@@ -340,4 +349,46 @@ const G = {
   }
 };
 Arcade.register(G);
+
+/* After-game report: records one value per player from every state this device receives, then graphs it. */
+function matchReport(mount, result, cfg) {
+  return function (el, ctx) {
+    const view = mount.call(this, el, ctx) || {}, end = view.destroy, t0 = Date.now(), T = {};
+    let lines = null, prev = null, last = 0, rep = null, timer = 0, done = false;
+    const bump = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = (T[k][i] || 0) + n; };
+    const top = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = Math.max(T[k][i] || 0, n); };
+    const of = (k, i) => (T[k] && T[k][i]) || 0;
+    ctx.onState(s => {
+      if (done) return;
+      const res = result(s), now = Date.now();
+      if (cfg.watch) cfg.watch(s, prev, { T, bump, top, of });
+      prev = s;
+      if (cfg.every && !res && lines && now - last < cfg.every) return;
+      const v = cfg.sample(s);
+      if (v) { last = now; if (!lines) lines = v.map(() => []); v.forEach((x, i) => lines[i].push(x)); }
+      if (!res) return;
+      done = true;
+      timer = setTimeout(() => {
+        const me = ctx.me, who = me >= 0 ? me : res.winner >= 0 ? res.winner : 0, secs = Math.round((now - t0) / 1000);
+        const names = cfg.names || ctx.players.map((p, i) => ctx.name(i));
+        const mine = res.team ? res.team.members.indexOf(me) >= 0 : res.winner === me;
+        const data = lines || [];
+        rep = Arcade.ui.report(el, {
+          title: res.draw ? 'Draw' : me >= 0 && mine ? 'You win' : res.team ? res.team.name + ' wins' : me >= 0 && res.winner >= 0 && ctx.players.length === 2 ? 'You lose' : res.winner >= 0 ? ctx.name(res.winner) + ' wins' : 'Game over',
+          sub: res.text, yLabel: cfg.y, xLabel: cfg.x,
+          series: data.map((d, i) => ({ name: names[i], color: (cfg.colors && cfg.colors[i]) || (ctx.players[i] && ctx.players[i].color) || ['#60a5fa', '#f87171', '#34d399', '#fbbf24'][i % 4], data: d })),
+          stats: cfg.stats(s, { who, of, data, names, time: Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'), my: t => (me >= 0 ? 'Your ' + t : names[who] + ' ' + t) }),
+          buttons: [{ label: 'Continue', primary: true, onClick: () => rep.close() }]
+        });
+      }, cfg.every ? 550 : 940);
+    });
+    view.destroy = () => { done = true; clearTimeout(timer); if (rep) rep.close(); if (end) end.call(view); };
+    return view;
+  };
+}
+G.mount = matchReport(G.mount, s => G.result(s), {
+  y: 'Pieces on the board', x: 'Moves', colors: ['#ef4444', '#cbd5e1'],
+  sample: s => [0, 1].map(p => s.b.filter(v => v >= 0 && (v & 1) === p).length),
+  stats: (s, r) => [['Moves', s.n], [r.my('captures'), 12 - s.b.filter(v => v >= 0 && (v & 1) !== r.who).length], [r.my('kings'), s.b.filter(v => v >= 2 && (v & 1) === r.who).length], ['Game time', r.time]]
+});
 })();

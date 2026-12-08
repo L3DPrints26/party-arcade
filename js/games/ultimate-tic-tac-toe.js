@@ -2,7 +2,7 @@
 'use strict';
 // Nested tic-tac-toe: nine small boards. Your cell position sends the opponent to the matching board.
 const L8 = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
-const COL = ['#1c4fb8', '#c62f1f']; // blue and red pen
+const COL = ['#8fd3ff', '#ffa79c']; // blue and pink chalk
 const WHERE = ['top left', 'top middle', 'top right', 'middle left', 'center', 'middle right', 'bottom left', 'bottom middle', 'bottom right'];
 
 function smallResult(b, bd) {
@@ -131,8 +131,15 @@ function aiMove(s, p, diff) {
   return { i: search(s, p, 6, 26000) };
 }
 
+// procedural textures: tiny inline SVGs, so there are no image files to load
+function tex(w, h, body) { return 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '">' + body + '</svg>') + '")'; }
+function grain(base, rgb, freq, strength, bias) {
+  const f = '<filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="' + freq + '" numOctaves="3" seed="7" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 ' + rgb[0] + ' 0 0 0 0 ' + rgb[1] + ' 0 0 0 0 ' + rgb[2] + ' ' + strength + ' 0 0 0 ' + bias + '"/></filter>';
+  return tex(320, 320, f + '<rect width="320" height="320" fill="' + base + '"/><rect width="320" height="320" filter="url(#n)"/>');
+}
+const SLATE = grain('#24382f', [.75, .82, .78], '.012 .02', .5, -.22), WOOD = grain('#8a5a30', [.2, .09, .02], '.006 .11', 2.4, -.75), WALL = grain('#26211f', [.4, .36, .32], '.5', .35, -.14);
 const CSS = `
-.g-ultimate-tic-tac-toe{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
+.g-ultimate-tic-tac-toe{background:${WALL};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;height:100%;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none;touch-action:manipulation;color:#e8ecf8}
 .g-ultimate-tic-tac-toe .ut-bar{display:flex;gap:8px;width:100%;max-width:440px}
 .g-ultimate-tic-tac-toe .ut-chip{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);opacity:.65;transition:opacity .2s ease}
 .g-ultimate-tic-tac-toe .ut-chip.on{opacity:1;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35)}
@@ -140,12 +147,13 @@ const CSS = `
 .g-ultimate-tic-tac-toe .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:14px}
 .g-ultimate-tic-tac-toe .you{font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.16);flex:none}
 .g-ultimate-tic-tac-toe .msg{font-size:15px;font-weight:600;min-height:20px;text-align:center}
-.g-ultimate-tic-tac-toe .mk{background:#f6f1e2;border-radius:3px;padding:1px}
-.g-ultimate-tic-tac-toe svg.bd{background:#f6f1e2;border-radius:6px;box-shadow:0 3px 0 #cfc7ae,0 14px 26px rgba(0,0,0,.45);flex:none;display:block;touch-action:manipulation}
+.g-ultimate-tic-tac-toe .mk{background:#24382f;border-radius:3px;padding:1px}
+.g-ultimate-tic-tac-toe .frame{flex:none;padding:11px;border-radius:7px;background:${WOOD};box-shadow:inset 0 1px 0 rgba(255,225,190,.45),inset 0 -2px 0 rgba(0,0,0,.4),0 16px 30px rgba(0,0,0,.6)}
+.g-ultimate-tic-tac-toe svg.bd{background:radial-gradient(110% 90% at 30% 25%,rgba(255,255,255,.08),rgba(0,0,0,.25)),${SLATE};box-shadow:0 0 0 2px #17110b,inset 0 3px 10px rgba(0,0,0,.6);display:block;touch-action:manipulation}
 .g-ultimate-tic-tac-toe .draw{stroke-dasharray:1;stroke-dashoffset:0;animation:uttdraw .28s ease-out both}
 .g-ultimate-tic-tac-toe .big{transform-box:fill-box;transform-origin:center;animation:uttbig .45s cubic-bezier(.2,1.4,.4,1) both}
 .g-ultimate-tic-tac-toe .ut-hit{cursor:pointer}
-@media (hover:hover){.g-ultimate-tic-tac-toe .ut-hit:hover{fill:rgba(40,40,60,.1)}}
+@media (hover:hover){.g-ultimate-tic-tac-toe .ut-hit:hover{fill:rgba(255,255,255,.12)}}
 @keyframes uttdraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 @keyframes uttbig{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes uttshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
@@ -155,7 +163,7 @@ const CSS = `
 .g-ultimate-tic-tac-toe.side>.ut-bar{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap}
 .g-ultimate-tic-tac-toe.side>.msg{grid-column:1;grid-row:3}
 .g-ultimate-tic-tac-toe.side>.rule{grid-column:1;grid-row:4;text-align:center}
-.g-ultimate-tic-tac-toe.side>svg.bd{grid-column:2;grid-row:1/-1;align-self:center}
+.g-ultimate-tic-tac-toe.side>.frame{grid-column:2;grid-row:1/-1;align-self:center}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
 
@@ -165,7 +173,8 @@ function markSvg(p, cx, cy, r, w, cls, glow) {
   const shape = (width, extra) => p === 0
     ? '<path class="' + cls + '" pathLength="1" d="M' + (cx - r) + ' ' + (cy - r) + 'L' + (cx + r) + ' ' + (cy + r) + '" stroke="' + c + '" stroke-width="' + width + '" stroke-linecap="round" fill="none"' + extra + '/><path class="' + cls + '" pathLength="1" style="animation-delay:.1s" d="M' + (cx + r) + ' ' + (cy - r) + 'L' + (cx - r) + ' ' + (cy + r) + '" stroke="' + c + '" stroke-width="' + width + '" stroke-linecap="round" fill="none"' + extra + '/>'
     : '<circle class="' + cls + '" pathLength="1" cx="' + cx + '" cy="' + cy + '" r="' + r + '" stroke="' + c + '" stroke-width="' + width + '" fill="none" transform="rotate(-90 ' + cx + ' ' + cy + ')"' + extra + '/>';
-  return '<g>' + (glow ? shape(w * 2.2, ' opacity=".2"') : '') + shape(w, '') + '</g>';
+  const dust = '<g transform="translate(' + w * .22 + ' ' + -w * .18 + ')" stroke-dasharray="none" opacity=".45">' + shape(w * .45, '') + '</g>';
+  return '<g>' + (glow ? shape(w * 2.2, ' opacity=".2"') : '') + '<g opacity=".92">' + shape(w, '') + '</g>' + dust + '</g>';
 }
 
 function mount(host, ctx) {
@@ -181,14 +190,14 @@ function mount(host, ctx) {
   });
   const msg = mk('div', 'msg', '', root);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('class', 'bd'); svg.setAttribute('viewBox', '0 0 330 330'); root.appendChild(svg);
+  svg.setAttribute('class', 'bd'); svg.setAttribute('viewBox', '0 0 330 330'); mk('div', 'frame', null, root).appendChild(svg);
   let cur = null, dead = false;
   const hints = !ctx.opts || ctx.opts.hints !== false;
   function layout() {
     const side = ctx.size.h < 480 && ctx.size.w > ctx.size.h * 1.4;
     root.classList.toggle('side', side);
     const s = Math.max(220, side ? Math.min(ctx.size.w - 220, ctx.size.h - 8) : Math.min(ctx.size.w - 8, ctx.size.h - 100, 600));
-    svg.style.width = svg.style.height = s + 'px';
+    svg.style.width = svg.style.height = s - 22 + 'px';
   }
   const BX = bd => 9 + (bd % 3) * 106, BY = bd => 9 + ((bd / 3) | 0) * 106;
   function draw(s, prev) {
@@ -197,25 +206,25 @@ function mount(host, ctx) {
     const newBoard = fresh >= 0 && s.w[(fresh / 9) | 0] >= 0 && prev.w[(fresh / 9) | 0] < 0 ? (fresh / 9) | 0 : -1;
     let o = '';
     // yellow highlighter on the board(s) you may play in
-    for (let d = 0; d < 9; d++) if (!R && s.w[d] < 0 && (s.act === -1 || s.act === d)) o += '<rect x="' + (BX(d) + 2) + '" y="' + (BY(d) + 2) + '" width="96" height="96" rx="4" fill="#ffe875"/>';
+    for (let d = 0; d < 9; d++) if (!R && s.w[d] < 0 && (s.act === -1 || s.act === d)) o += '<rect x="' + (BX(d) + 2) + '" y="' + (BY(d) + 2) + '" width="96" height="96" rx="4" fill="#ffe875" fill-opacity=".1" stroke="#ffe875" stroke-opacity=".85" stroke-width="2" stroke-dasharray="13 2 7 2"/>';
     // the last mark played
-    if (s.last >= 0) { const d = (s.last / 9) | 0, c = s.last % 9; o += '<rect x="' + (BX(d) + 9 + (c % 3) * 28) + '" y="' + (BY(d) + 9 + ((c / 3) | 0) * 28) + '" width="26" height="26" rx="4" fill="#ffb347" opacity=".75"/>'; }
+    if (s.last >= 0) { const d = (s.last / 9) | 0, c = s.last % 9; o += '<rect x="' + (BX(d) + 9 + (c % 3) * 28) + '" y="' + (BY(d) + 9 + ((c / 3) | 0) * 28) + '" width="26" height="26" rx="9" fill="#fff" opacity=".13"/>'; }
     // the big grid
-    o += '<path d="M112 8V322M218 8V322M8 112H322M8 218H322" stroke="#23232b" stroke-width="4.5" stroke-linecap="round" fill="none"/>';
+    o += '<path d="M112 8V322M218 8V322M8 112H322M8 218H322" stroke="#eef2ea" stroke-opacity=".9" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M113.5 10V318M219 12V320M10 113.5H318M12 219H320" stroke="#eef2ea" stroke-opacity=".3" stroke-width="1.6" fill="none"/>';
     for (let d = 0; d < 9; d++) {
       const x = BX(d), y = BY(d), dec = s.w[d] >= 0;
       const act = !R && !dec && (s.act === -1 || s.act === d);
-      o += '<g opacity="' + (dec ? .25 : 1) + '"><path d="M' + (x + 36) + ' ' + (y + 9) + 'V' + (y + 91) + 'M' + (x + 64) + ' ' + (y + 9) + 'V' + (y + 91) + 'M' + (x + 9) + ' ' + (y + 36) + 'H' + (x + 91) + 'M' + (x + 9) + ' ' + (y + 64) + 'H' + (x + 91) + '" stroke="#77756c" stroke-width="1.5" stroke-linecap="round"/>';
+      o += '<g opacity="' + (dec ? .25 : 1) + '"><path d="M' + (x + 36) + ' ' + (y + 9) + 'V' + (y + 91) + 'M' + (x + 64) + ' ' + (y + 9) + 'V' + (y + 91) + 'M' + (x + 9) + ' ' + (y + 36) + 'H' + (x + 91) + 'M' + (x + 9) + ' ' + (y + 64) + 'H' + (x + 91) + '" stroke="#cfd8d0" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round"/>';
       for (let c = 0; c < 9; c++) {
         const v = s.b[d * 9 + c], cx = x + 22 + (c % 3) * 28, cy = y + 22 + ((c / 3) | 0) * 28;
         if (v >= 0) o += markSvg(v, cx, cy, v ? 7.5 : 7, 3.2, d * 9 + c === fresh ? 'draw' : '', false).replace(/class=""/g, '');
-        else if (act && hints) o += '<circle cx="' + cx + '" cy="' + cy + '" r="1.6" fill="#8a8360"/>';
+        else if (act && hints) o += '<circle cx="' + cx + '" cy="' + cy + '" r="1.6" fill="#ffe875" opacity=".7"/>';
       }
       o += '</g>';
       if (s.w[d] === 0 || s.w[d] === 1) o += '<g class="' + (d === newBoard ? 'big' : '') + '">' + markSvg(s.w[d], x + 50, y + 50, s.w[d] ? 33 : 29, 9, '', false) + '</g>';
-      else if (s.w[d] === 2) o += '<text x="' + (x + 50) + '" y="' + (y + 60) + '" text-anchor="middle" fill="#55534c" font-size="34" font-weight="700" font-family="system-ui,sans-serif">=</text>';
+      else if (s.w[d] === 2) o += '<text x="' + (x + 50) + '" y="' + (y + 60) + '" text-anchor="middle" fill="#e6ece4" font-size="34" font-weight="700" font-family="system-ui,sans-serif">=</text>';
     }
-    if (s.win) { const a = s.win[0], c = s.win[2]; o += '<line x1="' + (BX(a) + 50) + '" y1="' + (BY(a) + 50) + '" x2="' + (BX(c) + 50) + '" y2="' + (BY(c) + 50) + '" stroke="#23232b" stroke-width="8" stroke-linecap="round"/>'; }
+    if (s.win) { const a = s.win[0], c = s.win[2]; o += '<line x1="' + (BX(a) + 50) + '" y1="' + (BY(a) + 50) + '" x2="' + (BX(c) + 50) + '" y2="' + (BY(c) + 50) + '" stroke="#fff3a6" stroke-width="7" stroke-linecap="round"/>'; }
     if (mine) for (let d = 0; d < 9; d++) {
       if (s.w[d] >= 0) continue;
       for (let c = 0; c < 9; c++) if (s.b[d * 9 + c] < 0)
@@ -294,4 +303,46 @@ const G = {
   }
 };
 Arcade.register(G);
+
+/* After-game report: records one value per player from every state this device receives, then graphs it. */
+function matchReport(mount, result, cfg) {
+  return function (el, ctx) {
+    const view = mount.call(this, el, ctx) || {}, end = view.destroy, t0 = Date.now(), T = {};
+    let lines = null, prev = null, last = 0, rep = null, timer = 0, done = false;
+    const bump = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = (T[k][i] || 0) + n; };
+    const top = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = Math.max(T[k][i] || 0, n); };
+    const of = (k, i) => (T[k] && T[k][i]) || 0;
+    ctx.onState(s => {
+      if (done) return;
+      const res = result(s), now = Date.now();
+      if (cfg.watch) cfg.watch(s, prev, { T, bump, top, of });
+      prev = s;
+      if (cfg.every && !res && lines && now - last < cfg.every) return;
+      const v = cfg.sample(s);
+      if (v) { last = now; if (!lines) lines = v.map(() => []); v.forEach((x, i) => lines[i].push(x)); }
+      if (!res) return;
+      done = true;
+      timer = setTimeout(() => {
+        const me = ctx.me, who = me >= 0 ? me : res.winner >= 0 ? res.winner : 0, secs = Math.round((now - t0) / 1000);
+        const names = cfg.names || ctx.players.map((p, i) => ctx.name(i));
+        const mine = res.team ? res.team.members.indexOf(me) >= 0 : res.winner === me;
+        const data = lines || [];
+        rep = Arcade.ui.report(el, {
+          title: res.draw ? 'Draw' : me >= 0 && mine ? 'You win' : res.team ? res.team.name + ' wins' : me >= 0 && res.winner >= 0 && ctx.players.length === 2 ? 'You lose' : res.winner >= 0 ? ctx.name(res.winner) + ' wins' : 'Game over',
+          sub: res.text, yLabel: cfg.y, xLabel: cfg.x,
+          series: data.map((d, i) => ({ name: names[i], color: (cfg.colors && cfg.colors[i]) || (ctx.players[i] && ctx.players[i].color) || ['#60a5fa', '#f87171', '#34d399', '#fbbf24'][i % 4], data: d })),
+          stats: cfg.stats(s, { who, of, data, names, time: Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'), my: t => (me >= 0 ? 'Your ' + t : names[who] + ' ' + t) }),
+          buttons: [{ label: 'Continue', primary: true, onClick: () => rep.close() }]
+        });
+      }, cfg.every ? 550 : 940);
+    });
+    view.destroy = () => { done = true; clearTimeout(timer); if (rep) rep.close(); if (end) end.call(view); };
+    return view;
+  };
+}
+G.mount = matchReport(G.mount, s => G.result(s), {
+  y: 'Small boards won', x: 'Moves',
+  sample: s => [0, 1].map(p => s.w.filter(v => v === p).length),
+  stats: (s, r) => [['Moves', s.n], [r.my('boards'), s.w.filter(v => v === r.who).length], ['Tied boards', s.w.filter(v => v === 2).length], ['Game time', r.time]]
+});
 })();

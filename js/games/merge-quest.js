@@ -187,15 +187,12 @@ const CSS = `
 .g-merge-quest .mq-over{position:absolute;inset:0;z-index:15;display:grid;place-items:center;padding:20px;background:rgba(4,3,14,.82);animation:fade .25s var(--ease)}
 .g-merge-quest .mq-card{width:100%;max-width:360px;padding:26px 20px 20px;border-radius:26px;text-align:center;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 20%,var(--surface-2)),var(--surface));border:1px solid var(--line-2);box-shadow:0 30px 70px rgba(0,0,0,.5)}
 .g-merge-quest .mq-card h3{font-size:26px;font-weight:800;letter-spacing:-.03em;margin:0 0 4px}.g-merge-quest .mq-card p{margin:0 0 12px;color:var(--muted);font-size:14px}
-.g-merge-quest .stars{display:flex;justify-content:center;gap:8px;margin:10px 0 14px}.g-merge-quest .stars svg{width:46px;height:46px;fill:rgba(160,180,255,.2)}
-.g-merge-quest .stars svg.f{fill:var(--warn);filter:drop-shadow(0 0 8px rgba(255,200,87,.6));animation:mqst .5s var(--ease) both;animation-delay:calc(var(--i)*.18s)}
 @keyframes mqst{0%{transform:scale(.2) rotate(-40deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
 .g-merge-quest .mq-card .row{display:grid;gap:8px}
 .g-merge-quest .mq-classic{display:flex;align-items:center;gap:6px;width:100%;max-width:440px}.g-merge-quest .mq-classic .seg{flex:1}.g-merge-quest .mq-classic .seg button{min-height:40px;padding:0}
 .g-merge-quest .mq-back{flex:none;margin:8px 14px 0}
 .g-merge-quest.classic .mq-goal .mq-bar{display:none}
 `;
-const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
 const goalText = q => q.type === 'tile' ? 'Reach the ' + q.v + ' tile' : q.type === 'score' ? 'Score ' + q.score + ' points' : q.type === 'make' ? 'Merge ' + q.count + ' tiles into ' + q.v : q.type === 'clear' ? 'Break every stone and thaw every frozen tile' : 'Endless: keep merging';
 
 function mount(el, ctx) {
@@ -294,9 +291,9 @@ function mount(el, ctx) {
   function toast(t) { const e = mk('div', 'mq-toast', t); game.append(e); setTimeout(() => e.remove(), 1600); }
   function earn(kind) { const iv = inv(); if (iv[kind] < 9) { iv[kind]++; setInv(iv); toast('Earned ' + ({ u: 'an Undo', s: 'a Shuffle', r: 'a Remove' })[kind]); } }
   function useBoost(k) {
-    if (!g || g.over) return; if (endless) { if (k !== 'u' || !undos.length) return; restore(g, undos.pop()); ending = false; resetTiles(); ctx.sfx('whoosh'); keep(); return; }
+    if (!g || g.over) return; if (endless) { if (k !== 'u' || !undos.length) return; restore(g, undos.pop()); ending = false; resetTiles(); trace.push(g.score); ctx.sfx('whoosh'); keep(); return; }
     const iv = inv(); if (iv[k] <= 0 || uses[k] >= 3) { ctx.sfx('bad'); return; }
-    if (k === 'u') { if (!undos.length) { ctx.sfx('bad'); return; } restore(g, undos.pop()); iv.u--; uses.u++; setInv(iv); resetTiles(); ctx.sfx('whoosh'); }
+    if (k === 'u') { if (!undos.length) { ctx.sfx('bad'); return; } restore(g, undos.pop()); iv.u--; uses.u++; setInv(iv); resetTiles(); trace.push(g.score); ctx.sfx('whoosh'); }
     else if (k === 's') { undos.push(snap(g)); shuffleTiles(g); iv.s--; uses.s++; setInv(iv); sync(null); ctx.sfx('whoosh'); }
     else { removeMode = !removeMode; ctx.sfx('tap'); }
     renderHud();
@@ -315,7 +312,7 @@ function mount(el, ctx) {
   function act(dir) {
     if (!g || g.over || ending) return; const before = snap(g), merges0 = g.merges, max0 = maxTile(g), o = move(g, dir);
     if (!o) { ctx.sfx('bad'); board.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(' + ([1, 0, -1, 0][dir] * 4) + 'px)' }, { transform: 'translateX(0)' }], { duration: 120 }); return; }
-    undos.push(before); if (undos.length > 40) undos.shift(); removeMode = false;
+    undos.push(before); if (undos.length > 40) undos.shift(); removeMode = false; trace.push(g.score);
     ctx.sfx(g.merges > merges0 ? (maxTile(g) > max0 ? 'good' : 'pop') : 'tap'); sync(o);
     const xp = save.get('xp', 0) + (g.merges - merges0); const kinds = ['u', 's', 'r']; if (Math.floor(xp / 25) > Math.floor((xp - (g.merges - merges0)) / 25)) earn(kinds[Math.floor(xp / 25) % 3]); save.set('xp', xp);
     if (endless) {
@@ -330,30 +327,36 @@ function mount(el, ctx) {
     go.onclick = () => { ov.remove(); ending = false; }; nw.onclick = () => { ov.remove(); startEndless(g.n, true); };
     row.append(go, nw); card.append(mk('h3', '', 'You made 2048'), mk('p', '', 'Score ' + g.score), row); ov.append(card); game.append(ov);
   }
+  let trace = [0], began = 0;
   function finish() {
     const win = g.over === 'won'; ending = true; ctx.sfx(win ? 'win' : 'lose'); const sp = g.spec;
-    let stars = 0; if (win) { const frac = movesLeft(g) / sp.limit; stars = frac >= 0.3 ? 3 : frac >= 0.12 ? 2 : 1; ls.complete(sp.level, stars); earn('u'); if (stars === 3) earn('r'); }
+    if (win) { ls.complete(sp.level, 1); earn('u'); if (movesLeft(g) / sp.limit >= 0.3) earn('r'); }
     setTimeout(() => {
-      if (!alive) return; const ov = mk('div', 'mq-over'), card = mk('div', 'mq-card'); ov.append(card);
-      if (endless) card.append(mk('h3', '', 'No moves left'), mk('p', '', 'Score ' + g.score + '  ·  best tile ' + maxTile(g)));
-      else card.append(mk('h3', '', win ? 'Level ' + sp.level + ' complete' : g.moves >= sp.limit ? 'Out of moves' : 'No moves left'), mk('p', '', win ? movesLeft(g) + ' moves to spare' : goalText(sp.goal)));
-      if (win) { const st = mk('div', 'stars'); for (let i = 0; i < 3; i++) { const w = mk('span'); w.innerHTML = STAR; const s = w.firstChild; s.style.setProperty('--i', i); if (i < stars) s.classList.add('f'); st.append(s); } card.append(st); }
-      const row = mk('div', 'row');
-      if (win && sp.level < 100) { const n = mk('button', 'btn primary lg', 'Next level'); n.onclick = () => { ov.remove(); startLevel(sp.level + 1); }; row.append(n); }
-      const r = mk('button', win ? 'btn' : 'btn primary lg', endless ? 'Play again' : win ? 'Play again' : 'Try again'); r.onclick = () => { ov.remove(); endless ? startEndless(g.n, true) : startLevel(sp.level, true); }; row.append(r);
-      const m = mk('button', 'btn ghost', endless ? 'Challenges' : 'Level map'); m.onclick = () => { ov.remove(); leave(); }; row.append(m); card.append(row); game.append(ov);
+      if (!alive || !g) return;
+      const secs = Math.round((Date.now() - began) / 1000), time = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
+      const again = () => (endless ? startEndless(g.n, true) : startLevel(sp.level, true));
+      A.ui.report(game, {
+        title: endless ? 'No moves left' : win ? 'Level ' + sp.level + ' complete' : g.moves >= sp.limit ? 'Out of moves' : 'No moves left',
+        sub: endless ? g.n + ' by ' + g.n : win ? movesLeft(g) + ' moves to spare' : goalText(sp.goal),
+        yLabel: 'Score', xLabel: 'Moves', series: [{ name: 'Score', color: '#f59563', data: trace.slice() }],
+        stats: [['Score', g.score], ['Best tile', maxTile(g)], ['Moves', g.moves], ['Time', time]],
+        buttons: (win && sp.level < 100 ? [{ label: 'Next level', primary: true, onClick: () => startLevel(sp.level + 1) }] : []).concat([
+          { label: endless || win ? 'Play again' : 'Try again', primary: !(win && sp.level < 100), onClick: again },
+          { label: endless ? 'Challenges' : 'Level map', onClick: leave }])
+      });
     }, win ? 600 : 500);
   }
   function begin(spec, isEnd, fresh) {
-    const o = game.querySelector('.mq-over'); if (o) o.remove();
+    game.querySelectorAll('.mq-over,.rp').forEach(o => o.remove());
     endless = isEnd; if (fresh) attempt++; g = newGame(spec, isEnd ? (Math.random() * 1e6) | 0 : attempt); undos = []; uses = { u: 0, s: 0, r: 0 }; removeMode = false; ending = false;
     if (isEnd && !fresh) { const s = save.get('classic.' + spec.n, null); if (s && s.v && s.v.length === g.N) restore(g, s); }
     if (isEnd) { save.set('classic.size', spec.n); wrap.style.display = ''; }
+    trace = [g.score]; began = Date.now();
     root.classList.add('playing'); mkHow(); layout(); build();
   }
   function startLevel(l, fresh) { begin(levelSpec(l), false, fresh); }
   function startEndless(n, fresh) { begin(endlessSpec(n), true, !!fresh); }
-  function leave() { keep(); root.classList.remove('playing'); g = null; endless = false; const o = game.querySelector('.mq-over'); if (o) o.remove(); ls.refresh(); }
+  function leave() { keep(); root.classList.remove('playing'); g = null; endless = false; game.querySelectorAll('.mq-over,.rp').forEach(o => o.remove()); ls.refresh(); }
   startEndless(CLASSIC_SIZES.includes(save.get('classic.size', 4)) ? save.get('classic.size', 4) : 4);
   return { destroy() { keep(); alive = false; removeEventListener('keydown', onKey); ro && ro.disconnect(); how && how.close(); ls && ls.destroy(); root.remove(); } };
 }

@@ -349,7 +349,7 @@ svg{display:block}
 .rp-axis{font-size:11px;color:var(--muted);margin-bottom:2px}
 .rp-graph svg{display:block;width:100%;height:150px;color:#fff}
 .rp-key{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)}.rp-key i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}.rp-key em{font-style:normal;margin-left:auto}
-.rp-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line)}.rp-stats:empty{display:none}.rp-stats div{display:grid;padding:9px 4px;background:var(--surface)}.rp-stats b{font:700 24px/1.1 var(--display)}.rp-stats span{font-size:12px;color:var(--muted)}
+.rp-stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-block:1px solid var(--line)}.rp-stats:empty{display:none}.rp-stats div{display:grid;padding:9px 4px;background:var(--surface)}.rp-stats b{font:700 24px/1.1 var(--display)}.rp-stats span{font-size:12px;color:var(--muted)}.rp-stats div:last-child:nth-child(odd){grid-column:1/-1}
 .rp-btns{display:flex;gap:8px;flex-wrap:wrap}.rp-btns .btn{flex:1}
 
 @media(prefers-reduced-motion:reduce){.scrim,.sheet,.result,.result-card,.howto,.howto-card,.rp-card,.toast,.tile .cover{animation:none;transition:none}}

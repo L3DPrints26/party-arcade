@@ -458,13 +458,13 @@
       const cams = [], parts = [];
       const spawn = (x, y, n, col, sp, up) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = (0.2 + Math.random()) * sp; parts.push({ x: x, y: y, u: Math.cos(a) * s, v: Math.sin(a) * s - (up || 0), l: 1, col: col, r: 1.5 + Math.random() * 2.5 }); } };
       function saveProg(P) {
-        const T = gen(cur.tr), t = P.fin;
-        const stars = t <= T.par * 1.18 ? 3 : t <= T.par * 1.5 ? 2 : 1;
+        const t = P.fin;
+        
         const best = sv.get('best', {}) || {}, sm = sv.get('lv.stars', {}) || {}, nb = !best[cur.tr] || t < best[cur.tr];
         if (nb) { best[cur.tr] = Math.round(t * 100) / 100; sv.set('best', best); }
-        sm[cur.tr] = Math.max(sm[cur.tr] | 0, stars); sv.set('lv.stars', sm);
+        sm[cur.tr] = 1; sv.set('lv.stars', sm);
         sv.set('lv.cur', Math.min(COUNT, cur.tr + 1));
-        banner = 'Finished in ' + fmt(t) + '  ' + stars + (stars === 1 ? ' star' : ' stars') + (nb ? '  New best' : ''); bannerT = 6;
+        banner = 'Finished in ' + fmt(t) + (nb ? '  New best' : ''); bannerT = 6;
       }
       // the host chooses a track before the countdown (player 0, or anyone in pass and play)
       let pick = null, pickBox = null, asked = false;
@@ -737,7 +737,7 @@
           c.font = '800 ' + Math.min(VW, VH) * 0.052 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 8;
           c.fillText(cur.tr + '. ' + T.name, VW / 2, VH * 0.62);
           c.font = '600 ' + Math.min(VW, VH) * 0.04 + 'px ui-sans-serif,system-ui,sans-serif'; c.globalAlpha = 0.85;
-          c.fillText((stt ? stt + ' of 3 stars   ' : '') + (bb ? 'Best ' + fmt(bb) : 'No time yet') + '   Par ' + fmt(T.par), VW / 2, VH * 0.62 + Math.min(VW, VH) * 0.07); c.globalAlpha = 1; c.shadowBlur = 0;
+          c.fillText((stt ? 'Solved   ' : '') + (bb ? 'Best ' + fmt(bb) : 'No time yet') + '   Par ' + fmt(T.par), VW / 2, VH * 0.62 + Math.min(VW, VH) * 0.07); c.globalAlpha = 1; c.shadowBlur = 0;
         }
         if (bannerT > 0) { bannerT -= dt; c.globalAlpha = Math.min(1, bannerT); c.font = '800 ' + Math.min(VW, VH) * 0.05 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 10; c.fillText(banner, VW / 2, VH * 0.3); c.shadowBlur = 0; c.globalAlpha = 1; }
       }
@@ -752,4 +752,47 @@
   };
   game._gen = gen; game._step = step; game._preview = preview; game._count = COUNT;
   Arcade.register(game);
+
+/* After-game report: records one value per player from every state this device receives, then graphs it. */
+function matchReport(mount, result, cfg) {
+  return function (el, ctx) {
+    const view = mount.call(this, el, ctx) || {}, end = view.destroy, t0 = Date.now(), T = {};
+    let lines = null, prev = null, last = 0, rep = null, timer = 0, done = false;
+    const bump = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = (T[k][i] || 0) + n; };
+    const top = (k, i, n) => { T[k] = T[k] || {}; T[k][i] = Math.max(T[k][i] || 0, n); };
+    const of = (k, i) => (T[k] && T[k][i]) || 0;
+    ctx.onState(s => {
+      if (done) return;
+      const res = result(s), now = Date.now();
+      if (cfg.watch) cfg.watch(s, prev, { T, bump, top, of });
+      prev = s;
+      if (cfg.every && !res && lines && now - last < cfg.every) return;
+      const v = cfg.sample(s);
+      if (v) { last = now; if (!lines) lines = v.map(() => []); v.forEach((x, i) => lines[i].push(x)); }
+      if (!res) return;
+      done = true;
+      timer = setTimeout(() => {
+        const me = ctx.me, who = me >= 0 ? me : res.winner >= 0 ? res.winner : 0, secs = Math.round((now - t0) / 1000);
+        const names = cfg.names || ctx.players.map((p, i) => ctx.name(i));
+        const mine = res.team ? res.team.members.indexOf(me) >= 0 : res.winner === me;
+        const data = lines || [];
+        rep = Arcade.ui.report(el, {
+          title: res.draw ? 'Draw' : me >= 0 && mine ? 'You win' : res.team ? res.team.name + ' wins' : me >= 0 && res.winner >= 0 && ctx.players.length === 2 ? 'You lose' : res.winner >= 0 ? ctx.name(res.winner) + ' wins' : 'Game over',
+          sub: res.text, yLabel: cfg.y, xLabel: cfg.x,
+          series: data.map((d, i) => ({ name: names[i], color: (cfg.colors && cfg.colors[i]) || (ctx.players[i] && ctx.players[i].color) || ['#60a5fa', '#f87171', '#34d399', '#fbbf24'][i % 4], data: d })),
+          stats: cfg.stats(s, { who, of, data, names, time: Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'), my: t => (me >= 0 ? 'Your ' + t : names[who] + ' ' + t) }),
+          buttons: [{ label: 'Continue', primary: true, onClick: () => rep.close() }]
+        });
+      }, cfg.every ? 550 : 940);
+    });
+    view.destroy = () => { done = true; clearTimeout(timer); if (rep) rep.close(); if (end) end.call(view); };
+    return view;
+  };
+}
+game.mount = matchReport(game.mount, s => game.result(s), {
+  y: 'Distance along the track (%)', x: 'Race time', every: 500,
+  sample: s => (s.cd > 0 || !s.t ? null : s.P.map(p => Math.round(Math.max(0, Math.min(1, p.x / gen(s.tr).fx)) * 100))),
+  watch: (s, prev, h) => { for (const e of s.ev) if (e[1] === 3 && e[0] > (h.T.seen || 0)) h.bump('fell', e[4], 1); h.T.seen = s.en; },
+  stats: (s, r) => [['Track', s.tr], [r.my('time'), s.P[r.who].fin ? fmt(s.P[r.who].fin) : 'Not finished'], [r.my('falls'), r.of('fell', r.who)], ['Race length', fmt(s.t)]]
+});
 })();

@@ -1,5 +1,5 @@
 /* Blockfall: a modern falling-blocks puzzle. Guideline rules (7-bag, SRS with wall kicks, hold, ghost, lock delay, T-spins, back-to-back, combos, perfect clear).
-   Modes: Marathon (30 levels), Sprint (40 lines), Ultra (2 minutes), Challenge (30 puzzle levels with stars). */
+   Modes: Marathon (30 levels), Sprint (40 lines), Ultra (2 minutes), Challenge (30 puzzle levels). */
 (function () {
   'use strict';
   const A = typeof Arcade !== 'undefined' ? Arcade : null;
@@ -23,16 +23,12 @@
 .g-blockfall .bf-card{width:100%;max-width:360px;padding:22px 18px 18px;border-radius:26px;background:linear-gradient(180deg,#1b2766,#0f1736);border:1px solid rgba(160,180,255,.26);box-shadow:0 24px 70px rgba(0,0,0,.6);text-align:center;animation:bfPop .35s cubic-bezier(.22,.8,.24,1)}
 .g-blockfall .bf-card h3{margin:0 0 4px;font-size:26px;font-weight:800;letter-spacing:-.03em}
 .g-blockfall .bf-card .sub{color:#9aa6cf;font-size:14px;margin-bottom:12px}
-.g-blockfall .bf-stars{display:flex;justify-content:center;gap:8px;margin:6px 0 12px}
-.g-blockfall .bf-stars svg{width:46px;height:46px;fill:rgba(160,180,255,.2);transform:scale(.5);opacity:.4}
-.g-blockfall .bf-stars svg.f{fill:#ffc857;filter:drop-shadow(0 0 10px rgba(255,200,87,.6));animation:bfStar .5s cubic-bezier(.3,1.6,.5,1) forwards}
 .g-blockfall .bf-rows{display:grid;gap:6px;margin:0 0 14px;text-align:left;font-size:14px}
 .g-blockfall .bf-rows div{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:12px;background:rgba(160,180,255,.08)}
 .g-blockfall .bf-rows div.ok{background:rgba(61,220,151,.12);color:#b6f3d6}
 .g-blockfall .bf-rows b{font-variant-numeric:tabular-nums}
 .g-blockfall .bf-btns{display:grid;gap:8px}.g-blockfall .bf-btns.two{grid-template-columns:1fr 1fr}
 @keyframes bfPop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
-@keyframes bfStar{to{transform:scale(1);opacity:1}}
 `);
 
   // ---------- rules ----------
@@ -223,7 +219,6 @@
     };
     G.start = () => { fill(); nextPiece(); return G; };
     G.remaining = () => ch && ch.pieces ? Math.max(0, ch.pieces - G.pieces + (G.cur ? 1 : 0)) : null;
-    G.stars = () => { if (G.over !== 1) return 0; if (!ch) return 0; const s2 = G.pieces <= ch.par.pcs; return 1 + (s2 ? 1 : 0) + (s2 && G.t <= ch.par.sec ? 1 : 0); };
     return G;
   }
 
@@ -395,39 +390,49 @@ ${stack}
       // flow
       function startRun(m, n) {
         closeOv(); parts = []; pops = []; shake = 0; flashA = 0; lockFx = []; trails = []; clearFx = []; rowOff.fill(0); paused = false; shown = 0;
-        mode = m; curCh = n || 0;
+        mode = m; curCh = n || 0; hist = [[0, 0]];
         G = createGame({ mode: m, level: m === 'marathon' ? startLv : 1, challenge: m === 'challenge' ? n : 0, rng: Math.random, endless: true }).start();
         screen = 'play'; menu.style.display = 'none'; cv.style.display = 'block'; fit();
         introT = 3.5; last = performance.now(); if (!raf) raf = requestAnimationFrame(frame);
         if (G.ch) pops.push({ s: G.ch.text, t: 2.6, big: 0, y: 0.3 });
       }
-      let introT = 0;
+      let introT = 0, hist = [[0, 0]];
       function toMenu() { closeOv(); screen = 'menu'; G = null; cv.style.display = 'none'; menu.style.display = ''; if (ls) ls.refresh(); setMode(mode); }
       function closeOv() { if (ov) { ov.remove(); ov = null; } }
-      const starSvg = f => `<svg viewBox="0 0 24 24" class="${f ? 'f' : ''}"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>`;
       function card(html, btns) {
         closeOv(); ov = mk('div', 'bf-ov'); const cd = mk('div', 'bf-card'); cd.innerHTML = html;
         const row = mk('div', 'bf-btns' + (btns.length > 2 ? '' : ' two'));
         btns.forEach(b => { const e = mk('button', 'btn ' + (b.p ? 'primary ' : '') + 'lg block', b.t); e.onclick = () => { sfx('tap'); b.f(); }; row.appendChild(e); });
         cd.appendChild(row); ov.appendChild(cd); root.appendChild(ov);
-        cd.querySelectorAll('.bf-stars svg.f').forEach((s, i) => { s.style.animationDelay = (0.25 + i * 0.22) + 's'; });
+      }
+      function report(title, sub, stats, buttons) {
+        closeOv();
+        const lines = G.mode === 'sprint' || G.mode === 'challenge';
+        ov = A.ui.report(root, {
+          title, sub, yLabel: lines ? 'Lines cleared' : 'Score', xLabel: 'Pieces placed',
+          series: [{ name: lines ? 'Lines' : 'Score', color: '#38bdf8', data: hist.map(h => h[lines ? 1 : 0]) }], stats,
+          buttons: buttons.map(b => ({ label: b.t, primary: !!b.p, onClick: b.f }))
+        }).el;
       }
       function finish() {
-        const g = G, row = (a, b, ok) => `<div${ok ? ' class="ok"' : ''}><span>${a}</span><b>${b}</b></div>`;
-        const stats = row('Score', g.score.toLocaleString()) + row('Lines', g.lines) + row('Time', fmt(g.t)) + row('Level', g.level) + (g.tspins ? row('T-Spins', g.tspins) : '') + (g.tetrises ? row('Tetrises', g.tetrises) : '') + (g.maxCombo > 0 ? row('Best combo', g.maxCombo) : '');
-        let sub = '', nb = false;
+        const g = G;
+        let nb = false;
+        if (hist[hist.length - 1][0] !== g.score) hist.push([g.score, g.lines]);
         if (g.mode === 'marathon' || g.mode === 'ultra') { const prev = save.get('bf.' + g.mode, 0) | 0; if (g.score > prev) { save.set('bf.' + g.mode, g.score); nb = true; if (g.mode === 'marathon') try { ctx.best && ctx.best.set(g.score); } catch (e) { } } }
         if (g.mode === 'sprint' && g.over === 1) { const prev = save.get('bf.sprint', 0); if (!prev || g.time < prev) { save.set('bf.sprint', +g.time.toFixed(2)); nb = true; } }
+        const perMin = g.t > 0 ? Math.round(g.pieces / g.t * 60) : 0;
         if (g.mode === 'challenge') {
           if (g.over === 1) {
-            const st = g.stars(); if (ls) ls.complete(curCh, st); const ch = g.ch;
-            card(`<h3>Challenge ${curCh} cleared</h3><div class="sub">${ch.text}</div><div class="bf-stars">${[1, 2, 3].map(i => starSvg(i <= st)).join('')}</div><div class="bf-rows">${row('Pieces used', g.pieces + ' / par ' + ch.par.pcs, g.pieces <= ch.par.pcs)}${row('Time', fmt(g.t) + ' / par ' + fmt(ch.par.sec), g.pieces <= ch.par.pcs && g.t <= ch.par.sec)}${row('Score', g.score.toLocaleString())}</div>`,
+            if (ls) ls.complete(curCh, 1);
+            report('Challenge ' + curCh + ' cleared', g.ch.text, [['Pieces used', g.pieces], ['Time', fmt(g.t)], ['Lines', g.lines], ['Score', g.score.toLocaleString()]],
               [curCh < 30 ? { t: 'Next challenge', p: 1, f: () => startRun('challenge', curCh + 1) } : { t: 'Challenge map', p: 1, f: toMenu }, { t: 'Replay', f: () => startRun('challenge', curCh) }, ...(curCh < 30 ? [{ t: 'Challenge map', f: toMenu }] : [])]);
-          } else card(`<h3>Challenge failed</h3><div class="sub">${g.why}</div><div class="bf-rows">${row('Lines', g.lines)}${row('Pieces', g.pieces)}</div>`, [{ t: 'Try again', p: 1, f: () => startRun('challenge', curCh) }, { t: 'Challenge map', f: toMenu }]);
+          } else report('Challenge failed', g.why, [['Pieces used', g.pieces], ['Time', fmt(g.t)], ['Lines', g.lines], ['Score', g.score.toLocaleString()]], [{ t: 'Try again', p: 1, f: () => startRun('challenge', curCh) }, { t: 'Challenge map', f: toMenu }]);
           return;
         }
         const head = g.mode === 'sprint' ? (g.over === 1 ? 'Sprint complete' : 'Game over') : g.mode === 'ultra' ? 'Time' : g.over === 1 ? 'Marathon complete' : 'Game over';
-        card(`<h3>${head}</h3><div class="sub">${nb ? 'New best' : g.why || DESC[g.mode][0]}</div><div class="bf-rows">${stats}</div>`, [{ t: 'Play again', p: 1, f: () => startRun(g.mode) }, { t: 'Menu', f: toMenu }]);
+        report(head, nb ? 'New best' : g.why || DESC[g.mode][0],
+          [['Score', g.score.toLocaleString()], ['Lines', g.lines], ['Time', fmt(g.t)], g.maxCombo > 0 ? ['Best combo', g.maxCombo] : ['Pieces per minute', perMin]],
+          [{ t: 'Play again', p: 1, f: () => startRun(g.mode) }, { t: 'Menu', f: toMenu }]);
         sfx(g.over === 1 || nb ? 'win' : 'lose');
       }
       function pauseCard() {
@@ -447,7 +452,7 @@ ${stack}
           else if (e.k === 'drop') {
             if (e.to > e.from) { shake = Math.max(shake, 3); sfx('whoosh', 60); trails.push({ t: 0.18, from: e.from, to: e.to, ty: e.t, x: e.x, r: e.r }); }
           } else if (e.k === 'lock') {
-            sfx('place'); lockFx.push({ t: 0.2, cells: e.cells });
+            hist.push([G.score, G.lines]); sfx('place'); lockFx.push({ t: 0.2, cells: e.cells });
           } else if (e.k === 'clear') {
             const big = e.n === 4 || e.ts, rows = e.rows;
             if (e.n) {

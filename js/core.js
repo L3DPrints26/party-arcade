@@ -51,7 +51,7 @@
   // Tiles use small ready-made pictures, so the browser never has to draw the vector art while scrolling.
   A.fillCover = (el, g) => {
     el.textContent = '';
-    el.append(h('img', { src: 'previews/thumbs/' + g.id + '.jpg', alt: '', draggable: 'false', decoding: 'async', onerror: () => { el.innerHTML = A.coverHTML(g); } }));
+    el.append(h('img', { src: 'previews/thumbs/' + g.id + '.jpg?v=3d', alt: '', draggable: 'false', decoding: 'async', onerror: () => { el.innerHTML = A.coverHTML(g); } }));
   };
   function lum(hex){
     let c = String(hex).replace('#', ''); if (c.length === 3) c = c.replace(/./g, '$&$&');

@@ -4,10 +4,10 @@
 <style>
 html,body{margin:0;background:#070c1c;overflow:hidden}
 #st{position:relative;overflow:hidden;font-family:var(--font)}
-.cv{width:100%;height:100%}.cv>svg{width:100%;height:100%}
+.cv{width:100%;height:100%}.cv>svg,.cv>img{width:100%;height:100%}
 .share{display:flex;align-items:center;gap:64px;padding:0 84px;background:radial-gradient(760px 620px at 20% 50%,color-mix(in srgb,var(--c0) 38%,transparent),transparent 70%),linear-gradient(135deg,#0b1233,color-mix(in srgb,var(--c1) 45%,#060a1a))}
 .share .art{flex:none;width:450px;height:450px;border-radius:64px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 2px rgba(255,255,255,.1);background:linear-gradient(150deg,var(--c0),var(--c1))}
-.share .art svg{width:100%;height:100%}
+.share .art svg,.share .art img{display:block;width:100%;height:100%;object-fit:cover}
 .brand{display:flex;align-items:center;gap:14px;font:700 26px var(--font);letter-spacing:.2em;text-transform:uppercase;color:#a9b6e8}
 .brand svg{width:44px;height:44px;border-radius:12px}
 h1{margin:30px 0 14px;font:850 92px/1 var(--font);letter-spacing:-.045em;color:#fff}
@@ -15,7 +15,8 @@ h1{margin:30px 0 14px;font:850 92px/1 var(--font);letter-spacing:-.045em;color:#
 .site .covers{position:absolute;right:50px;top:50%;width:560px;height:520px;transform:translateY(-50%);display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .site .covers div{border-radius:30px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.5);aspect-ratio:1}
 .site .covers div:nth-child(even){transform:translateY(34px)}
-.site .covers svg{width:100%;height:100%}
+.site .covers svg,.site .covers img{display:block;width:100%;height:100%;object-fit:cover}
+.site .tag{max-width:390px}
 </style></head>
 <body><div id="st"></div><pre id="meta" hidden></pre>
 <script src="../js/audio.js"></script><script src="../js/core.js"></script>
@@ -27,13 +28,17 @@ h1{margin:30px 0 14px;font:850 92px/1 var(--font);letter-spacing:-.045em;color:#
     var n = srcs.length; if (!n) return done();
     srcs.forEach(function(s){ var e = document.createElement('script'); e.async = false; e.src = s; e.onload = e.onerror = function(){ if (--n === 0) done(); }; document.head.appendChild(e); });
   }
+  // The rendered box art (tools/render-thumbs.py); the vector drawing only stands in for a game that has no render yet.
+  function art(g){ return '<img alt="" src="../previews/' + g.id + '-cover.png">'; }
+  function backup(st){ st.querySelectorAll('img').forEach(function(i){ i.onerror = function(){ var g = Arcade.byId[i.src.split('/').pop().replace('-cover.png', '')]; if (g) i.outerHTML = Arcade.coverHTML(g); }; }); }
   function run(){
     var st = document.getElementById('st'), G = Arcade.byId[id];
     if (id === 'site') {
       st.style.cssText = 'width:1200px;height:630px;--c0:#5a6cff;--c1:#3a1f7a';
       st.className = 'share site';
-      var cov = Arcade.games.slice(0, 6).map(function(g){ return '<div style="background:linear-gradient(150deg,' + g.colors[0] + ',' + g.colors[1] + ')">' + Arcade.coverHTML(g) + '</div>'; }).join('');
+      var cov = Arcade.games.slice(0, 6).map(function(g){ return '<div style="background:linear-gradient(150deg,' + g.colors[0] + ',' + g.colors[1] + ')">' + art(g) + '</div>'; }).join('');
       st.innerHTML = '<div style="padding-left:84px"><div class="brand">' + MARK + '</div><h1 style="font-size:104px">Party<br>Arcade</h1><div class="tag">Quick games for your whole group. Join with a 4 digit code.</div></div><div class="covers">' + cov + '</div>';
+      backup(st);
       return;
     }
     if (!G) { st.textContent = 'missing'; return; }
@@ -41,9 +46,10 @@ h1{margin:30px 0 14px;font:850 92px/1 var(--font);letter-spacing:-.045em;color:#
     st.style.setProperty('--c0', G.colors[0]); st.style.setProperty('--c1', G.colors[1]);
     if (mode === 'cover') { st.style.cssText += ';width:512px;height:512px;background:linear-gradient(150deg,' + G.colors[0] + ',' + G.colors[1] + ')'; st.innerHTML = '<div class="cv">' + Arcade.coverHTML(G) + '</div>'; return; }
     st.style.cssText += ';width:1200px;height:630px'; st.className = 'share';
-    st.innerHTML = '<div class="art">' + Arcade.coverHTML(G) + '</div><div><div class="brand">' + MARK + '<span>Party Arcade</span></div><h1></h1><div class="tag"></div></div>';
+    st.innerHTML = '<div class="art">' + art(G) + '</div><div><div class="brand">' + MARK + '<span>Party Arcade</span></div><h1></h1><div class="tag"></div></div>';
     var h1 = st.querySelector('h1'); h1.textContent = G.title; if (G.title.length > 14) h1.style.fontSize = '68px';
     st.querySelector('.tag').textContent = G.tagline;
+    backup(st);
   }
   if (id === 'site') load(['../js/games/manifest.js'], function(){ load((window.ARCADE_GAMES || []).map(function(g){ return '../js/games/' + g + '.js'; }), run); });
   else load(['../js/games/' + id + '.js'], run);

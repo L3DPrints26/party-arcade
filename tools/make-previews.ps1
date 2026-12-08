@@ -1,7 +1,8 @@
-# Generates previews/<id>-cover.png, previews/<id>-share.png, previews/site-share.png, img/icon.png and play/<id>/index.html
+# Covers are 3D renders: blender -b -P tools/render-thumbs.py, then python tools/make-thumbs.py. This script never overwrites them.
+# Generates previews/<id>-share.png (from the cover), previews/site-share.png, img/icon.png and play/<id>/index.html
 # for every js/games/*.js (files starting with _ and manifest.js are skipped). Needs Chrome.
-# Usage: tools\make-previews.ps1 [-Only four-in-a-row] [-IncludeDemo]
-param([string]$Only = '', [switch]$IncludeDemo)
+# Usage: tools\make-previews.ps1 [-Only four-in-a-row] [-IncludeDemo] [-SharesOnly]
+param([string]$Only = '', [switch]$IncludeDemo, [switch]$SharesOnly)
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
 $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
@@ -14,13 +15,15 @@ function Shot($url, $out, $w, $h) {
 }
 function Enc($s) { [System.Net.WebUtility]::HtmlEncode($s) }
 
-Shot (Url 'img/icon.svg') (Join-Path $root 'img\icon.png') 180 180
+if (-not $SharesOnly) { Shot (Url 'img/icon.svg') (Join-Path $root 'img\icon.png') 180 180 }
 $ids = Get-ChildItem (Join-Path $root 'js\games') -Filter *.js | Where-Object { $_.Name -ne 'manifest.js' -and ($IncludeDemo -or -not $_.Name.StartsWith('_')) } | ForEach-Object { $_.BaseName }
 foreach ($id in $ids) {
   if ($Only -and $id -ne $Only) { continue }
   $u = (Url 'tools/preview.html') + "?id=$id"
-  Shot "$u&mode=cover" (Join-Path $pv "$id-cover.png") 512 512
+  $cover = Join-Path $pv "$id-cover.png"
+  if (-not (Test-Path $cover)) { Shot "$u&mode=cover" $cover 512 512; Write-Warning "$id has no 3D render yet, used the drawing" }
   Shot "$u&mode=share" (Join-Path $pv "$id-share.png") 1200 630
+  if ($SharesOnly) { Write-Host "ok $id"; continue }
   $dom = & $chrome --headless=new --disable-gpu --virtual-time-budget=3000 --dump-dom "$u&mode=meta" 2>$null | Out-String
   if ($dom -notmatch '<pre id="meta"[^>]*>(.*?)</pre>') { Write-Warning "no meta for $id"; continue }
   $m = [System.Net.WebUtility]::HtmlDecode($Matches[1]) | ConvertFrom-Json

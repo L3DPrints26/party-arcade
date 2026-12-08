@@ -1,4 +1,4 @@
-# Small tile pictures for the hub, made from previews/<id>-cover.png. Run after tools/make-previews.ps1.
+# Small tile pictures for the hub, made from previews/<id>-cover.png. Run after tools/render-thumbs.py.
 import glob, os
 from PIL import Image
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'previews')

@@ -184,7 +184,21 @@
   /* ---------- after-game report: line graph and stats ---------- */
   // A.ui.report(el, { title, sub, series:[{ name, color, data:[numbers] }], xLabel, yLabel,
   //   stats:[[label, value]], buttons:[{ label, primary, onClick }] }) -> { el, close() }
+  // Nothing pops up over a finished board. In a match the numbers wait behind the Stats button of the end bar;
+  // in solo games a small bar holds the game's own buttons plus Stats.
   U.report = (el, o) => {
+    if (A.match) { if (!A.match.off) { A.match.stats = o; if (A.match.refresh) A.match.refresh(); } return { el: null, close(){} }; }
+    ensurePositioned(el);
+    const api = { el: null, close(){ if (api.el) { api.el.remove(); api.el = null; } } };
+    const hasStats = (o.stats && o.stats.length) || (o.series && o.series.length);
+    api.el = h('div', { class: 'rp-bar', role: 'status' },
+      h('div', { class: 'rp-bar-t' }, h('b', {}, o.title || 'Done'), o.sub ? h('span', {}, o.sub) : null),
+      h('div', { class: 'rp-btns' }, (o.buttons || []).map(b => h('button', { class: 'btn' + (b.primary ? ' primary' : ''), onclick: () => { A.sfx('tap'); b.onClick && b.onClick(); } }, b.label)),
+        hasStats ? h('button', { class: 'btn ghost', onclick: () => U.statsCard(el, o) }, 'Stats') : null));
+    el.append(api.el);
+    return api;
+  };
+  U.statsCard = (el, o) => {
     ensurePositioned(el);
     const W = 320, H = 150, L = 8, series = (o.series || []).filter(s => s.data && s.data.length);
     const max = Math.max(1, ...series.map(s => Math.max(...s.data))), min = Math.min(0, ...series.map(s => Math.min(...s.data)));
@@ -203,7 +217,7 @@
       series.length ? h('div', {}, o.yLabel ? h('div', { class: 'rp-axis' }, o.yLabel) : null, graph,
         h('div', { class: 'rp-key' }, series.length > 1 ? series.map(s => h('span', {}, h('i', { style: 'background:' + (s.color || '#4fc3ff') }), s.name)) : null, o.xLabel ? h('em', {}, o.xLabel) : null)) : null,
       h('div', { class: 'rp-stats' }, (o.stats || []).map(p => h('div', {}, h('b', {}, String(p[1])), h('span', {}, p[0])))),
-      h('div', { class: 'rp-btns' }, (o.buttons || []).map(b => h('button', { class: 'btn' + (b.primary ? ' primary' : ''), onclick: () => { A.sfx('tap'); b.onClick && b.onClick(); } }, b.label)))));
+      h('div', { class: 'rp-btns' }, h('button', { class: 'btn primary', onclick: () => api.close() }, 'Close'))));
     el.append(api.el);
     return api;
   };

@@ -19,7 +19,7 @@
     if (S.session) S.session.destroy(); if (S.cs) S.cs.destroy();
     try { S.peer && S.peer.destroy(); } catch (e) {}
     if (joinKeys) { removeEventListener('keydown', joinKeys); joinKeys = null; }
-    A.showLatency(null); S = null;
+    A.showLatency(null); A.chat.hide(); S = null;
   }
   function toHub(){ cleanup(); A.closeLayer(); history.replaceState(null, '', '#/'); A.refreshHub(); }
   function fail(title, text){ toHub(); A.alert(title, text); }
@@ -102,6 +102,7 @@
     if (!mem) return;
     mem.seen = Date.now();
     if (m.t === 'ping') tx(conn, { t: 'pong', ts: m.ts });
+    else if (m.t === 'chat') { if (Date.now() - (mem.said || 0) > 400) { mem.said = Date.now(); chatAll(mem, m.text); } }
     else if (m.t === 'a') { const r = S.run; if (r) { const i = r.players.findIndex(p => p.id === mem.cid); if (i >= 0) r.act(i, m.a); } }
     else if (m.t === 'name') { mem.name = uniqueName(A.cleanName(m.name) || mem.name); lobbyChanged(); }
     else if (m.t === 'ready') { mem.ready = !!m.r; lobbyChanged(); }
@@ -110,6 +111,12 @@
       if (S.run) { mem.conn = null; mem.away = true; mem.dropAt = Date.now(); } else { S.members = S.members.filter(x => x !== mem); A.toast(mem.name + ' left'); }
       lobbyChanged();
     }
+  }
+  // the host passes every comment on to the whole party
+  function chatAll(mem, text){
+    const msg = { t: 'chat', name: mem.name, color: mem.color, text: String(text || '').slice(0, 80) };
+    S.members.forEach(m => tx(m.conn, msg));
+    A.chat.receive(msg);
   }
   const lobbyMsg = () => ({ t: 'lobby', code: S.code, game: S.game, playing: !!S.run,
     opts: S.opts || {},
@@ -187,7 +194,7 @@
     if (!S) return;
     if (S.joined) { reconnect(); return; }
     const hk = S.failHook; try { S.peer && S.peer.destroy(); } catch (e) {}
-    S = null; if (hk) hk(msg);
+    A.chat.hide(); S = null; if (hk) hk(msg);
   }
   function reconnect(){
     if (!S || S.rc || S.leaving) return;
@@ -216,6 +223,7 @@
   function onGuestMsg(m){
     if (!S || !m) return;
     switch (m.t) {
+      case 'chat': A.chat.receive(m); break;
       case 'welcome': S.joined = true; S.retry = 0; S.lastPong = Date.now(); banner(null); startHb(); break;
       case 'lobby': S.lobby = m; if (S.view !== 'game') { S.view = 'lobby'; renderLobby(); } break;
       case 'start': {
@@ -316,6 +324,7 @@
     if (!S || S.view !== 'lobby') return;
     const host = S.role === 'host', L = host ? lobbyMsg() : S.lobby;
     if (!L) { if (force) A.setLayer(h('div', { class: 'screen center' }, h('div', { class: 'spinner' }), 'Joining')); return; }
+    A.chat.show(text => { if (!S) return; if (S.role === 'host') chatAll(S.members[0], text); else tx(S.conn, { t: 'chat', text }); });
     const old = $('.lobby-scroll'), st = old ? old.scrollTop : 0;
     const ae = document.activeElement, keep = ae && ae.classList && ae.classList.contains('gf-search') && S.picker && S.picker.el.contains(ae) ? { s: ae.selectionStart, e: ae.selectionEnd } : null;
     const g = A.byId[L.game], mine = S.cid;

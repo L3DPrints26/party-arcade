@@ -159,13 +159,16 @@
     ui.clearResult = () => { if (ui.res) { ui.res.remove(); ui.res = null; } };
     ui.showResult = r => {
       ui.clearResult();
-      const view = h('button', { class: 'btn ghost sm view' }, 'View board');
+      const m = A.match;
+      const stats = h('button', { class: 'btn ghost', onclick: () => { if (m && m.stats) A.ui.statsCard(ui.root, m.stats); } }, 'Stats');
+      const showStats = () => { stats.hidden = !(m && m.stats); };
+      if (m) m.refresh = showStats;
+      showStats();
       const card = h('div', { class: 'result-card' }, h('div', { class: 'result-head ' + r.tone }, r.head),
         r.text ? h('p', { class: 'result-text' }, r.text) : null,
         r.scores ? h('div', { class: 'scores' }, r.scores.map(s => h('div', {}, h('span', { class: 'avatar', style: `background:${s.color}` }, s.name.slice(0, 1).toUpperCase()), s.name, h('b', {}, String(s.score))))) : null,
-        h('div', { class: 'result-actions' }, r.buttons.map(b => b.wait ? h('div', { class: 'wait' }, h('span', { class: 'spinner', style: 'width:16px;height:16px;border-width:2px' }), b.wait) : h('button', { class: 'btn ' + (b.cls || ''), onclick: b.fn }, b.label)), view));
-      ui.res = h('div', { class: 'result' }, card);
-      view.onclick = () => { const m = ui.res.classList.toggle('mini'); view.textContent = m ? 'Results' : 'View board'; };
+        h('div', { class: 'result-actions' }, r.buttons.map(b => b.wait ? h('div', { class: 'wait' }, h('span', { class: 'spinner', style: 'width:16px;height:16px;border-width:2px' }), b.wait) : h('button', { class: 'btn ' + (b.cls || ''), onclick: b.fn }, b.label)), stats));
+      ui.res = h('div', { class: 'result dock' }, card);
       ui.root.append(ui.res);
     };
     return ui;
@@ -216,6 +219,7 @@
   }
 
   /* ---------- sessions ---------- */
+  const NO_STATS = ['four-in-a-row', 'gomoku', 'ultimate-tic-tac-toe'];   // a graph says nothing in these
   // Host session: runs the rules locally. mode 'ai' | 'local' | 'party'.
   A.hostSession = function(g, players, o){
     const local = o.mode === 'local';
@@ -223,7 +227,7 @@
     let run = null, gv = null, rt = 0, dead = false, first = null, rounds = 0;
     const wins = {};
     const S = { ui, get run(){ return run; } };
-    S.destroy = () => { dead = true; clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); run = gv = null; if (A.active === S) A.active = null; };
+    S.destroy = () => { dead = true; A.match = null; clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); run = gv = null; if (A.active === S) A.active = null; };
     const exit = () => { S.destroy(); A.closeLayer(); history.replaceState(null, '', '#/'); A.refreshHub(); };
     S.exit = exit;
     ui.onBack = async () => {
@@ -244,6 +248,7 @@
     function begin(){
       clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); run = gv = null; ui.clearResult();
       const me = local ? -1 : players.findIndex(p => p.id === o.meId);
+      A.match = NO_STATS.includes(g.id) ? { off: true } : {};
       try { run = new A.Run(g, players, {
         update: (r, fin) => { if (r !== run || dead || !gv) return; gv.push(r.view(local ? -1 : me)); if (o.net) o.net.update(r, fin); },
         end: (r, res) => {
@@ -284,11 +289,12 @@
   A.clientSession = function(g, m, o){
     const ui = openPlay(g, { lat: true });
     let gv = null, rid = null, last = -1, players = null, me = -1, dead = false, rt = 0;
-    const S = { ui, destroy(){ dead = true; clearTimeout(rt); if (gv) gv.destroy(); } };
+    const S = { ui, destroy(){ dead = true; A.match = null; clearTimeout(rt); if (gv) gv.destroy(); } };
     ui.onBack = async () => { if (await A.confirm('Leave the party?', 'You will disconnect from this party.', 'Leave')) o.onLeave(); };
     function setup(msg){
       if (gv) gv.destroy(); ui.clearResult(); clearTimeout(rt);
       rid = msg.rid; last = msg.seq; players = msg.players; me = msg.me;
+      A.match = NO_STATS.includes(g.id) ? { off: true } : {};
       gv = mountGame(g, ui, { players, me, mode: 'party', opts: msg.opts, send: a => o.send(a) });
       gv.push(msg.st);
     }

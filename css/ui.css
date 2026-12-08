@@ -353,3 +353,15 @@ svg{display:block}
 .rp-btns{display:flex;gap:8px;flex-wrap:wrap}.rp-btns .btn{flex:1}
 
 @media(prefers-reduced-motion:reduce){.scrim,.sheet,.result,.result-card,.howto,.howto-card,.rp-card,.toast,.tile .cover{animation:none;transition:none}}
+/* end of a game: sits under the board, never over it */
+.result.dock{position:relative;inset:auto;flex:none;background:none;max-height:46%;overflow:auto}
+.result.dock .result-card{max-width:560px;border-radius:14px 14px 0 0;padding:10px 12px calc(10px + var(--bot));border-top:1px solid var(--line)}
+.result.dock .result-head{font-size:26px}
+.result.dock .result-text{margin-top:2px;font-size:13px}
+.result.dock .scores{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}
+.result.dock .result-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.result.dock .result-actions .btn{flex:1;min-height:44px}
+.rp-bar{position:absolute;left:0;right:0;bottom:0;z-index:20;display:grid;gap:8px;padding:10px 12px calc(10px + var(--bot));background:var(--surface);color:var(--text);border-top:1px solid var(--line);border-radius:14px 14px 0 0;animation:rise .3s var(--ease)}
+.rp-bar-t{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.rp-bar-t b{font:700 24px/1.1 var(--display);font-stretch:condensed}.rp-bar-t span{font-size:13px;color:var(--muted)}
+
+.result .btn[hidden]{display:none}

@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const W = 900, H = 1200, DT = 1 / 30;
-const CLAIM = 30, HP = 30, UP = [0, 40, 60], RATE = [0, .9, 1.6, 2.4], SPEED = 95, HIT = 9, CEILING = 1500;
+const CLAIM = 30, HP = 30, UP = [0, 40, 60], RATE = [0, 1.1, 1.9, 2.8], SPEED = 95, HIT = 9, CEILING = 1500;
 const WORLDS = 12;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sunR = s => (s.l >= 3 ? 52 : s.l === 2 ? 44 : 36) + (s.f ? 14 : 0);
@@ -29,10 +29,27 @@ const UNIVERSES = [
   { name: 'Flipping Gravity', note: 'Pull turns to push and back', color: '#d58cff', has: ['flip'] },
   { name: 'Chaos', note: 'Everything at once', color: '#ff4f6d', has: ['mix'] }
 ];
+const NEW = [
+  'Open space. Claim grey planets, and feed the ones with a ring around them to upgrade them. A bigger planet makes lights faster.',
+  'Solid walls. Lights have to fly around them, so the shortest line is not always the shortest trip.',
+  'Gravity wells pull passing lights toward their middle and bend their path.',
+  'Repulsors shove lights away. Go around, or send more than you think you need.',
+  'Black holes swallow any light that gets too close.',
+  'Wormholes work one way. Fly into the bright mouth and come out at the quiet ring.',
+  'Bands of solar wind carry lights sideways while they cross.',
+  'Some planets ride round the middle on fixed circles. Watch the path and send your lights when the planet is close.',
+  'Thick clouds slow every light that flies through them.',
+  'Long walls that spin. Time your attack for the gap.',
+  'Giant planets cost twice as much to claim and make lights much faster.',
+  'Pulsars blast everything inside their circle on a steady beat.',
+  'You can only see what is near your own planets and lights.',
+  'Wells switch between pulling and pushing every few seconds.',
+  'A bit of everything from the other universes.'
+];
 /* ---------- maps ---------- */
 // Every world is composed by hand: 'Name|symmetry|planets|things', in units from the middle of the map.
 // Symmetry: m = mirrored both ways, r = turned half round, y = turned in thirds, v = mirrored left to right.
-// The first planet (two for v) is a home; the rest are empty. '!' giant, '@' circles the middle, '~n' sways n.
+// The first planet (two for v) is a home; the rest are empty. '!' giant, '@' rides a circle round the middle ('@-' the other way).
 // Things: W wall x1,y1,x2,y2 · T turnstile x,y,length,way · G pull / P push x,y,reach · H black hole x,y
 // Q wormhole in x,y out x,y · V wind y,height,way,x,width · C cloud x,y,r · Z pulsar x,y,r
 // One block per universe, one line per world. Everything written is copied round by the symmetry.
@@ -129,18 +146,18 @@ Whirlwind|r|0,470 230,400 330,180 0,150 -310,260|V 290,110,1 60,90,-1
 Gale Force|r|0,470 -280,370 280,370 0,230 300,30 -100,60|V 140,120,1 360,70,-1
 Solar Storm|m|290,430 0,430 320,0 0,0 140,210|V 215,120,1,-230,440 215,120,-1,230,440`,
 // 8
-`First Orbit|r|0,470 220,0@ 270,390 -270,390
-The Carousel|r|0,470 270,0@ 135,234@ -135,234@ 0,0
-Pendulum|m|0,470 200,220~120 0,0 280,420
+`First Orbit|r|0,470 230,0@ 270,390 -270,390
+The Carousel|r|0,470 250,0@ 125,217@ -125,217@ 0,0
+Two Wheels|r|0,470 120,0@ 0,300@- 280,420
 Spinning Triad|y|0,420 185,0@ 0,0 200,300
 Twin Rings|r|0,470 140,0@ 0,310@- 268,155@- 268,-155@-
-Shuttles|m|0,470 230,0~110 220,300~130 0,150
-Moon Pair|r|0,470 250,40@ 90,0@ 260,390 -260,390
+Square Dance|m|0,470 198,198@ 0,0 300,430
+Moon Pair|r|0,470 250,40@ 90,0@- 260,390 -260,390
 Ferry Lines|y|0,420 150,0@ 0,-330 200,300
-The Clock|r|0,470 300,0@ 150,260@ -150,260@ 0,110@ 110,0@ 300,390
-Crossing Guards|m|0,470 0,300~250 0,0 300,130
+The Clock|r|0,470 300,0@ 150,260@ -150,260@ 0,110@- 110,0@- 300,390
+Counter Spin|m|0,470 92,92@ 300,0@- 270,400
 Gyroscope|r|0,470 310,0@ 219,219@ 0,310@ -219,219@ 140,0@-
-Grand Orrery|m|290,430 0,0 170,0@ 0,170@ 0,430~60 340,0`,
+Grand Orrery|m|290,430 0,0 170,0@ 0,170@ 0,430 340,0`,
 // 9
 `The Veil|m|0,470 0,250 270,250 290,0|C 0,0,150
 Foggy Flanks|m|0,470 0,0 0,230 330,300|C 300,0,165
@@ -245,14 +262,27 @@ function mapOf(u, w) {
   const part = MAPS[u - 1].split('\n')[w - 1].split('|');
   const planets = part[2].trim().split(' ').map(t => {
     const m = /^(-?\d+),(-?\d+)(.*)$/.exec(t);
-    return { x: +m[1], y: +m[2], f: m[3] === '!' ? 1 : 0, spin: m[3][0] === '@' ? (m[3] === '@-' ? -1 : 1) : 0, sway: m[3][0] === '~' ? +m[3].slice(1) : 0 };
+    return { x: +m[1], y: +m[2], f: m[3] === '!' ? 1 : 0, spin: m[3][0] === '@' ? (m[3] === '@-' ? -1 : 1) : 0 };
   });
   const things = [];
   let kind = '';
   for (const t of part.slice(3).join(' ').split(' ')) { if (/^[A-Z]$/.test(t)) kind = t; else if (t) things.push([kind, t.split(',').map(Number)]); }
   const sym = part[1], homes = sym === 'v' ? 2 : 1;
   const seats = copies(sym, planets.slice(0, homes).map(p => [p.x, p.y])).length;
+  markUpgrades(planets, homes, sym, u, w);
   return (parsed[key] = { name: part[0], sym, planets, homes, seats, things });
+}
+// Only some planets can be upgraded. It is set on the written planet, so every side gets the same.
+// Home planets can, except on world 7 from the third universe on: there the nearest empty one can instead.
+function markUpgrades(planets, homes, sym, u, w) {
+  const homeUp = !(u > 2 && w === 7), rest = planets.slice(homes);
+  planets.forEach((p, i) => { p.g = i < homes ? (homeUp ? 1 : 0) : p.f || (i - homes + u + w) % 3 === 0 ? 1 : 0; });
+  if (!homeUp) {
+    const h = planets[0], far = p => Math.min(...copies(sym, [[p.x, p.y]]).map(q => Math.hypot(q[0] - h.x, q[1] - h.y)));
+    rest.slice().sort((a, b) => far(a) - far(b))[0].g = 1;
+  } else if (rest.length && !rest.some(p => p.g)) rest[(u + w) % rest.length].g = 1;
+  // and something always stays plain
+  if (planets.every(p => p.g)) rest.filter(p => !p.f).pop().g = 0;
 }
 // the places a point ends up, each with the transform that put it there
 function moveBy(sym, k, x, y) {
@@ -275,16 +305,13 @@ function build(map, hard, flip, fog) {
   const suns = [], homes = [];
   map.planets.forEach((p, i) => {
     for (const q of copies(sym, [[p.x, p.y]])) {
-      const xy = at(q[0], q[1]), s = { x: xy[0], y: xy[1], o: -1, l: 0, h: 0, u: 0, c: -1, a: 0, f: p.f };
+      const xy = at(q[0], q[1]), s = { x: xy[0], y: xy[1], o: -1, l: 0, h: 0, u: 0, c: -1, a: 0, f: p.f, g: p.g };
       if (p.spin) {
-        const d = Math.hypot(q[0], q[1]);
-        s.orb = { c: [cx, cy, d, Math.atan2(q[1], q[0]), (.05 + hard * .05) * p.spin] };
-        if (!X.tracks.some(t => t.length === 3 && Math.abs(t[2] - d) < 3)) X.tracks.push([cx, cy, Math.round(d)]);
+        // everything on one circle turns at the same speed, so the spacing never changes
+        const d = Math.hypot(q[0], q[1]), speed = Math.round((.09 + hard * .04) * p.spin * 1000) / 1000;
+        s.orb = [cx, cy, d, Math.atan2(q[1], q[0]), speed];
+        if (!X.tracks.some(t => Math.abs(t[2] - d) < 3)) X.tracks.push([cx, cy, Math.round(d), speed]);
         X.orbit = 1;
-      }
-      if (p.sway) {
-        const amp = p.sway * (sym === 'm' ? SYM.m[q[2]][0] : q[0] < 0 ? -1 : 1);
-        s.orb = { s: [xy[0], amp] }; X.tracks.push([xy[0] - p.sway, xy[1], xy[0] + p.sway, xy[1]]); X.orbit = 1;
       }
       if (i < map.homes) homes.push(suns.length);
       suns.push(s);
@@ -377,18 +404,29 @@ function route(S, walls, u, gx, gy) {
   return [tx, ty];
 }
 
+// put the moving planets where they belong at time S.t
+function place(S) {
+  for (const s of S.suns) {
+    const o = s.orb;
+    if (!o) continue;
+    const a = o[3] + o[4] * S.t;
+    s.x = o[0] + Math.cos(a) * o[2]; s.y = o[1] + Math.sin(a) * o[2];
+  }
+}
+
 /* ---------- rules ---------- */
 // a light: [x, y, owner, goal x, goal y, goal planet, vx, vy, warp cooldown, planet it circles, id, bounce until]
 const AGGRO = 90, LEASH = 190, BOUNCE = .45;
 function create(n, active, cfg) {
   const seats = Math.max(2, active.length), map = cfg.map || pickMap(1, seats, cfg.neutrals, cfg.seed);
   const m = build(map, cfg.hard || 0, cfg.flip, cfg.fog);
-  const S = { t: 0, n, suns: m.suns, u: [], live: Array(n).fill(false), rate: cfg.rate || 1, boost: cfg.boost || [], limit: cfg.limit || 420, w: null, bot: Array(n).fill(0), seen: Array(n).fill(0), alarm: null, fx: [], fxn: 0, seed: cfg.seed, k: 0, x: m.x };
+  const S = { t: 0, n, suns: m.suns, u: [], live: Array(n).fill(false), rate: cfg.rate || 1, boost: cfg.boost || [], limit: cfg.limit || 420, w: null, bot: Array(n).fill(0), feed: Array(n).fill(0), seen: Array(n).fill(0), st: Array.from({ length: n }, () => ({ taken: 0, up: 0, lost: 0 })), who: active.slice(), hist: [], every: 2, next: 2, alarm: null, fx: [], fxn: 0, seed: cfg.seed, k: 0, x: m.x };
   active.forEach((p, i) => {
     const s = S.suns[m.homes[i]];
     s.o = p; s.l = 1; s.h = HP; S.live[p] = true;
     for (let j = 0; j < 24; j++) spawn(S, p, m.homes[i]);
   });
+  sample(S);
   return S;
 }
 function jitter(S) { S.k = (S.k + 1) % 100000; const a = S.k * 2.39996, r = 8 + (S.k * 37 % 46); return [Math.cos(a) * r, Math.sin(a) * r]; }
@@ -405,6 +443,15 @@ function spawn(S, p, i) {
   S.u.push([(s.x + q[0]) / 2, (s.y + q[1]) / 2, p, q[0], q[1], -1, 0, 0, 0, i, id, 0]);
 }
 const countOf = (S, p) => { let c = 0; for (const u of S.u) if (u[2] === p) c++; return c; };
+// one point of the strength graph: lights plus what each side's planets are worth
+function sample(S) {
+  const v = Array(S.n).fill(0);
+  for (const u of S.u) v[u[2]]++;
+  for (const s of S.suns) if (s.o >= 0) v[s.o] += s.l * CLAIM;
+  S.hist.push(v);
+  // long battles keep every other point, so the record stays small
+  if (S.hist.length > 120) { S.hist = S.hist.filter((x, i) => i % 2 === 0); S.every *= 2; }
+}
 
 // send lights of player p: those circling the planets in a.from, plus those within a.r of (a.x, a.y)
 function order(S, p, a) {
@@ -438,13 +485,13 @@ function arrive(S, u, s) {
   const p = u[2];
   if (s.o === p) {
     if (s.h < HP) { s.h++; return true; }
-    if (s.l < 3) { if (++s.u >= UP[s.l]) { s.l++; s.u = 0; s.a = S.t; } return true; }
+    if (s.g && s.l < 3) { if (++s.u >= UP[s.l]) { s.l++; s.u = 0; s.a = S.t; S.st[p].up++; } return true; }
     return false;
   }
   if (s.o >= 0) { s.u = 0; if (--s.h <= 0) { s.o = -1; s.l = 0; s.h = 0; s.c = -1; s.a = S.t; } return true; }
   if (s.c !== p && s.h > 0) { s.h--; return true; }
   s.c = p;
-  if (++s.h >= claimCost(s)) { s.o = p; s.l = 1; s.h = HP; s.u = 0; s.a = S.t; }
+  if (++s.h >= claimCost(s)) { s.o = p; s.l = 1; s.h = HP; s.u = 0; s.a = S.t; S.st[p].taken++; }
   return true;
 }
 const burst = (S, u) => { S.fx.push([u[0] | 0, u[1] | 0, u[2], ++S.fxn, S.t]); };
@@ -454,13 +501,7 @@ function advance(S, dt) {
   const dead = new Set(), have = Array(S.n).fill(0);
   for (const u of S.u) have[u[2]]++;
   const X = S.x;
-  if (X.orbit) for (const s of S.suns) {
-    if (!s.orb) continue;
-    const ox = s.x, oy = s.y, o = s.orb;
-    if (o.c) { const c = o.c, a = c[3] + c[4] * S.t; s.x = c[0] + Math.cos(a) * c[2]; s.y = c[1] + Math.sin(a) * c[2]; }
-    else s.x = o.s[0] + Math.sin(S.t * .5) * o.s[1];
-    s.dx = s.x - ox; s.dy = s.y - oy;
-  }
+  if (X.orbit) place(S);
   S.suns.forEach((s, i) => {
     if (s.o < 0) return;
     s.p = (s.p || 0) + dt * RATE[s.l] * (s.f ? 1.8 : 1) * S.rate * (1 + (S.boost[s.o] || 0));
@@ -525,7 +566,7 @@ function advance(S, dt) {
       else if (gd < h[2] * 4) { const f = 30 * (1 - gd / (h[2] * 4)) * dt / gd; u[0] += gx * f; u[1] += gy * f; }
     }
     for (const p of blast) if ((u[0] - p[0]) ** 2 + (u[1] - p[1]) ** 2 < p[2] * p[2]) eaten = true;
-    if (eaten) { dead.add(u); burst(S, u); continue; }
+    if (eaten) { dead.add(u); S.st[u[2]].lost++; burst(S, u); continue; }
     if (u[0] < 3) u[0] = 3; else if (u[0] > W - 3) u[0] = W - 3;
     if (u[1] < 3) u[1] = 3; else if (u[1] > H - 3) u[1] = H - 3;
     // walls are solid: slide along instead of passing through
@@ -546,7 +587,7 @@ function advance(S, dt) {
     u[6] = (u[0] - ox) / dt; u[7] = (u[1] - oy) / dt;
     if (Math.abs(u[6]) > 300 || Math.abs(u[7]) > 300) u[6] = u[7] = 0;
     if (u[5] >= 0) {
-      const i = u[5], s = S.suns[i], full = s.o === u[2] && s.h >= HP && s.l >= 3;
+      const i = u[5], s = S.suns[i], full = s.o === u[2] && s.h >= HP && (s.l >= 3 || !s.g);
       if (Math.hypot(s.x - u[0], s.y - u[1]) < sunR(s) * (full ? .3 : .8)) {
         if (arrive(S, u, s)) { dead.add(u); continue; }
         u[5] = -1; u[9] = i; u[11] = S.t + BOUNCE;
@@ -560,7 +601,7 @@ function advance(S, dt) {
     if (dead.has(u)) continue;
     outer: for (const off of [0, 1, 63, 64, 65]) {
       const o = grid.get(key + off); if (!o || !(o.m & ~(1 << u[2]))) continue;
-      for (const v of o) if (v[2] !== u[2] && !dead.has(v) && Math.abs(u[0] - v[0]) < HIT && Math.abs(u[1] - v[1]) < HIT) { dead.add(u); dead.add(v); burst(S, u); break outer; }
+      for (const v of o) if (v[2] !== u[2] && !dead.has(v) && Math.abs(u[0] - v[0]) < HIT && Math.abs(u[1] - v[1]) < HIT) { dead.add(u); dead.add(v); S.st[u[2]].lost++; S.st[v[2]].lost++; burst(S, u); break outer; }
     }
   }
   if (dead.size) S.u = S.u.filter(u => !dead.has(u));
@@ -574,11 +615,30 @@ function advance(S, dt) {
     const best = left.slice().sort((a, b) => score(b) - score(a));
     S.w = score(best[0]) === score(best[1]) ? -1 : best[0];
   }
+  if (S.w !== null) sample(S);
+  else if (S.t >= S.next) { sample(S); S.next += S.every; }
   return S;
 }
 
 /* ---------- computer player ---------- */
-const BRAIN = [null, { every: 5, part: .45, slip: .6, raid: 0 }, { every: 3.4, part: .6, slip: .35, raid: 45 }, { every: 2.2, part: .75, slip: .15, raid: 65 }, { every: 1.9, part: .75, slip: .1, raid: 80, grab: 16 }, { every: 1.6, part: .75, slip: .08, raid: 90, grab: 30 }];
+// feed: how many lights must be waiting on a planet before it is upgraded. open: upgrades home before anything else.
+const BRAIN = [null,
+  { every: 5.2, part: .45, slip: .6, raid: 0, feed: 0, open: 0 },
+  { every: 3.6, part: .6, slip: .35, raid: 45, feed: 32, open: 0 },
+  { every: 2.4, part: .75, slip: .15, raid: 65, feed: 24, open: 20 },
+  { every: 1.9, part: .75, slip: .1, raid: 80, feed: 18, open: 23, grab: 16 },
+  { every: 1.5, part: .75, slip: .05, raid: 90, feed: 20, open: 26, grab: 30 }];
+// lights of player p waiting round each planet, and enemy lights close to it
+function around(S, p) {
+  const force = S.suns.map(() => 0), threat = S.suns.map(() => 0);
+  for (const u of S.u) {
+    if (u[2] === p) { if (u[9] >= 0 && u[5] < 0) force[u[9]]++; }
+    else for (let i = 0; i < S.suns.length; i++) if (Math.abs(u[0] - S.suns[i].x) < 150 && Math.abs(u[1] - S.suns[i].y) < 150) threat[i]++;
+  }
+  return { force, threat };
+}
+const canGrow = (s, p) => s.o === p && s.g && s.l < 3;
+const feedOrder = (S, i) => ({ k: 'go', from: [i], to: i, tx: S.suns[i].x, ty: S.suns[i].y });
 // someone just sent a big group away: hit their emptiest planet from one of ours close by
 function raid(S, p, victim, busy) {
   const guard = S.suns.map(() => 0), force = S.suns.map(() => 0);
@@ -604,6 +664,25 @@ function think(S, p, diff) {
   if (B.raid && al && al.p !== p && S.seen[p] !== al.id && S.t - al.t > 1.4 - level * .22 && S.t - al.t < 3) {
     S.seen[p] = al.id;
     if ((al.id * 37 + p * 53 + S.seed) % 100 < B.raid) { const a = raid(S, p, al.p, al.to); if (a) return a; }
+  }
+  // the opening: while it is quiet, push everything into the first upgrade
+  if (S.t < B.open && S.suns.some(s => canGrow(s, p) && s.l === 1) && S.t >= S.feed[p]) {
+    const i = S.suns.findIndex(s => canGrow(s, p) && s.l === 1);
+    if (i >= 0) {
+      const A = around(S, p);
+      if (A.threat[i] <= 4) {
+        S.feed[p] = S.t + 1.2;
+        S.bot[p] = Math.max(S.bot[p], S.t + 1.3);          // nothing else leaves while it fills
+        return A.force[i] >= 6 ? feedOrder(S, i) : null;
+      }
+    }
+  } else if (B.feed && S.t >= S.feed[p]) {
+    // later on: any quiet planet with lights to spare grows
+    S.feed[p] = S.t + B.every;
+    const A = around(S, p);
+    let best = -1;
+    S.suns.forEach((s, i) => { if (canGrow(s, p) && s.h >= HP && A.threat[i] <= 4 && A.force[i] >= B.feed && (best < 0 || s.l < S.suns[best].l || (s.l === S.suns[best].l && A.force[i] > A.force[best]))) best = i; });
+    if (best >= 0) return feedOrder(S, best);
   }
   if (S.t < S.bot[p]) return null;
   S.bot[p] = S.t + B.every * (.8 + ((S.k * 13 + p * 7) % 10) / 25);
@@ -634,7 +713,7 @@ function think(S, p, diff) {
     if (s.o === p) {
       if (guard > 6) v = 120 + guard;                          // defend
       else if (s.h < HP) v = 55;
-      else if (s.l < 3) v = send >= 14 ? 62 - s.l * 8 : -50;   // upgrade
+      else if (s.g && s.l < 3) v = send >= 14 && level > 1 ? 62 - s.l * 8 : -50;   // upgrade
       else continue;
     } else if (s.o < 0) v = 90 - (claimCost(s) - s.h) * .3 - guard + (send > claimCost(s) - s.h ? 25 : -20) + (s.f ? 12 : 0) + (B.grab || 0);
     else v = (send > s.h + guard + 6 ? 110 : 10) - s.h * .4 - guard - s.l * 4;
@@ -661,23 +740,34 @@ function snapshot(S) {
     if (a[5] >= 0) coming[a[5]][a[2]]++;
   }
   const X = S.x;
-  return { t: Math.round(S.t * 100) / 100, n: S.n, u, w: S.w, live: S.live, limit: S.limit,
-    suns: S.suns.map((s, i) => [s.x | 0, s.y | 0, s.o, s.l, s.h, s.u, s.c, s.f, coming[i]]),
+  const out = { t: Math.round(S.t * 100) / 100, n: S.n, u, w: S.w, live: S.live, limit: S.limit,
+    suns: S.suns.map((s, i) => [s.x | 0, s.y | 0, s.o, s.l, s.h, s.u, s.c, s.f, coming[i], s.g]),
     fx: S.fx.map(f => [f[0], f[1], f[2], f[3]]),
     x: { walls: wallsOf(S).map(w => w.map(Math.round)), wells: X.wells, holes: X.holes, warps: X.warps, winds: X.winds, clouds: X.clouds, pulsars: X.pulsars, tracks: X.tracks, spins: X.spins.map(p => [p[0], p[1], p[2]]), flip: X.flip, fog: X.fog } };
+  // the whole battle record goes out once it is over, so every device can draw the graph
+  if (S.w !== null) out.end = { t: Math.round(S.t), w: S.w, who: S.who, hist: S.hist, st: S.st };
+  return out;
+}
+// what Arcade.ui.report needs, seen from player me
+function battle(end, me, name, color) {
+  const clock = t => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'), my = end.st[me] || { taken: 0, up: 0, lost: 0 };
+  return {
+    series: end.who.map(p => ({ name: name(p), color: color(p), data: end.hist.map(h => h[p]) })),
+    xLabel: '0:00 to ' + clock(end.t), yLabel: 'Strength (lights and planets)',
+    stats: [['Time', clock(end.t)], ['Planets taken', my.taken], ['Upgrades', my.up], ['Lights lost', my.lost]]
+  };
 }
 
 /* ---------- worlds ---------- */
 function worldInfo(u, w) {
   u = clamp(u | 0, 1, UNIVERSES.length); w = clamp(w | 0, 1, WORLDS);
   const map = mapOf(u, w), hard = ((u - 1) * WORLDS + w - 1) / (UNIVERSES.length * WORLDS - 1);
-  const diff = clamp(1 + Math.floor((u - 1) / 4) + (w > 8 ? 1 : 0), 1, 5);
-  return { u, w, name: map.name, foes: map.seats - 1, diff, hard, seed: 4000 + u * 977 + w * 131, map,
-    boost: clamp((hard - .6) * .15, 0, .06), head: u === 1 && w <= 3 ? .35 : 0 };
+  return { u, w, name: map.name, foes: map.seats - 1, hard, seed: 4000 + u * 977 + w * 131, map,
+    head: u === 1 && w <= 3 ? .35 : .08 };
 }
 const flips = u => UNIVERSES[u - 1].has[0] === 'flip', dark = u => UNIVERSES[u - 1].has[0] === 'fog';
 function worldState(u, w) {
-  const c = worldInfo(u, w), n = c.foes + 1, boost = Array(n).fill(c.boost);
+  const c = worldInfo(u, w), n = c.foes + 1, boost = Array(n).fill(0);
   boost[0] = c.head;
   return create(n, [...Array(n).keys()], { map: c.map, seed: c.seed, boost, limit: 600, hard: c.hard, flip: flips(c.u), fog: dark(c.u) });
 }
@@ -698,7 +788,11 @@ function preview(u, w) {
     const dir = v[4] > 0 ? 1 : -1;
     for (let x = v[0] + 70; x < v[0] + v[2] - 40; x += 150) o += head(x, v[1] + v[3] / 2, dir, 0, 22, 'rgba(255,230,120,.75)');
   }
-  for (const t of X.tracks) o += t.length === 3 ? `<circle cx="${t[0]}" cy="${t[1]}" r="${t[2]}" fill="none" stroke="#7ee081" stroke-width="5" stroke-dasharray="6 20" opacity=".55"/>` : `<line x1="${t[0]}" y1="${t[1]}" x2="${t[2]}" y2="${t[3]}" stroke="#7ee081" stroke-width="6" stroke-dasharray="6 20" opacity=".6"/>`;
+  for (const t of X.tracks) {
+    o += `<circle cx="${t[0]}" cy="${t[1]}" r="${t[2]}" fill="none" stroke="#aebbe0" stroke-width="6" opacity=".4"/>`;
+    const way = t[3] > 0 ? 1 : -1;
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + .55; o += head(t[0] + Math.cos(a) * t[2], t[1] + Math.sin(a) * t[2], -Math.sin(a) * way, Math.cos(a) * way, 20, '#aebbe0'); }
+  }
   for (const g of X.wells) {
     const pull = g[3] > 0, c = pull ? '#b085ff' : '#ff9f5a';
     o += `<circle cx="${g[0]}" cy="${g[1]}" r="${g[2] * .6}" fill="${c}" fill-opacity=".1" stroke="${c}" stroke-width="7" stroke-dasharray="20 20"/><circle cx="${g[0]}" cy="${g[1]}" r="18" fill="${c}"/>`;
@@ -713,7 +807,8 @@ function preview(u, w) {
   for (const s of S.suns) {
     if (s.o >= 0) for (let k = 0; k < 3; k++) o += `<ellipse cx="${s.x}" cy="${s.y}" rx="92" ry="34" fill="none" stroke="${C[s.o]}" stroke-width="6" opacity=".7" transform="rotate(${k * 60 + 28} ${s.x} ${s.y})"/>`;
     o += `<circle cx="${s.x}" cy="${s.y}" r="${s.o >= 0 ? 52 : s.f ? 60 : 38}" fill="url(#${id}p${s.o >= 0 ? s.o : 4})"/>`;
-    if (s.f) o += `<circle cx="${s.x}" cy="${s.y}" r="78" fill="none" stroke="#ffc857" stroke-width="12"/>`;
+    if (s.f) o += `<circle cx="${num(s.x)}" cy="${num(s.y)}" r="60" fill="none" stroke="#ffc857" stroke-width="10"/>`;
+    if (s.g) o += `<circle cx="${num(s.x)}" cy="${num(s.y)}" r="76" fill="none" stroke="#e8edff" stroke-width="9"/>`;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">${o}</svg>`;
 }
@@ -729,20 +824,26 @@ Arcade.css(`
 .g-aura-wars .tip{position:absolute;left:12px;right:12px;bottom:12px;padding-right:100px;text-align:center;color:#c9d0e4;font:600 14px system-ui,sans-serif;pointer-events:none}
 .g-aura-wars .all{position:absolute;right:10px;bottom:10px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid #333a4d;background:#12141d;color:#fff;font:700 13px system-ui,sans-serif;cursor:pointer}
 .g-aura-wars canvas{cursor:pointer}
-.g-aura-wars .over{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(4,5,10,.75);padding:20px}
-.g-aura-wars .card{width:100%;max-width:320px;display:grid;gap:10px;text-align:center;color:#fff;background:#12141d;border:1px solid #333a4d;border-radius:16px;padding:22px;font:600 14px system-ui,sans-serif}
-.g-aura-wars .card h3{margin:0;font-size:24px}
+.g-aura-wars .rp{background:rgba(5,6,12,.96)}.g-aura-wars .rp-card,.g-aura-wars .rp-card *{touch-action:pan-y}
+.g-aura-wars .rp-stats{grid-template-columns:1fr 1fr}.g-aura-wars .rp-btns .btn{white-space:nowrap;padding-left:12px;padding-right:12px}
 .g-aura-pick{position:absolute;inset:0;overflow-y:auto;background:#07080d;color:#fff;padding:14px 14px 40px;font-family:system-ui,sans-serif}
 .g-aura-pick .in{max-width:900px;margin:0 auto}
 .g-aura-pick header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.g-aura-pick h2{margin:0;font-size:22px}.g-aura-pick header p{margin:2px 0 0;font-size:13px;color:#9aa3bb}
-.g-aura-pick header button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #333a4d;background:#12141d;color:#fff;font:700 13px system-ui,sans-serif}
+.g-aura-pick h2{margin:0;font-size:22px}.g-aura-pick h4{margin:18px 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#8f97ad}
+.g-aura-pick header p{margin:2px 0 0;font-size:13px;color:#9aa3bb}
+.g-aura-pick header button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #333a4d;background:#12141d;color:#fff;font:700 13px system-ui,sans-serif;cursor:pointer}
 .g-aura-pick .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.g-aura-pick .it{display:flex;flex-direction:column;gap:6px;text-align:left;padding:10px;border-radius:12px;border:1px solid #232838;background:#0e1018;color:#fff;cursor:pointer;font:600 12px/1.35 system-ui,sans-serif;content-visibility:auto;contain-intrinsic-size:auto 250px}
-.g-aura-pick .it:hover{border-color:var(--u)}
+.g-aura-pick .it{display:flex;flex-direction:column;gap:5px;text-align:left;padding:8px 8px 10px;border-radius:12px;border:1px solid #222634;background:#0d0f16;color:#fff;cursor:pointer;font:600 12px/1.35 system-ui,sans-serif}
+.g-aura-pick .it:hover{border-color:#59617a}
 .g-aura-pick .it .map{aspect-ratio:3/4;width:100%;background:#07080d;border-radius:8px}
 .g-aura-pick .it .map svg{width:100%;height:100%;display:block}
-.g-aura-pick .it b{font-size:15px;color:var(--u)}.g-aura-pick .it span{color:#9aa3bb}
+.g-aura-pick .it canvas{display:block;width:100%;aspect-ratio:1;border-radius:8px;background:#04050a}
+.g-aura-pick .it b{font-size:15px}.g-aura-pick .it span{color:#9aa3bb}.g-aura-pick .it span.won{color:#9fd6ae}
+.g-aura-pick .hero{display:block;width:100%;aspect-ratio:16/9;max-height:300px;border-radius:14px;background:#04050a;border:1px solid #222634;object-fit:cover}
+.g-aura-pick .new{margin:12px 0 0;font-size:14px;line-height:1.5;color:#c9d0e4}
+.g-aura-pick .bar{height:6px;border-radius:3px;background:#1b1f2b;overflow:hidden}.g-aura-pick .bar i{display:block;height:100%;background:#cfd6ea}
+.g-aura-pick .prog{margin:0 0 6px;font-size:13px;color:#c9d0e4}
+.g-aura-pick .go{width:100%;margin-top:14px}
 `);
 
 // shared view: draws snapshots and turns drags and taps into orders
@@ -750,7 +851,7 @@ function view(el, opt) {
   const root = document.createElement('div'); root.className = 'g-aura-wars';
   const cv = document.createElement('canvas'), top = document.createElement('div'), left = document.createElement('div'), tip = document.createElement('div'), allBtn = document.createElement('button');
   top.className = 'top'; tip.className = 'tip'; allBtn.className = 'all'; allBtn.type = 'button'; allBtn.textContent = 'Select all';
-  tip.textContent = 'Drag to draw a circle round your lights, then tap where they go. Tap your planet twice to upgrade it.';
+  tip.textContent = 'Drag to draw a circle round your lights, then tap where they go. Tap a ringed planet twice to upgrade it.';
   top.append(left); root.append(cv, top, tip, allBtn); el.append(root);
   const g = cv.getContext('2d'), back = document.createElement('canvas'), TAU = Math.PI * 2;
   let snap = null, at = 0, w = 0, h = 0, dpr = 1, sc = 1, ox = 0, oy = 0, flip = false, wide = false;
@@ -816,6 +917,7 @@ function view(el, opt) {
   const toMap = (px, py) => { let x = wide ? (py - oy) / sc : (px - ox) / sc, y = wide ? H - (px - ox) / sc : (py - oy) / sc; if (flip) { x = W - x; y = H - y; } return [x, y]; };
   const pos = e => { const r = root.getBoundingClientRect(); return toMap(e.clientX - r.left, e.clientY - r.top); };
   const radius = s => sunR({ l: s[3], f: s[7] });
+  const upRing = s => radius(s) + 13;                       // the ring that marks a planet you can upgrade
 
   /* --- choosing --- */
   const planetAt = (x, y) => { let best = -1, near = 1e9; snap.suns.forEach((s, i) => { const d = Math.hypot(s[0] - x, s[1] - y); if (d < radius(s) + 34 && d < near) { near = d; best = i; } }); return best; };
@@ -923,10 +1025,14 @@ function view(el, opt) {
         line(x - dir * 52, y, x - dir * 14, y, 'rgba(255,224,102,.14)', 3);
       }
     }
-    // the paths moving planets follow
+    // the circles moving planets ride, with arrow heads running round at the same speed
     for (const k of X.tracks) {
-      if (k.length === 3) ringAt(k[0], k[1], k[2], 'rgba(126,224,129,.22)', 1.5, [3, 9]);
-      else { g.setLineDash([3, 9]); line(k[0], k[1], k[2], k[3], 'rgba(126,224,129,.3)', 1.5); g.setLineDash([]); }
+      ringAt(k[0], k[1], k[2], 'rgba(174,187,224,.26)', 1.5);
+      const way = k[3] > 0 ? 1 : -1, n = Math.max(6, Math.round(k[2] / 24));
+      for (let i = 0; i < n; i++) {
+        const a = i / n * TAU + t * k[3], x = k[0] + Math.cos(a) * k[2], y = k[1] + Math.sin(a) * k[2], dx = -Math.sin(a) * way, dy = Math.cos(a) * way;
+        line(x - dx * 9 - dy * 8, y - dy * 9 + dx * 8, x, y, 'rgba(174,187,224,.5)', 1.5); line(x, y, x - dx * 9 + dy * 8, y - dy * 9 - dx * 8, 'rgba(174,187,224,.5)', 1.5);
+      }
     }
     for (const q of X.spins) ringAt(q[0], q[1], q[2] / 2, 'rgba(255,107,94,.25)', 1.5, [4, 9]);
     const turn = X.flip && Math.floor(t / X.flip) % 2 ? -1 : 1;
@@ -999,10 +1105,10 @@ function view(el, opt) {
       g.globalAlpha = hidden[i] ? .35 : 1;
       g.drawImage(planetSprite(o, i), p[0] - body * 2, p[1] - body * 2, body * 4, body * 4);
       g.globalAlpha = 1;
-      if (s[7]) { ringAt(s[0], s[1], rad + 8, '#ffd36a', Math.max(2, 5 * sc), [18, 6], 0); }
+      if (s[7]) ringAt(s[0], s[1], body / sc + 3, '#ffd36a', Math.max(2, 5 * sc));
+      if (s[9]) ringAt(s[0], s[1], upRing(s), o < 0 ? 'rgba(232,237,255,.8)' : tone(c, .45), Math.max(2, 4.5 * sc));
       if (hidden[i]) return;
       if (o < 0) {
-        ringAt(s[0], s[1], rad, 'rgba(160,172,205,.4)', 1.5, [5, 6]);
         if (s[4] > 0) { g.strokeStyle = col(s[6]); g.lineWidth = Math.max(3, 8 * sc); g.beginPath(); g.arc(p[0], p[1], rad * sc, -1.57, -1.57 + TAU * s[4] / claimCost({ f: s[7] })); g.stroke(); }
       }
     });
@@ -1046,13 +1152,14 @@ function view(el, opt) {
       if (choice.area && !(drag && drag.moved)) ringAt(choice.area.x, choice.area.y, choice.area.r, 'rgba(255,255,255,.6)', 1.5, [6, 6], -now / 40);
     }
 
-    // level dots under each planet, and a ring that fills as you feed it
+    // damage, upgrade progress along the ring, and level dots under planets that can grow
     snap.suns.forEach((s, i) => {
       if (hidden[i] || s[2] < 0) return;
-      const p = toScreen(s[0], s[1]), o = s[2], rad = radius(s), c = tone(col(o), .35), r = (rad + 9) * sc;
-      const arc = (f, color, width) => { g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round'; g.beginPath(); g.arc(p[0], p[1], r, -1.571, -1.571 + TAU * clamp(f, .001, 1)); g.stroke(); g.lineCap = 'butt'; };
-      if (s[4] < HP) { arc(1, 'rgba(255,255,255,.12)', 3); arc(s[4] / HP, '#ff9a3d', 3); }
-      else if (s[3] < 3 && s[5] > 0) { arc(1, 'rgba(255,255,255,.12)', 3); arc(s[5] / UP[s[3]], c, 3); }
+      const p = toScreen(s[0], s[1]), o = s[2], rad = radius(s), c = tone(col(o), .35);
+      const arc = (r, f, color, width) => { g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round'; g.beginPath(); g.arc(p[0], p[1], r * sc, -1.571, -1.571 + TAU * clamp(f, .001, 1)); g.stroke(); g.lineCap = 'butt'; };
+      if (s[4] < HP) { arc(rad + 5, 1, 'rgba(255,255,255,.12)', 3); arc(rad + 5, s[4] / HP, '#ff9a3d', 3); }
+      if (!s[9]) return;
+      if (s[3] < 3 && s[5] > 0) arc(upRing(s), s[5] / UP[s[3]], '#fff', Math.max(3, 7 * sc));
       const y = p[1] + (rad + 34) * sc, gap = Math.max(9, 17 * sc), dr = Math.max(2.5, 5 * sc);
       for (let k = 0; k < 3; k++) {
         g.beginPath(); g.arc(p[0] + (k - 1) * gap, y, dr, 0, TAU);
@@ -1090,61 +1197,203 @@ function view(el, opt) {
 
 // online and vs computer: the host runs the rules, this only draws
 function mount(el, ctx) {
-  let sound = null;
+  let sound = null, wait = 0, report = null, told = false;
   const v = view(el, { me: () => ctx.me, colors: ctx.players.map(p => p.color), name: p => ctx.name(p), sfx: n => ctx.sfx(n), send: a => ctx.send(a) });
   ctx.onState(s => {
     const owners = s.suns.map(x => x[2]).join();
     if (sound !== null && owners !== sound) ctx.sfx('pop');
     sound = owners; v.push(s);
+    if (!s.end || told) return;
+    told = true;
+    const end = s.end;
+    // a moment to see the last planet fall, then the graph; Continue shows the Rematch card under it
+    wait = setTimeout(() => {
+      report = Arcade.ui.report(v.root, Object.assign(battle(end, ctx.me, p => p === ctx.me ? 'You' : ctx.name(p), p => ctx.players[p].color), {
+        title: end.w === ctx.me ? 'You win' : end.w < 0 ? 'Nobody came out ahead' : ctx.name(end.w) + ' wins',
+        buttons: [{ label: 'Continue', primary: true, onClick: () => report.close() }]
+      }));
+    }, 900);
   });
   ctx.onResize(v.resize);
-  return v;
+  return { destroy() { clearTimeout(wait); if (report) report.close(); v.destroy(); } };
 }
 
-// the universes: pick one, then pick any world in it
+/* ---------- galaxies ---------- */
+// one real kind of galaxy per universe, drawn from thousands of small stars
+const GALAXY = [
+  { kind: 'spiral', arms: 2, wind: 3.4, tilt: .72, rot: -.45 },
+  { kind: 'edge', tilt: .13, rot: -.32 },
+  { kind: 'elliptical', tilt: .68, rot: .5 },
+  { kind: 'wheel', tilt: .74, rot: .25 },
+  { kind: 'sombrero', tilt: .24, rot: -.1 },
+  { kind: 'merger', tilt: .78, rot: .15 },
+  { kind: 'barred', arms: 2, wind: 2.5, tilt: .7, rot: .55 },
+  { kind: 'hoag', tilt: .86, rot: -.3 },
+  { kind: 'irregular', tilt: .8, rot: .2 },
+  { kind: 'spiral', arms: 4, wind: 2.2, tilt: .93, rot: .1 },
+  { kind: 'lens', tilt: .46, rot: .42 },
+  { kind: 'spiral', arms: 3, wind: 5, tilt: .8, rot: -.9 },
+  { kind: 'spiral', arms: 5, wind: 2.8, tilt: .55, rot: -.2, dim: .55 },
+  { kind: 'polar', tilt: .3, rot: .2 },
+  { kind: 'cigar', tilt: .3, rot: -.75 }
+];
+function galaxy(cv, n, w, h) {
+  const G = GALAXY[n], R = rng(900 + n * 37), x = cv.getContext('2d'), TAU = Math.PI * 2;
+  const k = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = w * k; cv.height = h * k; x.scale(k, k);
+  x.fillStyle = '#04050a'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h / 260; i++) { const b = R(); x.fillStyle = 'rgba(220,228,255,' + (.1 + b * b * b * .75).toFixed(2) + ')'; x.fillRect(R() * w, R() * h, b > .97 ? 1.6 : .8, b > .97 ? 1.6 : .8); }
+  const r = Math.min(w * .47, h * (G.kind === 'edge' || G.kind === 'cigar' ? .9 : .62)), dim = G.dim || 1;
+  const WARM = '255,226,184', BLUE = '176,200,255', WHITE = '236,238,248', PINK = '236,150,160', DUST = '28,18,14', RED = '200,96,70';
+  const bell = () => (R() + R() + R() - 1.5) / 1.5;
+  const star = (px, py, c, a, s) => { x.fillStyle = 'rgba(' + c + ',' + (a * dim).toFixed(2) + ')'; s = s || .6 + R() * R() * 1.1; x.fillRect(px - s / 2, py - s / 2, s, s); };
+  // a soft round patch of light (or of dust)
+  const haze = (px, py, rad, c, a, sq) => {
+    x.save(); x.translate(px, py); x.scale(1, sq || 1);
+    const q = x.createRadialGradient(0, 0, 0, 0, 0, rad);
+    q.addColorStop(0, 'rgba(' + c + ',' + (a * dim) + ')'); q.addColorStop(.45, 'rgba(' + c + ',' + (a * dim * .4) + ')'); q.addColorStop(1, 'rgba(' + c + ',0)');
+    x.fillStyle = q; x.beginPath(); x.arc(0, 0, rad, 0, TAU); x.fill(); x.restore();
+  };
+  const cloud = (count, px, py, sx, sy, c, a) => { for (let i = 0; i < count; i++) star(px + bell() * sx, py + bell() * sy, c, a * (.4 + R() * .6)); };
+  const ring = (count, rad, wide, c, a, from, to) => { for (let i = 0; i < count; i++) { const t = from + R() * (to - from), d = rad + bell() * wide; star(Math.cos(t) * d, Math.sin(t) * d, c, a * (.4 + R() * .6)); } };
+  const spiral = (arms, wind, start, size) => {
+    for (let arm = 0; arm < arms; arm++) {
+      const base = arm / arms * TAU;
+      for (let i = 0; i < 2600 / arms * 2; i++) {
+        const t = Math.pow(R(), .85), d = (start + t * (1 - start)) * size, a = base + t * wind + bell() * (.5 - t * .22);
+        star(Math.cos(a) * d + bell() * size * .03, Math.sin(a) * d + bell() * size * .03, t < .22 ? WARM : R() < .6 ? BLUE : WHITE, .85 * (1 - t * .55));
+      }
+      for (let i = 0; i < 34; i++) { const t = i / 34, d = (start + t * (1 - start)) * size, a = base + t * wind; haze(Math.cos(a) * d, Math.sin(a) * d, size * .13, BLUE, .09 * (1 - t * .6)); haze(Math.cos(a - .24) * d, Math.sin(a - .24) * d, size * .055, DUST, .4 * (1 - t)); }
+      for (let i = 0; i < 7; i++) { const t = .25 + R() * .65, d = (start + t * (1 - start)) * size, a = base + t * wind + bell() * .2; haze(Math.cos(a) * d, Math.sin(a) * d, size * .035, PINK, .75); }
+    }
+  };
+  x.save(); x.translate(w / 2, h / 2); x.rotate(G.rot); x.scale(1, G.tilt);
+  const core = (s, a) => { haze(0, 0, r * s * 2.4, WARM, a * .45); haze(0, 0, r * s, WARM, a); haze(0, 0, r * s * .4, '255,246,230', a); cloud(500, 0, 0, r * s * 1.4, r * s * 1.4, WARM, .8); };
+  if (G.kind === 'spiral') { haze(0, 0, r, BLUE, .16); cloud(900, 0, 0, r, r, WHITE, .4); spiral(G.arms, G.wind, .07, r); core(.2, .95); }
+  else if (G.kind === 'barred') {
+    haze(0, 0, r, BLUE, .15); spiral(2, G.wind, .36, r);
+    haze(0, 0, r * .46, WARM, .75, .3); cloud(1100, 0, 0, r * .42, r * .08, WARM, .8); core(.15, .95);
+  } else if (G.kind === 'elliptical') {
+    haze(0, 0, r, WARM, .55); haze(0, 0, r * .55, WARM, .55); haze(0, 0, r * .16, '255,246,230', .95);
+    for (let i = 0; i < 4200; i++) { const d = Math.pow(R(), 1.9) * r, a = R() * TAU; star(Math.cos(a) * d, Math.sin(a) * d, R() < .85 ? WARM : WHITE, .75 * (1 - d / r * .7)); }
+  } else if (G.kind === 'wheel') {
+    haze(0, 0, r, BLUE, .1); ring(2600, r * .84, r * .11, BLUE, .9, 0, TAU);
+    for (let i = 0; i < 26; i++) { const a = R() * TAU; haze(Math.cos(a) * r * .84, Math.sin(a) * r * .84, r * .06, i % 3 ? BLUE : PINK, .65); }
+    for (let s = 0; s < 9; s++) { const a = s / 9 * TAU + R() * .3; for (let i = 0; i < 130; i++) { const t = R(), d = r * (.2 + t * .62), b = a + t * .5 + bell() * .06; star(Math.cos(b) * d, Math.sin(b) * d, WHITE, .5); } }
+    ring(600, r * .28, r * .05, WARM, .8, 0, TAU); core(.12, .95);
+  } else if (G.kind === 'hoag') {
+    ring(2800, r * .8, r * .13, BLUE, .85, 0, TAU);
+    for (let i = 0; i < 60; i++) { const a = i / 60 * TAU; haze(Math.cos(a) * r * .8, Math.sin(a) * r * .8, r * .1, BLUE, .11); }
+    core(.17, 1);
+  } else if (G.kind === 'edge') {
+    x.scale(1, 1 / G.tilt);
+    haze(0, 0, r, WHITE, .35, .13); haze(0, 0, r * .42, WARM, .85, .52);
+    for (let i = 0; i < 4200; i++) { const px = bell() * r * 1.15; star(px, bell() * r * .1 * (1.1 - Math.abs(px) / r), Math.abs(px) < r * .4 ? WARM : R() < .4 ? BLUE : WHITE, .75); }
+    for (let i = 0; i < 90; i++) { const px = (R() - .5) * r * 1.7; haze(px, bell() * r * .012 + r * .008, r * (.05 + R() * .06), DUST, .8, .3); }
+    haze(0, -r * .045, r * .13, '255,246,230', .8, .5);
+  } else if (G.kind === 'sombrero') {
+    x.scale(1, 1 / G.tilt);
+    haze(0, 0, r * .85, WARM, .5, .6); haze(0, -r * .03, r * .4, '255,240,214', .9, .75); cloud(1500, 0, -r * .03, r * .45, r * .3, WARM, .6);
+    x.save(); x.scale(1, .2);
+    ring(2400, r * .9, r * .07, WHITE, .8, 0, TAU);
+    x.strokeStyle = 'rgba(24,15,12,.92)'; x.lineWidth = r * .13; x.beginPath(); x.arc(0, 0, r * .76, .02, Math.PI - .02); x.stroke();
+    x.restore();
+  } else if (G.kind === 'merger') {
+    for (const side of [1, -1]) {
+      for (let i = 0; i < 900; i++) { const t = R(), a = (side > 0 ? 0 : Math.PI) - t * 3.1, d = r * (.2 + t * .75); star(Math.cos(a) * d + side * r * .06 + bell() * r * .05, Math.sin(a) * d + bell() * r * .05, R() < .65 ? BLUE : WHITE, .85 * (1 - t * .6)); if (i % 40 === 0) haze(Math.cos(a) * d + side * r * .06, Math.sin(a) * d, r * .11, BLUE, .16); }
+    }
+    for (const c of [[.2, .06, .17], [-.2, -.08, .13]]) { haze(c[0] * r, c[1] * r, r * c[2] * 2.2, WARM, .4); haze(c[0] * r, c[1] * r, r * c[2], '255,240,214', .95); cloud(600, c[0] * r, c[1] * r, r * c[2] * 1.6, r * c[2] * 1.6, WARM, .75); }
+    for (let i = 0; i < 12; i++) haze(bell() * r * .22, bell() * r * .18, r * .04, PINK, .7);
+    for (let i = 0; i < 20; i++) haze((i / 20 - .5) * r * .3, (i / 20 - .5) * r * .12, r * .05, DUST, .45);
+  } else if (G.kind === 'irregular') {
+    for (const c of [[-.2, .05, .55, .3], [.28, -.14, .3, .26], [.05, .2, .35, .2], [-.5, -.2, .18, .14]]) { haze(c[0] * r, c[1] * r, r * c[2], BLUE, .3); cloud(900, c[0] * r, c[1] * r, r * c[2], r * c[3], BLUE, .75); }
+    cloud(700, -r * .15, r * .03, r * .4, r * .1, WARM, .7);
+    for (let i = 0; i < 18; i++) haze(bell() * r * .7, bell() * r * .4, r * (.03 + R() * .05), PINK, .8);
+    for (let i = 0; i < 14; i++) haze(bell() * r * .5, bell() * r * .3, r * .07, DUST, .5);
+  } else if (G.kind === 'lens') {
+    haze(0, 0, r, WARM, .42); haze(0, 0, r * .82, WHITE, .3);
+    for (let i = 0; i < 2600; i++) { const d = Math.sqrt(R()) * r * .9, a = R() * TAU; star(Math.cos(a) * d, Math.sin(a) * d, WARM, .45 * (1 - d / r * .6)); }
+    x.strokeStyle = 'rgba(30,20,15,.55)'; x.lineWidth = r * .05; x.beginPath(); x.arc(0, 0, r * .56, 0, TAU); x.stroke();
+    ring(700, r * .7, r * .04, WHITE, .65, 0, TAU); core(.24, .95);
+  } else if (G.kind === 'polar') {
+    // a flat old galaxy with a second ring standing across it
+    x.scale(1, 1 / G.tilt);
+    const loop = (from, to) => { x.save(); x.rotate(1.45); x.scale(1, .27); ring(1500, r * .72, r * .06, BLUE, .85, from, to); for (let i = 0; i < 40; i++) { const a = from + (to - from) * i / 40; haze(Math.cos(a) * r * .72, Math.sin(a) * r * .72, r * .09, BLUE, .14); } x.restore(); };
+    loop(Math.PI, TAU);
+    haze(0, 0, r * .55, WARM, .7, .3); cloud(1600, 0, 0, r * .55, r * .1, WARM, .7); haze(0, 0, r * .15, '255,246,230', .95, .7);
+    loop(0, Math.PI);
+  } else {
+    x.scale(1, 1 / G.tilt);
+    for (const way of [1, -1]) for (let i = 0; i < 34; i++) { const t = R(), px = bell() * r * .3, py = way * t * r * .5; haze(px + bell() * r * .06, py, r * (.04 + R() * .07) * (1 - t * .4), RED, .4 * (1 - t * .6)); cloud(14, px * (1 + t), py, r * .05, r * .08, RED, .8); }
+    haze(0, 0, r * .85, WHITE, .35, .25); cloud(3000, 0, 0, r * .9, r * .14, WHITE, .7); cloud(500, 0, 0, r * .3, r * .08, BLUE, .9);
+    for (let i = 0; i < 40; i++) haze(bell() * r * .6, bell() * r * .07, r * (.03 + R() * .06), DUST, .75);
+    haze(r * .05, 0, r * .16, '255,244,224', .75, .6);
+  }
+  x.restore();
+}
+
+// the universes: each is a galaxy; tap one for its overview, then pick any world
 function campaign(el, ctx) {
   const COLORS = ['#4fc3ff', '#ff6b5e', '#ffd23f', '#7ee081'];
   const pick = document.createElement('div'); pick.className = 'g-aura-pick';
   el.append(pick);
   let v = null, S = null, timer = 0, how = null, at = null, scroll = 0;
-  const stars = () => ctx.save.get('stars', {}) || {};
-  const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
-  const card = (color, art, title, line, fn) => {
-    const b = mk('button', '', 'it'); b.type = 'button'; b.style.setProperty('--u', color);
-    const m = mk('div', '', 'map');
-    Arcade.ui.lazy(m, () => { m.innerHTML = art(); });
-    b.append(m, mk('b', title), mk('span', line)); b.onclick = () => { ctx.sfx('tap'); fn(); };
-    return b;
+  // worlds won: 'universe-world' -> hardest bot beaten there (older saves only say that it was won)
+  const wins = () => {
+    const out = {}, old = ctx.save.get('stars', {}) || {}, won = ctx.save.get('won', {}) || {};
+    for (const k in old) out[k] = 1;
+    for (const k in won) out[k] = won[k];
+    return out;
   };
+  const wonIn = (have, u) => Object.keys(have).filter(k => +k.split('-')[0] === u).length;
+  const level = () => clamp(ctx.save.get('diff', 3) | 0 || 3, 1, 5);
+  const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+  const button = (cls, fn) => { const b = mk('button', '', cls); b.type = 'button'; b.onclick = () => { ctx.sfx('tap'); fn(); }; return b; };
+  const meter = f => { const b = mk('div', '', 'bar'), i = mk('i'); i.style.width = Math.round(f * 100) + '%'; b.append(i); return b; };
   function screen(title, sub, backFn) {
     pick.textContent = '';
-    const inn = mk('div', '', 'in'), head = mk('header'), t = mk('div'), list = mk('div', '', 'list');
-    if (backFn) { const b = mk('button', 'Universes'); b.onclick = () => { ctx.sfx('tap'); backFn(); }; head.append(b); }
-    t.append(mk('h2', title), mk('p', sub)); head.append(t); inn.append(head, list); pick.append(inn);
-    return list;
+    const inn = mk('div', '', 'in'), head = mk('header'), t = mk('div');
+    if (backFn) { const b = button('', backFn); b.textContent = 'Universes'; head.append(b); }
+    t.append(mk('h2', title), mk('p', sub)); head.append(t); inn.append(head); pick.append(inn);
+    return inn;
   }
   function universes() {
-    const have = stars(), total = Object.keys(have).length;
-    const list = screen('Universes', total + ' of ' + UNIVERSES.length * WORLDS + ' worlds won. Each universe is harder than the last.');
+    const have = wins(), inn = screen('Universes', Object.keys(have).length + ' of ' + UNIVERSES.length * WORLDS + ' worlds won'), list = mk('div', '', 'list');
     UNIVERSES.forEach((U, i) => {
-      const won = Object.keys(have).filter(k => +k.split('-')[0] === i + 1).length;
-      list.append(card(U.color, () => preview(i + 1, 6), (i + 1) + '. ' + U.name, U.note + ' · ' + won + '/' + WORLDS, () => { scroll = pick.scrollTop; worlds(i + 1); }));
+      const won = wonIn(have, i + 1), b = button('it', () => { scroll = pick.scrollTop; overview(i + 1); }), c = mk('canvas');
+      Arcade.ui.lazy(c, () => galaxy(c, i, 200, 200));
+      b.append(c, mk('b', U.name), mk('span', won + ' of ' + WORLDS + ' won'), meter(won / WORLDS));
+      list.append(b);
     });
+    inn.append(list);
     pick.scrollTop = scroll;
   }
-  function worlds(u) {
-    const U = UNIVERSES[u - 1], have = stars(), list = screen(U.name, U.note + '. Pick any world.', universes);
+  function overview(u) {
+    const U = UNIVERSES[u - 1], have = wins(), won = wonIn(have, u);
+    const inn = screen(U.name, 'Universe ' + u + ' of ' + UNIVERSES.length + '. ' + U.note + '.', universes);
+    const hero = mk('canvas', '', 'hero'); galaxy(hero, u - 1, 640, 360);
+    inn.append(hero, mk('h4', 'What is here'), mk('p', NEW[u - 1], 'new'), mk('h4', 'Your progress'), mk('p', won + ' of ' + WORLDS + ' worlds won', 'prog'), meter(won / WORLDS));
+    inn.append(mk('h4', 'Bot difficulty'), Arcade.ui.diffPicker(level(), d => ctx.save.set('diff', d)));
+    let next = 1;
+    while (next < WORLDS && have[u + '-' + next]) next++;
+    const go = button('btn primary lg go', () => start(u, next)); go.textContent = 'Play world ' + next + ': ' + worldInfo(u, next).name;
+    const list = mk('div', '', 'list');
     for (let w = 1; w <= WORLDS; w++) {
-      const c = worldInfo(u, w), n = have[u + '-' + w] || 0;
-      list.append(card(U.color, () => preview(u, w), w + '. ' + c.name, (c.foes === 1 ? '1 rival' : c.foes + ' rivals') + ' · ' + Arcade.DIFFS[c.diff - 1] + (n ? ' · ' + n + (n === 1 ? ' star' : ' stars') : ''), () => start(u, w)));
+      const c = worldInfo(u, w), best = have[u + '-' + w], b = button('it', () => start(u, w)), m = mk('div', '', 'map');
+      Arcade.ui.lazy(m, () => { m.innerHTML = preview(u, w); });
+      b.append(m, mk('b', w + '. ' + c.name), mk('span', c.foes === 1 ? '1 rival' : c.foes + ' rivals'));
+      b.append(best ? mk('span', 'Won on ' + Arcade.DIFFS[best - 1], 'won') : mk('span', 'Not won yet'));
+      list.append(b);
     }
+    inn.append(go, mk('h4', 'Worlds'), list);
     pick.scrollTop = 0;
   }
   function stop() { clearInterval(timer); timer = 0; if (v) v.destroy(); v = null; }
-  function leave() { stop(); pick.style.display = ''; worlds(at.u); }
+  function leave() { stop(); pick.style.display = ''; overview(at.u); }
   function start(u, w) {
-    stop(); at = { u, w }; pick.style.display = 'none';
-    const c = worldInfo(u, w); S = worldState(u, w);
+    const diff = level();
+    stop(); at = { u, w, diff }; pick.style.display = 'none';
+    S = worldState(u, w);
     v = view(el, { me: () => 0, tint: UNIVERSES[u - 1].color, colors: COLORS, name: () => 'Rival', sfx: x => ctx.sfx(x), send: a => { order(S, 0, a); } });
     const btn = mk('button', UNIVERSES[u - 1].name + ' ' + w + '  ·  Back'); btn.onclick = leave; v.left.append(btn);
     if (u > 1) v.tip.textContent = UNIVERSES[u - 1].note;
@@ -1154,7 +1403,7 @@ function campaign(el, ctx) {
       const now = performance.now(); acc += Math.min(.1, (now - last) / 1000); last = now;
       if (document.hidden || el.querySelector('.howto')) { acc = 0; return; }
       while (acc >= DT) {
-        for (let p = 1; p < S.n; p++) { const a = think(S, p, c.diff); if (a) order(S, p, a); }
+        for (let p = 1; p < S.n; p++) { const a = think(S, p, diff); if (a) order(S, p, a); }
         advance(S, DT); acc -= DT;
       }
       const o = S.suns.map(x => x.o).join(); if (owners && o !== owners) ctx.sfx('pop'); owners = o;
@@ -1165,24 +1414,23 @@ function campaign(el, ctx) {
   }
   function finish() {
     clearInterval(timer); timer = 0;
-    const { u, w } = at, won = S.w === 0, secs = Math.round(S.t), got = !won ? 0 : secs < 150 ? 3 : secs < 300 ? 2 : 1;
+    const { u, w, diff } = at, won = S.w === 0;
     if (won) {
-      const have = stars(); have[u + '-' + w] = Math.max(have[u + '-' + w] || 0, got); ctx.save.set('stars', have);
+      const have = wins(); have[u + '-' + w] = Math.max(have[u + '-' + w] || 0, diff); ctx.save.set('won', have);
       ctx.best.set(Object.keys(have).length);
     }
     ctx.sfx(won ? 'win' : 'lose');
-    const o = mk('div', '', 'over'), box = mk('div', '', 'card'); o.append(box);
-    box.append(mk('h3', won ? 'World won' : 'Overrun'), mk('div', won ? secs + ' seconds · ' + got + (got === 1 ? ' star' : ' stars') : 'Take empty planets early, then upgrade.'));
-    const add = (label, fn) => { const b = mk('button', label, 'btn'); b.onclick = fn; box.append(b); };
-    const next = w < WORLDS ? [u, w + 1] : u < UNIVERSES.length ? [u + 1, 1] : null;
-    if (won && next) add('Next world', () => start(next[0], next[1]));
-    add(won ? 'Replay' : 'Try again', () => start(u, w)); add('Worlds', leave);
-    v.root.append(o);
+    const next = w < WORLDS ? [u, w + 1] : u < UNIVERSES.length ? [u + 1, 1] : null, buttons = [];
+    if (won && next) buttons.push({ label: 'Next world', primary: true, onClick: () => start(next[0], next[1]) });
+    buttons.push({ label: won ? 'Replay' : 'Try again', primary: !won, onClick: () => start(u, w) }, { label: 'Overview', onClick: leave });
+    Arcade.ui.report(v.root, Object.assign(battle(snapshot(S).end, 0, p => p === 0 ? 'You' : S.n > 2 ? 'Rival ' + p : 'Rival', p => COLORS[p]), {
+      title: won ? 'World won' : 'Overrun', sub: worldInfo(u, w).name + ' · ' + Arcade.DIFFS[diff - 1] + ' bots', buttons
+    }));
   }
   universes();
-  how = Arcade.ui.howTo(el, { title: 'How to play', key: 'aura-wars-3', steps: ['Drag to draw a circle round some lights, then tap where they should go. Double tap sends everything.', 'Tap your planet twice to push its lights in and upgrade it. The dots under it are its level, the ring is how close the next one is.', 'Send lights into a grey planet to claim it, or into an enemy planet to break it.', 'Two enemy lights that touch both disappear. Leave a planet empty and the rivals may hit it.'] });
+  how = Arcade.ui.howTo(el, { title: 'How to play', key: 'aura-wars-4', steps: ['Drag to draw a circle round some lights, then tap where they should go. Double tap sends everything.', 'Planets with a ring can be upgraded. Tap yours twice to push its lights in. The ring fills up, and the dots under it are its level.', 'Send lights into a grey planet to claim it, or into an enemy planet to break it.', 'Two enemy lights that touch both disappear. Leave a planet empty and the rivals may hit it.'] });
   ctx.onResize(() => { if (v) v.resize(); });
-  return { destroy() { stop(); if (how) how.close(); pick.remove(); }, start, state: () => S };
+  return { destroy() { stop(); if (how) how.close(); pick.remove(); }, start, overview, state: () => S };
 }
 
 function cover() {
@@ -1198,7 +1446,7 @@ Arcade.register({
   id: 'aura-wars',
   title: 'Aura Wars',
   tagline: 'Swarm of lights. Take every planet.',
-  how: 'Draw a circle round your lights, then tap where they go. Tap your planet twice to upgrade it. Claim grey planets and wipe out the other colors.',
+  how: 'Draw a circle round your lights, then tap where they go. Tap a ringed planet twice to upgrade it. Claim grey planets and wipe out the other colors.',
   colors: ['#2b8fd6', '#0a1020'],
   cat: 'arcade',
   kind: 'realtime',
@@ -1232,6 +1480,6 @@ Arcade.register({
     if (s.w === null) return null;
     return { winner: s.w < 0 ? null : s.w, draw: s.w < 0, text: s.w < 0 ? 'Nobody came out ahead' : 'Planets taken in ' + Math.round(s.t) + ' seconds' };
   },
-  sim: { orbitPoint, create, order, advance, think, snapshot, mapOf, pickMap, worldInfo, worldState, wallsOf, preview, segDist, UNIVERSES, WORLDS, CEILING }
+  sim: { orbitPoint, place, battle, GALAXY, BRAIN, create, order, advance, think, snapshot, mapOf, pickMap, worldInfo, worldState, wallsOf, preview, segDist, UNIVERSES, WORLDS, CEILING }
 });
 })();

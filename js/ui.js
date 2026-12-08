@@ -75,13 +75,13 @@
   const CATS = A.CATS = [['all', 'All'], ['party', 'Party'], ['cards', 'Cards'], ['dice', 'Dice'], ['puzzle', 'Puzzle'], ['classic', 'Classic'], ['arcade', 'Arcade']];
   const CLASSICS = ['four-in-a-row', 'reversi', 'checkers', 'dots-and-boxes'];
   A.catOf = g => {
-    if (g.cat && CATS.some(c => c[0] === g.cat && c[0] !== 'all')) return g.cat;
+    if (typeof g.cat === 'string' && g.cat && g.cat !== 'all') return g.cat;
     if (g.link) return 'puzzle';
     if (CLASSICS.includes(g.id)) return 'classic';
     if (g.kind === 'solo') return 'puzzle';
     return g.modes && g.modes.includes('party') ? 'party' : 'puzzle';
   };
-  const catLabel = id => (CATS.find(c => c[0] === id) || [0, id])[1];
+  const catLabel = A.catLabel = id => (CATS.find(c => c[0] === id) || [0, id.charAt(0).toUpperCase() + id.slice(1)])[1];
   let io = null;
   U.lazy = (el, fn) => {
     if (!('IntersectionObserver' in window)) { fn(); return; }
@@ -97,7 +97,8 @@
     input.addEventListener('input', () => { st.q = input.value; onChange(); });
     const chips = h('div', { class: 'gf-chips' });
     const paint = () => [...chips.children].forEach(b => b.classList.toggle('on', b.dataset.c === st.cat));
-    CATS.forEach(([id, label]) => {
+    const extra = [...present].filter(c => !CATS.some(k => k[0] === c)).map(c => [c, catLabel(c)]);
+    CATS.concat(extra).forEach(([id, label]) => {
       if (id !== 'all' && !present.has(id)) return;
       chips.append(h('button', { class: 'gchip', 'data-c': id, onclick: () => { st.cat = id; paint(); A.sfx('tap'); onChange(); } }, label));
     });
@@ -116,7 +117,6 @@
   };
 
   /* ---------- level select ---------- */
-  const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z"/></svg>';
   function ensurePositioned(el){ try { if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; } catch (e) {} }
   // Every level is open. They are grouped into packs; a game may pass preview(level) -> SVG to show each layout.
   U.levelSelect = (el, o) => {
@@ -130,18 +130,21 @@
     const packName = i => (o.packs && o.packs[i]) || ['Starter', 'Easy', 'Medium', 'Tricky', 'Hard', 'Very hard', 'Expert', 'Master', 'Extreme', 'Insane'][Math.min(9, Math.floor(i * 10 / Math.max(10, packs)))] + (packs > 10 ? ' ' + (i + 1) : '');
     ensurePositioned(el);
     const root = h('div', { class: 'ls' });
-    const title = h('div', { class: 'ls-title' }, o.title || 'Levels'), prog = h('div', { class: 'ls-prog' });
+    // The top bar already names the game, so do not repeat it.
+    const bar0 = el.closest && el.closest('.play'), shown = bar0 && bar0.querySelector('.bar .title');
+    const title = h('div', { class: 'ls-title' }, o.title && !(shown && shown.textContent === o.title) ? o.title : 'Levels'), prog = h('div', { class: 'ls-prog' });
     const cont = h('button', { class: 'btn primary sm', onclick: () => pick(current()) }, 'Play');
     const tabs = h('div', { class: 'ls-tabs' }), scroller = h('div', { class: 'ls-scroll' }), grid = h('div', { class: 'ls-grid' + (o.preview ? ' art' : '') });
     scroller.append(grid);
-    root.append(h('div', { class: 'ls-head' }, h('div', {}, title, prog), cont), tabs, scroller);
+    const bar = h('i');
+    root.append(h('div', { class: 'ls-head' }, h('div', {}, title, prog, h('div', { class: 'ls-bar' }, bar)), cont), tabs, scroller);
     el.append(root);
     let pack = Math.floor((current() - 1) / per);
     function pick(l){ if (l < 1 || l > count) return; put('lv.cur', l); A.sfx('tap'); o.onPick && o.onPick(l); }
     function render(){
       const cur = current(), sm = get('lv.stars', {}) || {};
-      let done = 0, total = 0;
-      for (let l = 1; l <= count; l++) { const s = starsOf(l, sm); if (s) { done++; total += s; } }
+      let done = 0;
+      for (let l = 1; l <= count; l++) if (starsOf(l, sm)) done++;
       tabs.textContent = '';
       for (let i = 0; i < packs; i++) {
         let n = 0, size = 0;
@@ -153,10 +156,11 @@
         const s = starsOf(l, sm), b = h('button', { class: 'lv' + (s ? ' done' : '') + (l === cur ? ' cur' : ''), 'data-l': String(l), 'aria-label': 'Level ' + l + (s ? ', solved' : '') });
         if (o.preview) { const art = h('span', { class: 'lv-art' }); U.lazy(art, () => { try { art.innerHTML = o.preview(l); } catch (e) { console.warn(e); } }); b.append(art); }
         b.append(h('span', { class: 'lv-c' }, String(l)));
-        if (s) b.append(h('span', { class: 'lv-s' }, 'Solved'));
+        if (s) b.append(h('span', { class: 'lv-s' }, A.ico('check')));
         grid.append(b);
       }
       prog.textContent = `${done} of ${count} solved`;
+      bar.style.width = (done / count * 100) + '%';
       cont.textContent = 'Play level ' + cur;
       const on = tabs.querySelector('.on'); if (on) requestAnimationFrame(() => { tabs.scrollLeft = on.offsetLeft - tabs.clientWidth / 2 + on.clientWidth / 2; });
     }

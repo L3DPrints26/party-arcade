@@ -58,10 +58,10 @@
     const v = [0, 2, 4].map(i => { const x = parseInt(c.substr(i, 2), 16) / 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); });
     return .2126 * v[0] + .7152 * v[1] + .0722 * v[2];
   }
-  const ink = hex => lum(hex) > .3 ? '#0a1030' : '#fff';
+  const ink = hex => lum(hex) > .3 ? '#17181a' : '#fff';
   A.accentStyle = g => `--accent:${g.colors[0]};--accent-2:${g.colors[1]};--on-accent:${ink(g.colors[0])}`;
   function coverEl(g, cls){
-    const e = h('div', { class: 'cover ' + (cls || ''), style: `background:linear-gradient(150deg,${g.colors[0]},${g.colors[1]})` });
+    const e = h('div', { class: 'cover ' + (cls || '') });
     A.fillCover(e, g); return e;
   }
   A.coverEl = coverEl;
@@ -159,11 +159,11 @@
     ui.clearResult = () => { if (ui.res) { ui.res.remove(); ui.res = null; } };
     ui.showResult = r => {
       ui.clearResult();
-      const view = h('button', { class: 'btn ghost sm' }, 'View board');
+      const view = h('button', { class: 'btn ghost sm view' }, 'View board');
       const card = h('div', { class: 'result-card' }, h('div', { class: 'result-head ' + r.tone }, r.head),
         r.text ? h('p', { class: 'result-text' }, r.text) : null,
         r.scores ? h('div', { class: 'scores' }, r.scores.map(s => h('div', {}, h('span', { class: 'avatar', style: `background:${s.color}` }, s.name.slice(0, 1).toUpperCase()), s.name, h('b', {}, String(s.score))))) : null,
-        h('div', { class: 'result-actions' }, r.buttons.map(b => b.wait ? h('div', { class: 'wait' }, h('span', { class: 'spinner', style: 'width:16px;height:16px;border-width:2px' }), b.wait) : h('button', { class: 'btn sm ' + (b.cls || ''), onclick: b.fn }, b.label)), view));
+        h('div', { class: 'result-actions' }, r.buttons.map(b => b.wait ? h('div', { class: 'wait' }, h('span', { class: 'spinner', style: 'width:16px;height:16px;border-width:2px' }), b.wait) : h('button', { class: 'btn ' + (b.cls || ''), onclick: b.fn }, b.label)), view));
       ui.res = h('div', { class: 'result' }, card);
       view.onclick = () => { const m = ui.res.classList.toggle('mini'); view.textContent = m ? 'Results' : 'View board'; };
       ui.root.append(ui.res);
@@ -227,8 +227,19 @@
     S.exit = exit;
     ui.onBack = async () => {
       if (o.mode === 'party') { if (await A.confirm('End the game?', 'Everyone goes back to the party lobby.', 'End game')) o.onLobby(); }
-      else if (await A.confirm('Leave the game?', 'Your current game will end.', 'Leave')) exit();
+      else pause();
     };
+    // Offline games stop while the menu is open.
+    function pause(){
+      if (!run || run.over) { exit(); return; }
+      const r = run; r.stop();
+      const resume = () => { if (!dead && r === run && !r.over) r.start(); };
+      modal((el, m) => el.append(h('h3', {}, 'Paused'), h('p', { class: 'msg' }, g.title),
+        h('div', { class: 'stack-btns' },
+          h('button', { class: 'btn lg primary', onclick: () => m.close() }, 'Resume'),
+          h('button', { class: 'btn', onclick: () => { m.close(true); begin(); } }, 'Restart'),
+          h('button', { class: 'btn ghost', onclick: () => { m.close(true); exit(); } }, 'Leave game'))), { onClose: resume });
+    }
     function begin(){
       clearTimeout(rt); if (run) run.destroy(); if (gv) gv.destroy(); run = gv = null; ui.clearResult();
       const me = local ? -1 : players.findIndex(p => p.id === o.meId);
@@ -316,53 +327,66 @@
     A.hostSession(g, seats(g, n), { mode: 'local', opts });
   }
 
-  /* ---------- sheet ---------- */
+  /* ---------- game page ---------- */
   function showSheet(g){
     modal((el, m) => {
+      el.classList.add('game');
       const best = g.kind === 'solo' ? store.get('best.' + g.id, null) : null;
       const pl = g.players, pc = pl.min === pl.max ? pl.min + ' players' : pl.min + ' to ' + pl.max + ' players';
       const defs = A.optDefs(g), opts = A.getOpts(g);
       let n = pl.min, diff = A.getDiff(g), mode = null;
-      const acts = h('div', { class: 'actions' }), setup = h('div', { class: 'setup' }), btns = {};
-      el.append(h('button', { class: 'icon-btn sheet-x', 'aria-label': 'Close', onclick: () => m.close() }, ico('x')),
-        coverEl(g, 'sheet-cover'), h('h2', {}, g.title), h('p', { class: 'tag' }, g.tagline), h('p', { class: 'how' }, g.how),
-        h('div', { class: 'chips' }, g.kind === 'solo' ? h('span', { class: 'chip' }, '1 player') : h('span', { class: 'chip' }, pc),
-          best != null ? h('span', { class: 'chip accent' }, 'Best ' + best) : null,
-          g.modes.includes('party') ? h('span', { class: 'chip' }, 'Online party') : null), acts, setup);
+      const modes = [];
+      if (g.kind !== 'solo') {
+        if (g.campaign) modes.push(['campaign', g.campaignLabel ? g.campaignLabel.replace(/^./, c => c.toUpperCase()) : 'Levels', 'On your own']);
+        if (g.modes.includes('ai')) modes.push(['ai', 'vs computer', 'Five difficulties']);
+        if (g.modes.includes('local')) modes.push(['local', 'Pass and play', 'One device']);
+        if (g.modes.includes('party')) modes.push(['party', 'Online party', '4 digit code']);
+      }
+      const setup = h('div', { class: 'setup' }), btns = {};
       const saveO = () => A.saveOpts(g, opts);
+      const go = h('button', { class: 'btn lg primary block', onclick: () => {
+        saveO();
+        if (mode === 'solo') playSolo(g, opts);
+        else if (mode === 'campaign') playSolo(Object.assign({}, g, { kind: 'solo', mount: g.campaign }), opts);
+        else if (mode === 'ai') playAI(g, diff, opts);
+        else if (mode === 'local') playLocal(g, n, opts);
+        else if (mode === 'party') { m.close(true); history.replaceState(null, '', '#/'); A.party.host(g.id); }
+      } });
+      const LABEL = { solo: 'Play', campaign: 'Play', ai: 'Start game', local: 'Start pass and play', party: 'Create party' };
       function renderSetup(){
         setup.textContent = '';
-        if (!mode) return;
+        go.textContent = LABEL[mode] || 'Play';
         const box = h('div', { class: 'setup-in' });
         if (mode === 'ai') box.append(h('div', { class: 'sec-h' }, 'Computer difficulty'), A.ui.diffPicker(diff, v => { diff = v; A.setDiff(g, v); }));
         if (mode === 'local' && pl.min < pl.max) {
           const seg = h('div', { class: 'seg' });
-          for (let k = pl.min; k <= Math.min(pl.max, 6); k++) seg.append(h('button', { class: k === n ? 'on' : '', onclick: e => { n = k; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, k + ' players'));
+          for (let k = pl.min; k <= Math.min(pl.max, 6); k++) seg.append(h('button', { class: k === n ? 'on' : '', onclick: e => { n = k; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, String(k)));
           box.append(h('div', { class: 'sec-h' }, 'Players'), seg);
         }
-        if (defs.length) box.append(h('div', { class: 'sec-h' }, 'Options'), A.ui.optionsForm(g, opts, saveO));
-        box.append(h('button', { class: 'btn lg primary', onclick: () => { saveO(); if (mode === 'solo') playSolo(g, opts); else if (mode === 'ai') playAI(g, diff, opts); else playLocal(g, n, opts); } }, mode === 'solo' ? 'Play' : mode === 'ai' ? 'Start game' : 'Start pass and play'));
-        setup.append(box);
+        if (defs.length && mode !== 'party') box.append(h('div', { class: 'sec-h' }, 'Options'), A.ui.optionsForm(g, opts, saveO));
+        if (box.firstChild) setup.append(box);
       }
-      const choose = k => { mode = k; Object.keys(btns).forEach(x => btns[x].classList.toggle('sel', x === k)); renderSetup(); if (setup.scrollIntoView) setup.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
-      const btn = (key, label, fn) => { const b = h('button', { class: 'btn lg ' + (acts.children.length ? 'ghost' : 'primary'), onclick: fn }, label); btns[key] = b; acts.append(b); };
-      if (g.kind === 'solo') {
-        if (defs.length) { mode = 'solo'; renderSetup(); } else btn('solo', 'Play', () => playSolo(g, opts));
-      } else {
-        if (g.campaign) btn('campaign', 'Play ' + (g.campaignLabel || 'levels'), () => playSolo(Object.assign({}, g, { kind: 'solo', mount: g.campaign }), opts));
-        if (g.modes.includes('party')) btn('party', 'Play online in a party', () => { m.close(true); history.replaceState(null, '', '#/'); A.party.host(g.id); });
-        if (g.modes.includes('ai')) btn('ai', 'Play vs computer', () => choose('ai'));
-        if (g.modes.includes('local')) btn('local', 'Pass and play', () => (pl.min === pl.max && !defs.length) ? playLocal(g, n, opts) : choose('local'));
-      }
-    }, { style: A.accentStyle(g), onClose: () => { if (/^#\/play\//.test(location.hash)) history.replaceState(null, '', '#/'); } });
+      const choose = k => { mode = k; Object.keys(btns).forEach(x => { btns[x].classList.toggle('sel', x === k); btns[x].setAttribute('aria-pressed', String(x === k)); }); renderSetup(); };
+      const list = modes.length > 1 ? h('div', { class: 'modes', style: '--n:' + (modes.length === 4 ? 2 : modes.length) }, modes.map(([k, label, sub]) => btns[k] = h('button', { class: 'mode', onclick: () => { A.sfx('tap'); choose(k); } }, h('b', {}, label), h('small', {}, sub)))) : null;
+      el.append(h('button', { class: 'icon-btn sheet-x', 'aria-label': 'Close', onclick: () => m.close() }, ico('x')),
+        h('div', { class: 'gs-scroll' },
+          h('div', { class: 'gs-head' }, coverEl(g), h('div', { class: 'gs-info' }, h('h2', {}, g.title), h('p', { class: 'tag' }, g.tagline),
+            h('div', { class: 'gs-meta' }, h('span', {}, g.kind === 'solo' ? '1 player' : pc), best != null ? h('span', {}, 'Best ' + best) : null))),
+          h('div', { class: 'gs-body' }, list, setup, h('p', { class: 'how' }, g.how))),
+        h('div', { class: 'gs-foot' }, go));
+      choose(g.kind === 'solo' || !modes.length ? 'solo' : modes[0][0]);
+    }, { style: '--gc:' + g.colors[1], onClose: () => { if (/^#\/play\//.test(location.hash)) history.replaceState(null, '', '#/'); } });
   }
 
   /* ---------- hub ---------- */
-  function tile(g, rail){
-    const cv = h('div', { class: 'cover', style: `background:linear-gradient(150deg,${g.colors[0]},${g.colors[1]})` });
+  function lazyCover(g){
+    const cv = h('div', { class: 'cover' });
     A.ui.lazy(cv, () => A.fillCover(cv, g));
-    return h('button', { class: 'tile' + (rail ? ' rail-tile' : ''), style: A.accentStyle(g), onclick: () => { location.hash = '#/play/' + g.id; } },
-      cv, h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, g.title), h('div', { class: 'tile-tag' }, g.tagline)));
+    return cv;
+  }
+  function tile(g, rail){
+    return h('button', { class: 'tile' + (rail ? ' rail-tile' : ''), onclick: () => { location.hash = '#/play/' + g.id; } },
+      lazyCover(g), h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, g.title), rail ? null : h('div', { class: 'tile-tag' }, g.tagline)));
   }
   A.tileEl = tile;
   function linkTile(l){
@@ -370,43 +394,58 @@
     return h('a', { class: 'tile', href: l.url, target: '_blank', rel: 'noopener' }, cv,
       h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, l.title), h('div', { class: 'tile-tag' }, l.tagline)));
   }
-  const MARK = '<svg class="mark" viewBox="0 0 180 180"><defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b2a6e"/><stop offset="1" stop-color="#0a1030"/></linearGradient></defs><rect width="180" height="180" rx="40" fill="url(#mg)"/><rect x="34" y="34" width="52" height="52" rx="14" fill="#6d8dff"/><rect x="94" y="34" width="52" height="52" rx="26" fill="#ff7a6b"/><rect x="34" y="94" width="52" height="52" rx="26" fill="#3ddc97"/><rect x="94" y="94" width="52" height="52" rx="14" fill="#ffc857"/></svg>';
-  const SECTIONS = [['party', 'Party games'], ['cards', 'Cards'], ['dice', 'Dice'], ['puzzle', 'Puzzles'], ['classic', 'Classics'], ['arcade', 'Arcade']];
+  // The big banner: the last game played, or a different game each day for a first visit.
+  function feature(recent){
+    let g = recent[0];
+    const again = !!g;
+    if (!g) { const pool = A.games.filter(x => x.modes.includes('party')); const l = pool.length ? pool : A.games; g = l[Math.floor(Date.now() / 864e5) % l.length]; }
+    if (!g) return null;
+    return h('button', { class: 'feature', style: '--gc:' + g.colors[1], onclick: () => { location.hash = '#/play/' + g.id; } },
+      h('span', { class: 'feature-t' }, h('span', { class: 'feature-k' }, again ? 'Jump back in' : 'Today\u2019s pick'), h('b', {}, g.title),
+        h('span', { class: 'feature-d' }, g.tagline), h('span', { class: 'feature-go' }, 'Play')),
+      coverEl(g));
+  }
+  const MARK = '<svg class="mark" viewBox="0 0 30 30"><rect width="14" height="14" rx="3" fill="#e5483a"/><circle cx="23" cy="7" r="7" fill="#f4f3ef"/><circle cx="7" cy="23" r="7" fill="#f4f3ef"/><rect x="16" y="16" width="14" height="14" rx="3" fill="#f4f3ef"/></svg>';
+  // Section for each category on the front page. Small related categories share one; unknown ones get their own.
+  const SECTIONS = [['Arcade', ['arcade']], ['Classics', ['classic']], ['Party, cards and dice', ['party', 'cards', 'dice']], ['Puzzles', ['puzzle']]];
   const hubSt = { cat: store.get('hub.cat', 'all'), q: '' };
-  let hubList = null, hubFilter = null;
+  let hubList = null, hubFilter = null, hubFront = null;
   const hubItems = () => A.games.concat(A.links.map(l => ({ link: true, id: 'link-' + l.title, cat: 'puzzle', title: l.title, tagline: l.tagline, _l: l })));
   function renderList(){
     if (!hubList) return;
     const ok = hubFilter.match, all = hubSt.cat === 'all' && !hubSt.q.trim();
     store.set('hub.cat', hubSt.cat);
     const mk = g => g.link ? linkTile(g._l) : tile(g);
+    const section = (title, list, body) => h('section', { class: 'section' }, h('h2', {}, title, h('small', {}, String(list.length))), body || h('div', { class: 'grid' }, list.map(mk)));
+    const rec = (store.get('recent', []) || []).map(id => A.byId[id]).filter(Boolean).slice(0, 9);
+    const f = feature(rec);
+    hubFront.firstChild.textContent = ''; if (f) hubFront.firstChild.append(f);
     const frag = document.createDocumentFragment();
-    if (all) {
-      const rec = (store.get('recent', []) || []).map(id => A.byId[id]).filter(Boolean).slice(0, 8);
-      if (rec.length) frag.append(h('section', { class: 'section' }, h('h2', {}, 'Recently played'), h('div', { class: 'rail' }, rec.map(g => tile(g, true)))));
-    }
+    if (all && rec.length > 1) frag.append(h('section', { class: 'section' }, h('h2', {}, 'Recently played'), h('div', { class: 'rail' }, rec.slice(1).map(g => tile(g, true)))));
     const shown = hubItems().filter(ok);
-    if (hubSt.cat === 'all') SECTIONS.forEach(([c, t]) => { const l = shown.filter(g => A.catOf(g) === c); if (l.length) frag.append(h('section', { class: 'section' }, h('h2', {}, t), h('div', { class: 'grid' }, l.map(mk)))); });
-    else if (shown.length) frag.append(h('section', { class: 'section' }, h('div', { class: 'grid' }, shown.map(mk))));
+    if (hubSt.cat === 'all') {
+      const known = SECTIONS.reduce((a, s) => a.concat(s[1]), []);
+      const extra = [...new Set(shown.map(A.catOf))].filter(c => !known.includes(c)).map(c => [A.catLabel(c), [c]]);
+      SECTIONS.concat(extra).forEach(([t, cats]) => { const l = shown.filter(g => cats.includes(A.catOf(g))); if (l.length) frag.append(section(t, l)); });
+    } else if (shown.length) frag.append(section(A.catLabel(hubSt.cat), shown));
     if (!shown.length) frag.append(h('p', { class: 'empty' }, 'No games match. Try another word or category.'));
     hubList.textContent = ''; hubList.append(frag);
   }
   function renderHub(){
     const hub = $('#hub'), sc = window.scrollY;
-    const name = h('button', { class: 'namechip', onclick: promptName, 'aria-label': 'Change your name' }, h('span', { class: 'avatar', style: `background:${A.PALETTE[0]}` }, A.profile.name.slice(0, 1).toUpperCase()), A.profile.name);
+    const name = h('button', { class: 'namechip', onclick: promptName, 'aria-label': 'Change your name' }, h('span', { class: 'avatar', style: 'background:' + A.PALETTE[0] }, A.profile.name.slice(0, 1).toUpperCase()), h('span', {}, A.profile.name));
     A.refreshName = renderHub;
     const mk = h('span', { style: 'display:contents' }); mk.innerHTML = MARK;
     hubFilter = A.ui.gameFilter(hubItems(), hubSt, renderList);
     hubList = h('div', { class: 'hub-list' });
+    hubFront = h('div', { class: 'front' }, h('div', { style: 'display:grid' }),
+      h('div', { class: 'together' },
+        h('div', { class: 'together-h' }, h('h2', {}, 'Play together'), h('p', {}, 'One person hosts. Everyone else joins on their own phone with the code.')),
+        h('button', { class: 'btn primary', onclick: () => A.party.host() }, 'Host a party'),
+        h('button', { class: 'btn', onclick: () => A.party.joinUI() }, 'Join a party')));
     hub.textContent = '';
-    hub.append(
-      h('div', { class: 'top' }, mk, h('div', { class: 'right' }, name, muteBtn())),
-      h('header', { class: 'hero' }, h('h1', {}, 'Party', h('br'), h('span', {}, 'Arcade')), h('p', {}, 'Quick games for your whole group. Open it on any phone, no installs.')),
-      h('div', { class: 'cta-row' },
-        h('button', { class: 'btn primary cta', onclick: () => A.party.host() }, h('b', {}, 'Host a party'), h('small', {}, 'Get a 4 digit code')),
-        h('button', { class: 'btn cta', onclick: () => A.party.joinUI() }, h('b', {}, 'Join a party'), h('small', {}, 'Enter a code'))),
-      hubFilter.el, hubList,
-      h('p', { class: 'foot' }, 'Online parties connect players directly. No accounts.'));
+    hub.append(h('header', { class: 'top' }, h('div', { class: 'brand' }, mk, h('h1', {}, 'Party Arcade')), h('div', { class: 'right' }, name, muteBtn())),
+      hubFront, hubFilter.el, hubList);
     renderList();
     window.scrollTo(0, sc);
   }

@@ -299,8 +299,8 @@
       const f = A.ui.gameFilter(games, S.pf, () => paint());
       const paint = () => {
         const shown = games.filter(f.match); grid.textContent = '';
-        shown.forEach(x => { const cv = h('div', { class: 'cover' }); A.ui.lazy(cv, () => A.fillCover(cv, x)); cv.style.background = `linear-gradient(150deg,${x.colors[0]},${x.colors[1]})`;
-          grid.append(h('button', { class: 'pick', 'data-id': x.id, style: `--pc:${x.colors[0]}`, onclick: () => { A.sfx('tap'); setGame(x.id); } }, cv, x.title)); });
+        shown.forEach(x => { const cv = h('div', { class: 'cover' }); A.ui.lazy(cv, () => A.fillCover(cv, x));
+          grid.append(h('button', { class: 'pick', 'data-id': x.id, onclick: () => { A.sfx('tap'); setGame(x.id); } }, cv, x.title)); });
         if (!shown.length) grid.append(h('p', { class: 'empty' }, 'No games match.'));
         mark();
       };
@@ -328,24 +328,25 @@
       host && m.bot ? h('button', { class: 'icon-btn', 'aria-label': 'Remove bot', style: 'width:36px;height:36px', onclick: () => { S.members = S.members.filter(x => x.cid !== m.cid); lobbyChanged(); } }, A.ico('x')) : null,
       m.bot ? botDiff(m, host) : null));
     let mid, foot, optsPanel = null;
+    const upNext = g ? h('div', { class: 'panel gcard', style: '--gc:' + g.colors[1] }, A.coverEl(g), h('div', {}, h('small', {}, 'Up next'), h('h3', {}, g.title), h('p', {}, g.tagline))) : null;
     const defs = g ? A.optDefs(g) : [];
     if (defs.length) {
       optsPanel = h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Game options', host ? null : h('span', { class: 'chip' }, 'Host sets these')),
         A.ui.optionsForm(g, host ? S.opts : (L.opts || {}), host ? o => { A.saveOpts(g, o); lobbyChanged(); } : null, !host));
     }
     if (host) {
-      mid = h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Pick a game', h('span', { class: 'chip' }, String(partyGames().length))), partyGames().length ? picker(L.game) : h('p', { class: 'msg', style: 'color:var(--muted)' }, 'No party games available.'));
+      mid = h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Pick a game', h('span', { class: 'count' }, String(partyGames().length))), partyGames().length ? picker(L.game) : h('p', { class: 'msg', style: 'color:var(--muted)' }, 'No party games available.'));
       const cap = g ? g.players.max : 8;
       let reason = !g ? 'Pick a game to start.' : n < g.players.min ? `${g.title} needs ${g.players.min} players. Add a bot or wait for friends.` : n > g.players.max ? `${g.title} takes up to ${g.players.max} players.` : '';
       const others = act.filter(m => !m.host && !m.bot);
       if (!reason && others.length) { const rd = others.filter(m => m.ready).length; reason = rd === others.length ? 'Everyone is ready.' : rd + ' of ' + others.length + ' friends ready.'; }
       foot = h('div', { class: 'in' }, h('div', { class: 'row' },
         h('button', { class: 'btn', disabled: n >= cap, onclick: addBot }, A.ico('plus'), 'Add bot'),
-        h('button', { class: 'btn primary', style: g ? A.accentStyle(g) : '', disabled: !g || n < g.players.min || n > g.players.max, onclick: startGame }, g ? 'Start ' + g.title : 'Start')),
+        h('button', { class: 'btn primary', disabled: !g || n < g.players.min || n > g.players.max, onclick: startGame }, g ? 'Start ' + g.title : 'Start')),
         h('div', { class: 'hint' }, reason));
     } else {
       const me = L.members.find(m => m.cid === mine);
-      mid = g ? h('div', { class: 'panel gcard', style: A.accentStyle(g) }, A.coverEl(g), h('div', {}, h('div', { class: 'sec-h', style: 'margin:0 0 4px' }, 'Up next'), h('h3', {}, g.title), h('p', {}, g.tagline)))
+      mid = g ? null
         : h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Game'), h('p', { style: 'color:var(--muted)' }, 'The host is picking a game.'));
       foot = h('div', { class: 'in' }, h('button', { class: 'btn lg ' + (me && me.ready ? '' : 'primary'), onclick: () => { const r = !(me && me.ready); tx(S.conn, { t: 'ready', r }); A.sfx('tap'); } }, me && me.ready ? 'Ready. Tap to undo' : 'I am ready'),
         h('div', { class: 'hint' }, L.playing ? 'A game is in progress. You will join the next one.' : 'Waiting for the host to start.'));
@@ -355,15 +356,15 @@
       try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
       try { await navigator.clipboard.writeText(url); A.toast('Link copied'); } catch (e) { A.toast(url); }
     };
-    const screen = h('div', { class: 'screen', style: g ? A.accentStyle(g) : '' },
+    const screen = h('div', { class: 'screen' },
       h('div', { class: 'bar' }, h('button', { class: 'icon-btn', 'aria-label': 'Leave party', onclick: async () => { if (await A.confirm(host ? 'Close the party?' : 'Leave the party?', host ? 'Everyone will be disconnected.' : 'You can join again with the code.', host ? 'Close party' : 'Leave')) P.leave(); } }, A.ico('back')),
         h('div', { class: 'title' }, 'Party lobby'), host ? null : A.latBadge(), A.muteBtnEl()),
       h('div', { class: 'lobby-scroll' }, h('div', { class: 'lobby-in' },
-        h('div', { class: 'panel code-card' }, h('small', {}, 'Party code'), h('div', { class: 'code' }, S.code),
-          h('p', {}, 'Friends tap Join a party and enter this code.'),
-          h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: share }, A.ico('share'), 'Share link'))),
-        h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Players', h('span', { class: 'chip' }, String(n))), h('div', { class: 'plist' }, rows)),
-        mid, optsPanel)),
+        h('div', { class: 'lobby-col' },
+        h('div', { class: 'panel code-card' }, h('small', {}, 'Party code. Friends enter it under Join a party.'), h('div', { class: 'code' }, [...String(S.code)].map(d => h('span', {}, d))),
+          h('button', { class: 'btn sm', onclick: share }, A.ico('share'), 'Share link')),
+        h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Players', h('span', { class: 'count' }, String(n))), h('div', { class: 'plist' }, rows))),
+        h('div', { class: 'lobby-col' }, upNext, optsPanel, mid))),
       h('div', { class: 'lobby-foot' }, foot));
     A.setLayer(screen);
     $('.lobby-scroll').scrollTop = st;

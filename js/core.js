@@ -152,7 +152,7 @@
     A.noteRecent(g.id);
     const area = h('div', { class: 'play-area' });
     const ui = { area, onBack: null };
-    ui.root = h('div', { class: 'play', style: A.accentStyle(g) },
+    ui.root = h('div', { class: 'play' + (g.look === 'paper' || (A.kit && A.kit.paper.has(g.id)) ? ' look-paper' : ''), style: A.accentStyle(g) },
       h('div', { class: 'bar' }, h('button', { class: 'icon-btn', 'aria-label': 'Leave', onclick: () => ui.onBack && ui.onBack() }, ico('back')),
         h('div', { class: 'title' }, g.title), o.lat ? A.latBadge() : null, muteBtn()), area);
     A.setLayer(ui.root);

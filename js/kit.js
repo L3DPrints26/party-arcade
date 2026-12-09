@@ -77,5 +77,7 @@
     return () => { removeEventListener('keydown', d); removeEventListener('keyup', u); };
   }
 
-  A.kit = { colors, frame, canvas, keys };
+  // games that use the paper look for their menus and level lists too (add new ids here)
+  const paper = new Set('block-fit water-sort nonogram queens unblock mahjong-match dice-poker draw-guess square-jump beat-dash tower-defense light-cycles maze-chase road-hop stack-tower'.split(' '));
+  A.kit = { colors, frame, canvas, keys, paper };
 })();

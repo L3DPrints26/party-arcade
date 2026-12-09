@@ -21,3 +21,10 @@
 .kit-title{font:700 26px/1.15 Georgia,"Times New Roman",serif;margin:0}
 .kit-list{width:100%;max-width:420px;max-height:100%;overflow:auto;display:grid;gap:8px}
 .kit-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--tile);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+/* level lists, bars and menus of the simple games use the same paper look */
+.play.look-paper{--bg:#faf8f3;--surface:#ffffff;--surface-2:#f1ede3;--surface-3:#e4dfd2;--line:#d9d4c8;--line-2:#bdb6a5;--text:#1a1a1a;--muted:#6f6b63;--faint:#8e897d;--ink:#faf8f3;--accent:#1a1a1a;--accent-2:#6f6b63;--on-accent:#faf8f3;color-scheme:light;background:#faf8f3;color:#1a1a1a}
+.look-paper .lv{box-shadow:none;border:1.5px solid #1a1a1a;background:#fff}
+.look-paper .lv.done{background:#e8e2d2}
+.look-paper .ls-tab.on::after{background:#1a1a1a}
+.look-paper .btn.primary{background:#1a1a1a;color:#faf8f3;box-shadow:none}
+.look-paper .td-stars i.on{background:#1a1a1a}

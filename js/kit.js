@@ -78,6 +78,6 @@
   }
 
   // games that use the paper look for their menus and level lists too (add new ids here)
-  const paper = new Set('block-fit water-sort nonogram queens unblock mahjong-match dice-poker draw-guess square-jump beat-dash tower-defense light-cycles maze-chase road-hop stack-tower'.split(' '));
+  const paper = new Set('backgammon beat-dash binary-puzzle blast-grid block-claim block-fit bubble-pop card-climb chain-reaction color-gate crazy-eights dice-poker draw-guess dungeon-squares flap-gap flood-it go grid-tag hangman hashi helix-drop hex hitori hop-up kenken light-cycles mahjong-match mastermind math-sprint maze-chase merge-grove mills nonogram orbit-sling paint-turf pattern-memory peg-solitaire pipe-fit pong-four queens quick-hands rail-builder road-hop rock-drift sky-guard slide-tiles slitherlink square-jump stack-tower star-defender tangram tents tile-pop tower-defense trivia-night tug-tap typing-race unblock water-sort word-grid'.split(' '));
   A.kit = { colors, frame, canvas, keys, paper };
 })();

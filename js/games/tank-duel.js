@@ -446,7 +446,7 @@
       const nP = () => (ctx.players ? ctx.players.length : 2);
       function fit() {
         const sz = ctx.size || { w: el.clientWidth, h: el.clientHeight };
-        VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0); dpr = Math.min(1.5, window.devicePixelRatio || 1);
+        VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0); dpr = Math.min(1.5, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(14e5 / (VW * VH))));
         root.style.width = VW + 'px'; root.style.height = VH + 'px'; cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr);
         rot = VW < VH * 0.95;
         const pad = 14, hud = 36, tw = (rot ? H : W) + pad * 2, th = (rot ? W : H) + pad * 2 + hud;
@@ -551,25 +551,29 @@
         delete ptr[e.pointerId]; recompute();
       };
       root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up); root.addEventListener('contextmenu', (e) => e.preventDefault());
-      const KM = me >= 0 ? [{ u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'], l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], f: ['Space', 'KeyF'] }]
-        : [{ u: ['KeyW'], d: ['KeyS'], l: ['KeyA'], r: ['KeyD'], f: ['KeyF', 'KeyQ'] }, { u: ['ArrowUp'], d: ['ArrowDown'], l: ['ArrowLeft'], r: ['ArrowRight'], f: ['Enter', 'Slash'] },
+      const KM = me >= 0 ? [{ u: ['KeyW', 'ArrowUp'], d: ['KeyS', 'ArrowDown'], l: ['KeyA', 'ArrowLeft'], r: ['KeyD', 'ArrowRight'], f: ['Space', 'KeyF', 'Enter', 'ShiftLeft', 'ShiftRight'] }]
+        : [{ u: ['KeyW'], d: ['KeyS'], l: ['KeyA'], r: ['KeyD'], f: ['Space', 'ShiftLeft', 'KeyF'] }, { u: ['ArrowUp'], d: ['ArrowDown'], l: ['ArrowLeft'], r: ['ArrowRight'], f: ['Enter', 'ShiftRight', 'Slash'] },
           { u: ['KeyI'], d: ['KeyK'], l: ['KeyJ'], r: ['KeyL'], f: ['KeyU'] }, { u: ['Numpad8'], d: ['Numpad5'], l: ['Numpad4'], r: ['Numpad6'], f: ['Numpad0'] }];
       function key(e, v) {
         let hit = 0;
         KM.forEach((m, i) => { const p = me >= 0 ? me : i; kp[p] = kp[p] || {}; ['u', 'd', 'l', 'r', 'f'].forEach((k) => { if (m[k].indexOf(e.code) >= 0) { kp[p][k] = v; hit = 1; } }); });
-        if (hit) { e.preventDefault(); recompute(); }
+        if (hit) { e.preventDefault(); if (!e.repeat) { recompute(); if (me >= 0) flushNow(); } }
       }
-      const kd = (e) => { if (!e.repeat) key(e, 1); }, ku = (e) => key(e, 0);
+      const kd = (e) => key(e, 1), ku = (e) => key(e, 0);
       window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
-      const flush = setInterval(() => {
-        if (mouse && me >= 0) recompute();
+      const onBlur = () => { for (const p in kp) kp[p] = {}; mouseDown = 0; recompute(); };
+      window.addEventListener('blur', onBlur);
+      const KEYNAME = ['WASD, Space fires', 'Arrows, Enter fires', 'I J K L, U fires', 'Pad 8 4 5 6, 0 fires'];
+      let muzzle = 0, wasF = 0, leadX = 0, leadY = 0;
+      const flush = setInterval(() => { if (mouse && me >= 0) recompute(); flushNow(); }, 33);
+      function flushNow() {
         for (const p in pend) {
           const q = pend[p], l = lastSent[p];
           if (l && l.mx === q.mx && l.my === q.my && l.f === q.f && Math.abs(l.ax - q.ax) < 0.04 && Math.abs(l.ay - q.ay) < 0.04) continue;
           if (me >= 0 && +p !== me) continue;
-          lastSent[p] = q; ctx.send({ k: 'in', p: +p, mx: q.mx, my: q.my, ax: q.ax, ay: q.ay, f: q.f });
+          lastSent[p] = q; ctx.send({ k: 'in', p: +p, mx: q.mx, my: q.my, ax: q.ax, ay: q.ay, f: q.f }, +p);
         }
-      }, 33);
+      }
 
       // ---- drawing ----
       function drawBg() {
@@ -685,8 +689,18 @@
         // tanks
         B.T.forEach((T, i) => {
           if (!T.al) return; const a = A.T[i] || T;
-          const x = lerp(a.x, T.x, t), y = lerp(a.y, T.y, t), hu = a.h + angdL(a.h, T.h) * t, ai = a.a + angdL(a.a, T.a) * t;
+          let x = lerp(a.x, T.x, t), y = lerp(a.y, T.y, t), hu = a.h + angdL(a.h, T.h) * t, ai = a.a + angdL(a.a, T.a) * t;
+          const q = i === me && cur.cd <= 0 ? pend[me] : null;
+          if (q) { // my turret, tracks and muzzle answer my input without waiting for the host
+            const k = Math.min(1, dt * 14);
+            leadX += (q.mx * 11 - leadX) * k; leadY += (q.my * 11 - leadY) * k; x += leadX; y += leadY;
+            if (q.ax || q.ay) ai = Math.atan2(q.ay, q.ax);
+            if (q.mx || q.my) hu += angdL(hu, Math.atan2(q.my, q.mx)) * 0.35;
+            if (q.f && !wasF) muzzle = clock + 0.09;
+            wasF = q.f;
+          }
           tank(x, y, hu, ai, i, T.sd, T.sp > 0, clock * (Math.hypot(T.mx, T.my) > 0.1 ? 1 : 0));
+          if (i === me && clock < muzzle) { c.fillStyle = 'rgba(255,214,130,0.9)'; c.beginPath(); c.arc(x + Math.cos(ai) * 30, y + Math.sin(ai) * 30, 7, 0, 6.283); c.fill(); }
         });
         // shells
         view.sh.forEach((s) => {
@@ -719,7 +733,7 @@
           if (q.role === 'a') { c.strokeStyle = 'rgba(255,90,60,0.35)'; c.beginPath(); c.arc(q.ox, q.oy, 35, 0, 6.283); c.stroke(); }
           c.fillStyle = q.role === 'a' ? 'rgba(255,170,90,0.55)' : 'rgba(255,255,255,0.4)'; c.beginPath(); c.arc(q.ox + Math.cos(a) * m, q.oy + Math.sin(a) * m, 20, 0, 6.283); c.fill();
         }
-        if (me < 0) for (let p = 0; p < nz(); p++) { const b = btnPos(p), z = zoneRect(p); c.strokeStyle = cols(p); c.globalAlpha = 0.45; c.lineWidth = 3; c.beginPath(); c.arc(b[0], b[1], 30, 0, 6.283); c.stroke(); c.fillStyle = cols(p); c.globalAlpha = 0.12; c.fill(); c.globalAlpha = 1; }
+        if (me < 0) { if (touch) for (let p = 0; p < nz(); p++) { const b = btnPos(p), z = zoneRect(p); c.strokeStyle = cols(p); c.globalAlpha = 0.45; c.lineWidth = 3; c.beginPath(); c.arc(b[0], b[1], 30, 0, 6.283); c.stroke(); c.fillStyle = cols(p); c.globalAlpha = 0.12; c.fill(); c.globalAlpha = 1; } }
         else {
           // resting thumb pads so the two controls are always visible
           if (touch) ['DRIVE', 'AIM / FIRE'].forEach((t, k) => {
@@ -733,6 +747,13 @@
           }
         }
         c.textAlign = 'center';
+        if (me < 0 && cur.cd > 0 && !touch) {
+          c.font = '700 15px ui-sans-serif,system-ui,sans-serif';
+          for (let i = 0; i < nz(); i++) {
+            const msg = nm(i).slice(0, 10) + ':  ' + KEYNAME[i], y = VH - 22 - (nz() - 1 - i) * 30, w = c.measureText(msg).width + 28;
+            c.fillStyle = 'rgba(10,14,20,0.88)'; c.fillRect(VW / 2 - w / 2, y - 13, w, 26); c.fillStyle = cols(i); c.fillRect(VW / 2 - w / 2, y - 13, 5, 26); c.fillStyle = '#fff'; c.fillText(msg, VW / 2, y);
+          }
+        }
         if (cur.cd > 0) {
           const nn = Math.ceil(cur.cd), fr = nn - cur.cd, s2 = 1 + Math.max(0, 0.35 - fr) * 1.2; c.save(); c.translate(VW / 2, VH / 2); c.scale(s2, s2); c.font = '900 ' + Math.min(VW, VH) * 0.3 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = '#1b1e26'; c.lineWidth = 8; c.strokeText(String(Math.min(3, nn)), 0, 0); c.fillText(String(Math.min(3, nn)), 0, 0); c.restore();
         }
@@ -743,7 +764,7 @@
       raf = requestAnimationFrame(frame);
       return {
         destroy() {
-          dead = true; cancelAnimationFrame(raf); clearInterval(flush); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku);
+          dead = true; cancelAnimationFrame(raf); clearInterval(flush); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur);
           if (root.parentNode) root.parentNode.removeChild(root);
         }
       };

@@ -4,6 +4,11 @@
 const W = 900, H = 1200, DT = 1 / 30;
 const CLAIM = 30, HP = 30, UP = [0, 40, 60], RATE = [0, 1.1, 1.9, 2.8], SPEED = 95, HIT = 9, CEILING = 1500;
 const WORLDS = 12;
+const PACE = { calm: .6, normal: 1, fast: 1.5 };
+// the computer cannot give orders faster than a person: seconds between any two, per level
+const HANDS = [0, 2.5, 2.1, 1.8, 1.1, .8];
+// lights guarding their own planet are tougher: every GUARD-th hit on one of them, it survives
+const GUARD = 4;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const sunR = s => (s.l >= 3 ? 52 : s.l === 2 ? 44 : 36) + (s.f ? 14 : 0);
 const claimCost = s => s.f ? CLAIM * 2 : CLAIM;
@@ -420,7 +425,7 @@ const AGGRO = 90, LEASH = 190, BOUNCE = .45;
 function create(n, active, cfg) {
   const seats = Math.max(2, active.length), map = cfg.map || pickMap(1, seats, cfg.neutrals, cfg.seed);
   const m = build(map, cfg.hard || 0, cfg.flip, cfg.fog);
-  const S = { t: 0, n, suns: m.suns, u: [], live: Array(n).fill(false), rate: cfg.rate || 1, boost: cfg.boost || [], limit: cfg.limit || 420, w: null, bot: Array(n).fill(0), feed: Array(n).fill(0), seen: Array(n).fill(0), st: Array.from({ length: n }, () => ({ taken: 0, up: 0, lost: 0 })), who: active.slice(), hist: [], every: 2, next: 2, alarm: null, fx: [], fxn: 0, seed: cfg.seed, k: 0, x: m.x };
+  const S = { t: 0, pace: cfg.pace || 1, held: 0, act: Array(n).fill(0), n, suns: m.suns, u: [], live: Array(n).fill(false), rate: cfg.rate || 1, boost: cfg.boost || [], limit: cfg.limit || 420, w: null, bot: Array(n).fill(0), feed: Array(n).fill(0), seen: Array(n).fill(0), st: Array.from({ length: n }, () => ({ taken: 0, up: 0, lost: 0 })), who: active.slice(), hist: [], every: 2, next: 2, alarm: null, fx: [], fxn: 0, seed: cfg.seed, k: 0, x: m.x };
   active.forEach((p, i) => {
     const s = S.suns[m.homes[i]];
     s.o = p; s.l = 1; s.h = HP; S.live[p] = true;
@@ -494,6 +499,7 @@ function arrive(S, u, s) {
   if (++s.h >= claimCost(s)) { s.o = p; s.l = 1; s.h = HP; s.u = 0; s.a = S.t; S.st[p].taken++; }
   return true;
 }
+const guarding = (S, u) => u[9] >= 0 && S.suns[u[9]].o === u[2];
 const burst = (S, u) => { S.fx.push([u[0] | 0, u[1] | 0, u[2], ++S.fxn, S.t]); };
 function advance(S, dt) {
   if (S.w !== null) return S;
@@ -601,7 +607,11 @@ function advance(S, dt) {
     if (dead.has(u)) continue;
     outer: for (const off of [0, 1, 63, 64, 65]) {
       const o = grid.get(key + off); if (!o || !(o.m & ~(1 << u[2]))) continue;
-      for (const v of o) if (v[2] !== u[2] && !dead.has(v) && Math.abs(u[0] - v[0]) < HIT && Math.abs(u[1] - v[1]) < HIT) { dead.add(u); dead.add(v); S.st[u[2]].lost++; S.st[v[2]].lost++; burst(S, u); break outer; }
+      for (const v of o) if (v[2] !== u[2] && !dead.has(v) && Math.abs(u[0] - v[0]) < HIT && Math.abs(u[1] - v[1]) < HIT) {
+        const hu = guarding(S, u), saved = hu !== guarding(S, v) && ++S.held % GUARD === 0 ? (hu ? u : v) : null;
+        for (const q of [u, v]) if (q !== saved) { dead.add(q); S.st[q[2]].lost++; }
+        burst(S, u); break outer;
+      }
     }
   }
   if (dead.size) S.u = S.u.filter(u => !dead.has(u));
@@ -658,8 +668,14 @@ function raid(S, p, victim, busy) {
   return best;
 }
 function think(S, p, diff) {
-  const level = clamp(diff | 0 || 3, 1, 5), B = BRAIN[level];
-  if (S.w !== null || !S.live[p]) return null;
+  const level = clamp(diff | 0 || 3, 1, 5);
+  if (S.w !== null || !S.live[p] || S.t < S.act[p]) return null;
+  const a = decide(S, p, level);
+  if (a) S.act[p] = S.t + HANDS[level];
+  return a;
+}
+function decide(S, p, level) {
+  const B = BRAIN[level];
   const al = S.alarm;
   if (B.raid && al && al.p !== p && S.seen[p] !== al.id && S.t - al.t > 1.4 - level * .22 && S.t - al.t < 3) {
     S.seen[p] = al.id;
@@ -732,6 +748,26 @@ function think(S, p, diff) {
 }
 
 /* ---------- what the screen needs (small, for the network) ---------- */
+// a big battle is a thousand lights sent 30 times a second: seven characters each instead of about twenty
+const CH = v => String.fromCharCode(v === 57 ? 126 : 35 + v);      // 57 would be a backslash, which JSON doubles
+const NUM = (s, i) => { const c = s.charCodeAt(i); return c === 126 ? 57 : c - 35; };
+function pack(u) {
+  const out = [];
+  for (let k = 0; k < u.length; k += 6) {
+    const a = clamp(u[k], 0, 1023) | clamp(u[k + 1], 0, 2047) << 10 | u[k + 4] << 21;
+    const b = clamp(Math.round(u[k + 2] / 6) + 32, 0, 63) | clamp(Math.round(u[k + 3] / 6) + 32, 0, 63) << 6 | (u[k + 5] + 1) << 12;
+    out.push(CH(a & 63) + CH(a >> 6 & 63) + CH(a >> 12 & 63) + CH(a >> 18 & 63) + CH(b & 63) + CH(b >> 6 & 63) + CH(b >> 12 & 63));
+  }
+  return out.join('');
+}
+function unpack(s) {
+  const u = new Array(s.length / 7 * 6);
+  for (let i = 0, k = 0; i < s.length; i += 7, k += 6) {
+    const a = NUM(s, i) | NUM(s, i + 1) << 6 | NUM(s, i + 2) << 12 | NUM(s, i + 3) << 18, b = NUM(s, i + 4) | NUM(s, i + 5) << 6 | NUM(s, i + 6) << 12;
+    u[k] = a & 1023; u[k + 1] = a >> 10 & 2047; u[k + 2] = ((b & 63) - 32) * 6; u[k + 3] = ((b >> 6 & 63) - 32) * 6; u[k + 4] = a >> 21; u[k + 5] = (b >> 12) - 1;
+  }
+  return u;
+}
 function snapshot(S) {
   const u = new Array(S.u.length * 6), coming = S.suns.map(() => Array(S.n).fill(0));
   for (let i = 0, j = 0; i < S.u.length; i++) {
@@ -740,12 +776,12 @@ function snapshot(S) {
     if (a[5] >= 0) coming[a[5]][a[2]]++;
   }
   const X = S.x;
-  const out = { t: Math.round(S.t * 100) / 100, n: S.n, u, w: S.w, live: S.live, limit: S.limit,
+  const out = { t: Math.round(S.t * 100) / 100, k: S.pace, n: S.n, u, w: S.w, live: S.live, limit: S.limit,
     suns: S.suns.map((s, i) => [s.x | 0, s.y | 0, s.o, s.l, s.h, s.u, s.c, s.f, coming[i], s.g]),
     fx: S.fx.map(f => [f[0], f[1], f[2], f[3]]),
     x: { walls: wallsOf(S).map(w => w.map(Math.round)), wells: X.wells, holes: X.holes, warps: X.warps, winds: X.winds, clouds: X.clouds, pulsars: X.pulsars, tracks: X.tracks, spins: X.spins.map(p => [p[0], p[1], p[2]]), flip: X.flip, fog: X.fog } };
   // the whole battle record goes out once it is over, so every device can draw the graph
-  if (S.w !== null) out.end = { t: Math.round(S.t), w: S.w, who: S.who, hist: S.hist, st: S.st };
+  if (S.w !== null) out.end = { t: Math.round(S.t / S.pace), w: S.w, who: S.who, hist: S.hist, st: S.st };
   return out;
 }
 // what Arcade.ui.report needs, seen from player me
@@ -855,7 +891,7 @@ function view(el, opt) {
   top.append(left); root.append(cv, top, tip, allBtn); el.append(root);
   const g = cv.getContext('2d'), back = document.createElement('canvas'), TAU = Math.PI * 2;
   let snap = null, at = 0, w = 0, h = 0, dpr = 1, sc = 1, ox = 0, oy = 0, flip = false, wide = false;
-  let sel = null, drag = null, raf = 0, dead = false, lastTap = { t: 0, x: 0, y: 0 }, lastFx = 0, sparks = [], marks = [], rings = [], prev = [];
+  let sel = null, drag = null, raf = 0, dead = false, lastTap = { t: 0, x: 0, y: 0 }, lastFx = 0, sparks = [], marks = [], rings = [], prev = [], xy = new Float32Array(1200), trail = [];
   const me = () => opt.me();
   const col = p => p < 0 ? '#8b93a8' : opt.colors[p];
   const rgb = c => { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
@@ -905,7 +941,7 @@ function view(el, opt) {
     for (let i = 0; i < w * h / 1900; i++) { const s = R(); x.fillStyle = 'rgba(' + (200 + R() * 55 | 0) + ',' + (210 + R() * 45 | 0) + ',255,' + (.18 + s * s * .7).toFixed(2) + ')'; x.fillRect(R() * w, R() * h, s > .96 ? 2 : 1, s > .96 ? 2 : 1); }
   }
   function resize() {
-    w = root.clientWidth; h = root.clientHeight; dpr = Math.min(2, window.devicePixelRatio || 1);
+    w = root.clientWidth; h = root.clientHeight; dpr = Math.min(2, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(14e5 / Math.max(1, w * h))));
     cv.width = Math.max(2, w * dpr | 0); cv.height = Math.max(2, h * dpr | 0);
     wide = w > h * 1.1;                                    // turn the map on its side on wide screens
     const mw = wide ? H : W, mh = wide ? W : H;
@@ -1088,7 +1124,7 @@ function view(el, opt) {
     flip = me() >= 0 && snap.home === true;
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(back, 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const late = Math.min(.1, (now - at) / 1000), see = visible(), u = snap.u;
+    const late = clamp((now - at) / 1000, -.08, .16) * (snap.k || 1), see = visible(), u = snap.u;
     things();
     const hidden = snap.suns.map(s => !!(see && s[2] !== me() && !see(s[0], s[1])));
 
@@ -1119,19 +1155,31 @@ function view(el, opt) {
       if (see && u[k + 4] !== me() && !see(u[k], u[k + 1])) continue;
       heads.push(k);
     }
+    // screen positions once per frame, into one reused buffer (no garbage for a thousand lights)
+    if (xy.length < heads.length * 2) xy = new Float32Array(heads.length * 3 + 600);
+    for (let i = 0; i < heads.length; i++) {
+      const k = heads[i];
+      let x = u[k] + u[k + 2] * late, y = u[k + 1] + u[k + 3] * late;
+      if (flip) { x = W - x; y = H - y; }
+      xy[i * 2] = wide ? ox + (H - y) * sc : ox + x * sc; xy[i * 2 + 1] = wide ? oy + x * sc : oy + y * sc;
+    }
     g.lineCap = 'round'; g.lineWidth = Math.max(1, 3 * sc);
+    const tail = .11 * sc * (flip ? -1 : 1);
     for (let c = 0; c < snap.n; c++) {
-      g.strokeStyle = tone(col(c), 0, .35); g.beginPath();
-      for (const k of heads) {
+      g.strokeStyle = trail[c] || (trail[c] = tone(col(c), 0, .35)); g.beginPath();
+      for (let i = 0; i < heads.length; i++) {
+        const k = heads[i];
         if (u[k + 4] !== c || (!u[k + 2] && !u[k + 3])) continue;
-        const x = u[k] + u[k + 2] * late, y = u[k + 1] + u[k + 3] * late, a = toScreen(x, y), b = toScreen(x - u[k + 2] * .11, y - u[k + 3] * .11);
-        g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]);
+        const x = xy[i * 2], y = xy[i * 2 + 1];
+        g.moveTo(x, y); g.lineTo(x - (wide ? -u[k + 3] : u[k + 2]) * tail, y - (wide ? u[k + 2] : u[k + 3]) * tail);
       }
       g.stroke();
     }
-    for (const k of heads) { const p = toScreen(u[k] + u[k + 2] * late, u[k + 1] + u[k + 3] * late); g.drawImage(lights[u[k + 4]], p[0] - dot / 2, p[1] - dot / 2, dot, dot); }
+    for (let i = 0; i < heads.length; i++) g.drawImage(lights[u[heads[i] + 4]], xy[i * 2] - dot / 2, xy[i * 2 + 1] - dot / 2, dot, dot);
     g.globalCompositeOperation = 'lighter';
-    for (const k of heads) { const p = toScreen(u[k] + u[k + 2] * late, u[k + 1] + u[k + 3] * late); g.drawImage(halos[u[k + 4]], p[0] - halo / 2, p[1] - halo / 2, halo, halo); }
+    // big swarms glow from every second or third light: it looks the same and fills far fewer pixels
+    const skip = heads.length > 700 ? 3 : heads.length > 300 ? 2 : 1;
+    for (let i = 0; i < heads.length; i += skip) g.drawImage(halos[u[heads[i] + 4]], xy[i * 2] - halo / 2, xy[i * 2 + 1] - halo / 2, halo, halo);
     // two lights that hit each other flash
     for (const f of snap.fx) if (f[3] > lastFx) { lastFx = f[3]; if (!see || see(f[0], f[1])) sparks.push({ x: f[0], y: f[1], c: f[2], t: now }); }
     sparks = sparks.filter(s => now - s.t < 260);
@@ -1190,7 +1238,12 @@ function view(el, opt) {
   resize(); raf = requestAnimationFrame(draw);
   return {
     root, left, tip, resize,
-    push(s) { snap = s; at = performance.now(); },
+    push(s) {
+      // the clock follows the host's own timestamps, so uneven arrival does not make lights jump
+      const now = performance.now(), due = snap ? at + (s.t - snap.t) / (s.k || 1) * 1000 : now;
+      at = Math.abs(now - due) > 200 ? now : due + (now - due) * .1;
+      snap = typeof s.u === 'string' ? Object.assign({}, s, { u: unpack(s.u) }) : s;
+    },
     destroy() { dead = true; cancelAnimationFrame(raf); root.remove(); }
   };
 }
@@ -1393,14 +1446,14 @@ function campaign(el, ctx) {
   function start(u, w) {
     const diff = level();
     stop(); at = { u, w, diff }; pick.style.display = 'none';
-    S = worldState(u, w);
+    S = worldState(u, w); S.pace = PACE[ctx.opts && ctx.opts.pace] || PACE.calm;
     v = view(el, { me: () => 0, tint: UNIVERSES[u - 1].color, colors: COLORS, name: () => 'Rival', sfx: x => ctx.sfx(x), send: a => { order(S, 0, a); } });
     const btn = mk('button', UNIVERSES[u - 1].name + ' ' + w + '  ·  Back'); btn.onclick = leave; v.left.append(btn);
     if (u > 1) v.tip.textContent = UNIVERSES[u - 1].note;
     else if (w > 3) v.tip.textContent = '';
     let last = performance.now(), acc = 0, owners = '';
     timer = setInterval(() => {
-      const now = performance.now(); acc += Math.min(.1, (now - last) / 1000); last = now;
+      const now = performance.now(); acc += Math.min(.1, (now - last) / 1000) * S.pace; last = now;
       if (document.hidden || el.querySelector('.howto')) { acc = 0; return; }
       while (acc >= DT) {
         for (let p = 1; p < S.n; p++) { const a = think(S, p, diff); if (a) order(S, p, a); }
@@ -1446,7 +1499,7 @@ Arcade.register({
   id: 'aura-wars',
   title: 'Aura Wars',
   tagline: 'Swarm of lights. Take every planet.',
-  how: 'Draw a circle round your lights, then tap where they go. Tap a ringed planet twice to upgrade it. Claim grey planets and wipe out the other colors.',
+  how: 'Draw a circle round your lights, then tap where they go. Tap a ringed planet twice to upgrade it. Lights guarding their own planet are tougher, so attack with more than you see.',
   colors: ['#2b8fd6', '#0a1020'],
   cat: 'arcade',
   kind: 'realtime',
@@ -1456,7 +1509,7 @@ Arcade.register({
     { id: 'universe', label: 'Universe', hint: '1 is plain, 2 to 15 add walls, gravity, black holes and more', type: 'number', min: 1, max: 15, step: 1, default: 1 },
     { id: 'rivals', label: 'Computer rivals', hint: 'When playing vs computer', type: 'select', choices: [{ v: 1, label: '1' }, { v: 2, label: '2' }, { v: 3, label: '3' }], default: 1 },
     { id: 'size', label: 'Map', type: 'select', choices: [{ v: 2, label: 'Small' }, { v: 4, label: 'Medium' }, { v: 6, label: 'Large' }], default: 4 },
-    { id: 'speed', label: 'Light speed', hint: 'How fast planets make lights', type: 'select', choices: [{ v: 1, label: 'Calm' }, { v: 1.5, label: 'Normal' }, { v: 2.2, label: 'Frantic' }], default: 1.5 }
+    { id: 'pace', label: 'Speed', hint: 'Calm leaves time to plan. It slows lights, planets and the computer alike', type: 'select', choices: [{ v: 'calm', label: 'Calm' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'calm' }
   ],
   cover,
   mount,
@@ -1470,16 +1523,16 @@ Arcade.register({
     players.forEach((p, i) => { if (p.bot && /^b\d/.test(p.id) && ++bots > rivals) return; active.push(i); });
     const seed = 1 + Math.floor(Math.random() * 1e6), u = clamp(opts.universe | 0 || 1, 1, UNIVERSES.length);
     const map = pickMap(u, Math.max(2, active.length), opts.size || 4, seed);
-    return create(players.length, active, { map, seed, rate: opts.speed || 1.5, hard: .5, flip: flips(u), fog: dark(u) });
+    return create(players.length, active, { map, seed, rate: 1.5, pace: PACE[opts.pace] || PACE.calm, hard: .5, flip: flips(u), fog: dark(u) });
   },
   action(s, p, a) { return order(s, p, a) ? s : null; },
-  tick(s, dt) { advance(s, Math.min(.05, dt)); },
+  tick(s, dt) { advance(s, Math.min(.05, dt) * s.pace); },
   ai(s, p, diff) { return think(s, p, diff); },
-  redact(s) { return snapshot(s); },
+  redact(s) { const o = snapshot(s); o.u = pack(o.u); return o; },
   result(s) {
     if (s.w === null) return null;
-    return { winner: s.w < 0 ? null : s.w, draw: s.w < 0, text: s.w < 0 ? 'Nobody came out ahead' : 'Planets taken in ' + Math.round(s.t) + ' seconds' };
+    return { winner: s.w < 0 ? null : s.w, draw: s.w < 0, text: s.w < 0 ? 'Nobody came out ahead' : 'Planets taken in ' + Math.round(s.t / s.pace) + ' seconds' };
   },
-  sim: { orbitPoint, place, battle, GALAXY, BRAIN, create, order, advance, think, snapshot, mapOf, pickMap, worldInfo, worldState, wallsOf, preview, segDist, UNIVERSES, WORLDS, CEILING }
+  sim: { pack, unpack, orbitPoint, place, battle, GALAXY, BRAIN, create, order, advance, think, snapshot, mapOf, pickMap, worldInfo, worldState, wallsOf, preview, segDist, UNIVERSES, WORLDS, CEILING }
 });
 })();

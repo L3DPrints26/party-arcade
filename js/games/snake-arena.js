@@ -339,7 +339,7 @@
       const nP = () => (ctx.players ? ctx.players.length : 1);
       function fit() {
         const sz = ctx.size || { w: el.clientWidth, h: el.clientHeight };
-        VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0); dpr = Math.min(1.5, window.devicePixelRatio || 1);
+        VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0); dpr = Math.min(1.5, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(14e5 / (VW * VH))));
         root.style.width = VW + 'px'; root.style.height = VH + 'px'; cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr);
         const hud = Math.min(54, VH * 0.09), side = Math.min(VW - 8, VH - hud - 6);
         cs = side / N; ax = (VW - side) / 2; ay = hud + (VH - hud - side) / 2; bgKey = ''; art = null;
@@ -374,7 +374,8 @@
 
       // ---- input ----
       const ptr = {}; let lastTurn = 0;
-      const send = (p, a) => { a.p = p; ctx.send(a); };
+      let want = null; // my last turn, shown at once while the host catches up
+      const send = (p, a) => { a.p = p; if (p === me && cur && cur.sn[me]) { const d = a.k === 'd' ? a.d : ((want ? want.d : cur.sn[me].d) + a.t + 4) % 4; if (d !== (cur.sn[me].d + 2) % 4) want = { d: d, t: performance.now() }; } ctx.send(a, p); };
       function zoneOf(e) {
         const rc = root.getBoundingClientRect(), x = e.clientX - rc.left;
         if (me >= 0) return { p: me, left: x < VW / 2 };
@@ -388,11 +389,12 @@
       const up = (e) => { const q = ptr[e.pointerId]; if (q && !q.moved && performance.now() - q.t0 < 320) send(q.p, { k: 't', t: q.left ? -1 : 1 }); delete ptr[e.pointerId]; };
       root.addEventListener('pointerup', up); root.addEventListener('pointercancel', (e) => { delete ptr[e.pointerId]; }); root.addEventListener('contextmenu', (e) => e.preventDefault());
       const ABS = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 };
-      const REL = [{ KeyA: -1, KeyD: 1 }, { ArrowLeft: -1, ArrowRight: 1 }, { KeyJ: -1, KeyL: 1 }, { Numpad4: -1, Numpad6: 1 }];
+      // same keyboard: everyone steers the way they press (up, right, down, left)
+      const SETS = [['KeyW', 'KeyD', 'KeyS', 'KeyA'], ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'], ['KeyI', 'KeyL', 'KeyK', 'KeyJ'], ['Numpad8', 'Numpad6', 'Numpad5', 'Numpad4']];
+      const KEYNAME = ['WASD', 'Arrow keys', 'I J K L', 'Number pad 8 4 5 6'];
       const kd = (e) => {
-        if (e.repeat) return;
-        if (me >= 0) { if (ABS[e.code] != null) { send(me, { k: 'd', d: ABS[e.code] }); e.preventDefault(); } }
-        else REL.forEach((m, i) => { if (i < nP() && m[e.code]) { send(i, { k: 't', t: m[e.code] }); e.preventDefault(); } });
+        if (me >= 0) { if (ABS[e.code] != null) { e.preventDefault(); if (!e.repeat) send(me, { k: 'd', d: ABS[e.code] }); } }
+        else SETS.forEach((m, i) => { const d = m.indexOf(e.code); if (i < nP() && d >= 0) { e.preventDefault(); if (!e.repeat) send(i, { k: 'd', d: d }); } });
       };
       window.addEventListener('keydown', kd);
 
@@ -494,7 +496,13 @@
           const last = s.b.length ? s.b.charCodeAt(s.b.length - 1) - 48 : (s.d + 2) % 4;
           cells.push([x + DX[last], y + DY[last]]);
           const pts = []; for (let k = 0; k < cells.length - 1; k++) pts.push([px(lerp(cells[k + 1][0], cells[k][0], fr) + 0.5), py(lerp(cells[k + 1][1], cells[k][1], fr) + 0.5)]);
-          snakeDraw(pts, cols(i), s.gh > 0, pts[0], s.d, now, s.sp > 0, s.mg > 0, nm(i));
+          let face = s.d;
+          if (i === me && want) { if (cur.sn[me].d === want.d || now - want.t > 500) want = null; else face = want.d; }
+          snakeDraw(pts, cols(i), s.gh > 0, pts[0], face, now, s.sp > 0, s.mg > 0, nm(i));
+          if (face !== s.d) { // a chevron where the head is about to go
+            const hx = pts[0][0] + DX[face] * cs * 1.1, hy = pts[0][1] + DY[face] * cs * 1.1, ux = DX[face] * cs * 0.35, uy = DY[face] * cs * 0.35;
+            c.strokeStyle = '#fff'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(hx - ux - uy, hy - uy + ux); c.lineTo(hx, hy); c.lineTo(hx - ux + uy, hy - uy - ux); c.stroke();
+          }
           if (Math.random() < dt * 8 && s.sp > 0) spark(pts[0][0], pts[0][1], '#fff', 1, 40);
         });
         for (let i = parts.length - 1; i >= 0; i--) { const q = parts[i]; q.l -= dt * 1.8; if (q.l <= 0) { parts.splice(i, 1); continue; } q.x += q.u * dt; q.y += q.v * dt; q.u *= 1 - 2.5 * dt; q.v *= 1 - 2.5 * dt; c.globalAlpha = q.l; c.fillStyle = q.col; c.beginPath(); c.arc(q.x, q.y, q.r, 0, 6.283); c.fill(); }
@@ -508,7 +516,14 @@
           c.font = '600 10px ui-sans-serif,system-ui,sans-serif'; c.globalAlpha *= 0.75; c.fillText(nm(i).slice(0, 8) + (cur.solo ? '' : '  ' + cur.sc[i]), x - cw * 0.38 + 12, y + 9);
         }
         c.globalAlpha = 0.85; c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = '700 12px ui-sans-serif,system-ui,sans-serif'; c.fillText(String(Math.max(0, Math.ceil(LIM - cur.tm))), VW - 10, 12); c.globalAlpha = 1;
-        if (me < 0 && n > 1) { c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 1; for (let i = 1; i < n; i++) { c.beginPath(); c.moveTo(VW / n * i, ay); c.lineTo(VW / n * i, ay + side); c.stroke(); } }
+        if (me < 0 && (cur.cd > 0 || cur.rd === 1 && cur.tm < 3) && !matchMedia('(pointer: coarse)').matches) {
+          c.textAlign = 'center'; c.font = '700 15px ui-sans-serif,system-ui,sans-serif';
+          for (let i = 0; i < n; i++) {
+            const msg = nm(i).slice(0, 10) + ':  ' + KEYNAME[i], y = ay + side - 20 - (n - 1 - i) * 30, w = c.measureText(msg).width + 28;
+            c.fillStyle = 'rgba(10,14,20,0.86)'; c.fillRect(VW / 2 - w / 2, y - 13, w, 26); c.fillStyle = cols(i); c.fillRect(VW / 2 - w / 2, y - 13, 5, 26); c.fillStyle = '#fff'; c.fillText(msg, VW / 2, y);
+          }
+        }
+        if (me < 0 && n > 1 && matchMedia('(pointer: coarse)').matches) { c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 1; for (let i = 1; i < n; i++) { c.beginPath(); c.moveTo(VW / n * i, ay); c.lineTo(VW / n * i, ay + side); c.stroke(); } }
         c.textAlign = 'center';
         if (cur.cd > 0) {
           const nn = Math.ceil(cur.cd), fr = nn - cur.cd, s2 = 1 + Math.max(0, 0.35 - fr) * 1.2; c.save(); c.translate(VW / 2, ay + side / 2); c.scale(s2, s2); c.font = '900 ' + side * 0.3 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = '#16a34a'; c.lineWidth = 6; c.strokeText(String(Math.min(3, nn)), 0, 0); c.fillText(String(Math.min(3, nn)), 0, 0); c.restore();

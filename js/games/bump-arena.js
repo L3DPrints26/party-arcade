@@ -342,7 +342,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       function fit() {
         const sz = ctx.size || { w: el.clientWidth, h: el.clientHeight };
         VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0);
-        dpr = Math.min(1.5, window.devicePixelRatio || 1);
+        dpr = Math.min(1.5, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(14e5 / (VW * VH))));
         root.style.width = VW + 'px'; root.style.height = VH + 'px';
         cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr);
         art = null;
@@ -376,7 +376,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
           if (e[0] <= lastEv) continue; lastEv = e[0];
           const t = e[1];
           if (t === 1) { ctx.sfx(e[4] > 380 ? 'pop' : 'tap'); burst(e[2], e[3], '#ffffff', 6, 220, 0.4); shake = Math.min(9, shake + e[4] / 120); }
-          else if (t === 2) { ctx.sfx('whoosh'); const P = s.p[e[5]]; if (P) burst(P.x, P.y, cols[e[5]], 8, 140, 0.35); }
+          else if (t === 2) { if (e[5] !== me) ctx.sfx('whoosh'); const P = s.p[e[5]]; if (P) burst(P.x, P.y, cols[e[5]], 8, 140, 0.35); }
           else if (t === 3) { ctx.sfx(me < 0 || e[5] === me ? 'bad' : 'pop'); burst(e[2], e[3], cols[e[5]], 36, 300, 0.9); shake = 8; }
           else if (t === 4) {
             const w = e[5];
@@ -404,14 +404,15 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         if (kd && (kd.l || kd.r || kd.u || kd.d)) { x = kd.r - kd.l; y = kd.d - kd.u; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } }
         else if (j) { x = j.vx; y = j.vy; }
         vec[p].x = x; vec[p].y = y;
+        if (dash && p === me && cur && cur.ph === 1 && cur.p[me] && cur.p[me].a && cur.p[me].c <= 0 && performance.now() - dashAt > 400) { dashAt = performance.now(); ctx.sfx('whoosh'); }
         if (dash || Math.abs(x - sent[p].x) > 0.04 || Math.abs(y - sent[p].y) > 0.04 || ((x === 0 && y === 0) && (sent[p].x !== 0 || sent[p].y !== 0))) {
           sent[p].x = x; sent[p].y = y;
           const a = { k: 'in', p, x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
           if (dash) a.d = 1;
-          ctx.send(a);
+          ctx.send(a, p);
         }
       }
-      let dirty = {};
+      let dirty = {}, dashAt = 0, leadX = 0, leadY = 0;
       function mark(p) { dirty[p] = 1; }
       const flush = setInterval(() => { for (const p in dirty) out(+p, 0); dirty = {}; }, 33);
       function zoneOf(x) { return me >= 0 ? me : Math.min(NP - 1, Math.max(0, Math.floor(x / VW * NP))); }
@@ -450,8 +451,8 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       root.addEventListener('pointerup', pu); root.addEventListener('pointercancel', pu);
       root.addEventListener('contextmenu', (e) => e.preventDefault());
       const KM = [
-        { KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd', Space: 'x' },
-        { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', Enter: 'x', NumpadEnter: 'x' },
+        { KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd', Space: 'x', ShiftLeft: 'x' },
+        { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', Enter: 'x', NumpadEnter: 'x', ShiftRight: 'x' },
         { KeyJ: 'l', KeyL: 'r', KeyI: 'u', KeyK: 'd', KeyU: 'x' },
         { Numpad4: 'l', Numpad6: 'r', Numpad8: 'u', Numpad5: 'd', Numpad0: 'x' }
       ];
@@ -464,8 +465,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
             if (a === 'x') { if (down && !e.repeat) out(me, 1); }
             else { keyDir[me][a] = down ? 1 : 0; mark(me); }
           }
-          if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { handled = true; if (down && !e.repeat) out(me, 1); }
-        } else {
+                  } else {
           for (let p = 0; p < Math.min(NP, 4); p++) {
             const a = KM[p][e.code]; if (!a) continue;
             handled = true;
@@ -477,6 +477,9 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       }
       const onKd = (e) => kev(e, true), onKu = (e) => kev(e, false);
       window.addEventListener('keydown', onKd); window.addEventListener('keyup', onKu);
+      const onBlur = () => { keyDir.forEach((k, p) => { k.l = k.r = k.u = k.d = 0; mark(p); }); };
+      window.addEventListener('blur', onBlur);
+      const KEYNAME = ['WASD, Space dashes', 'Arrows, Enter dashes', 'I J K L, U dashes', 'Pad 8 4 5 6, 0 dashes'];
 
       // ---- drawing ----
       const lerp = (a, b, t) => a + (b - a) * t;
@@ -584,7 +587,12 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
         for (const i of order) {
           const a = A.p[i], b = B.p[i];
           const snap = Math.hypot(b.x - a.x, b.y - a.y) > 160;
-          const x = snap ? b.x : lerp(a.x, b.x, t), y = snap ? b.y : lerp(a.y, b.y, t);
+          let x = snap ? b.x : lerp(a.x, b.x, t), y = snap ? b.y : lerp(a.y, b.y, t), face = b.g;
+          if (i === me && b.a && cur.ph === 1) { // my disc leans into my input right away instead of waiting for the host
+            const v = vec[me], k = Math.min(1, dt * 14), boost = now - dashAt < 220 ? 46 : 24, m = Math.hypot(v.x, v.y);
+            leadX += (v.x * boost - leadX) * k; leadY += (v.y * boost - leadY) * k; x += leadX; y += leadY;
+            if (m > 0.1) face = Math.atan2(v.y, v.x);
+          }
           const fall = b.a ? 1 : Math.max(0, 1 - b.f * 1.1);
           if (b.d > 0) {
             // dash trail
@@ -592,7 +600,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
             for (let k = 1; k <= 4; k++) { c.globalAlpha = 0.18 / k; c.fillStyle = cols[i]; c.beginPath(); c.arc(x - b.u / sp * k * 14, y - b.v / sp * k * 14, DR * (1 - k * 0.1), 0, 6.283); c.fill(); }
             c.globalAlpha = 1;
           }
-          drawDisc(i, x, y, fall, b.a ? 1 : Math.min(1, fall * 1.2), b.g, b.d > 0, nm(i), me === i, b.c <= 0);
+          drawDisc(i, x, y, fall, b.a ? 1 : Math.min(1, fall * 1.2), face, b.d > 0, nm(i), me === i, b.c <= 0);
         }
         // particles
         for (let i = parts.length - 1; i >= 0; i--) {
@@ -643,6 +651,13 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
             c.fillText(matchMedia('(pointer: coarse)').matches ? 'Drag to move. DASH to shove.' : 'WASD or arrows move. Space dashes.', VW * 0.4, VH - 34);
           }
         }
+        if (me < 0 && cur.ph === 0 && !matchMedia('(pointer: coarse)').matches) {
+          c.font = '700 15px ui-sans-serif,system-ui,sans-serif';
+          for (let i = 0; i < Math.min(NP, 4); i++) {
+            const msg = String(nm(i)).slice(0, 10) + ':  ' + KEYNAME[i], y = VH - 22 - (Math.min(NP, 4) - 1 - i) * 30, w = c.measureText(msg).width + 28;
+            c.fillStyle = 'rgba(10,14,20,0.86)'; c.fillRect(VW / 2 - w / 2, y - 13, w, 26); c.fillStyle = cols[i]; c.fillRect(VW / 2 - w / 2, y - 13, 5, 26); c.fillStyle = '#fff'; c.fillText(msg, VW / 2, y);
+          }
+        }
         if (cur.ph === 0) {
           const n = Math.ceil(cur.cd), fr = n - cur.cd, s = 1 + Math.max(0, 0.35 - fr) * 1.2;
           c.save(); c.translate(VW / 2, cy); c.scale(s, s);
@@ -660,7 +675,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       return {
         destroy() {
           dead = true; cancelAnimationFrame(raf); clearInterval(flush);
-          window.removeEventListener('keydown', onKd); window.removeEventListener('keyup', onKu);
+          window.removeEventListener('keydown', onKd); window.removeEventListener('keyup', onKu); window.removeEventListener('blur', onBlur);
           if (root.parentNode) root.parentNode.removeChild(root);
         }
       };

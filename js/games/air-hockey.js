@@ -75,7 +75,7 @@
     id: 'air-hockey',
     title: 'Air Hockey',
     tagline: 'Table air hockey. First to 7.',
-    how: 'Drag your mallet with a finger or the mouse inside your half of the table. Hit the puck into the other goal and guard your own. First to 7 goals wins unless you change it.',
+    how: 'Drag your mallet with a finger or the mouse, or steer it with the keys, inside your half of the table. Hit the puck into the other goal and guard your own. First to 7 goals wins unless you change it.',
     options: [
       { id: 'goals', label: 'Goals to win', type: 'select', choices: [{ v: 3, label: '3 goals' }, { v: 5, label: '5 goals' }, { v: 7, label: '7 goals' }, { v: 11, label: '11 goals' }], default: 7 },
       { id: 'speed', label: 'Puck speed', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' }
@@ -246,7 +246,7 @@
       function fit() {
         const sz = ctx.size || { w: el.clientWidth, h: el.clientHeight };
         VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0);
-        dpr = Math.min(1.5, window.devicePixelRatio || 1);
+        dpr = Math.min(1.5, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(14e5 / (VW * VH))));
         root.style.width = VW + 'px'; root.style.height = VH + 'px';
         cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr);
         bgc.width = cv.width; bgc.height = cv.height;
@@ -350,17 +350,36 @@
       });
       root.addEventListener('pointermove', (e) => {
         let p = ptr[e.pointerId];
-        if (p == null) { if (e.pointerType !== 'mouse') return; p = who(e); }
+        if (p == null) { if (e.pointerType !== 'mouse' || kbUsed) return; p = who(e); }
+        else kbUsed = false;
         aim(e, p);
       });
       const up = (e) => { delete ptr[e.pointerId]; };
       root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up);
       root.addEventListener('contextmenu', (e) => e.preventDefault());
+      // keys push the aim point around: WASD for the first player, arrows for the second (either one when you play alone)
+      const SETS = [{ KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0] }, { ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] }];
+      const held = {}; let kbUsed = false;
+      const KEYSPEED = 640;
+      function kd(e) { if (!SETS[0][e.code] && !SETS[1][e.code]) return; e.preventDefault(); held[e.code] = 1; kbUsed = true; }
+      function ku(e) { delete held[e.code]; }
+      function onBlur() { for (const k in held) delete held[k]; }
+      window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('blur', onBlur);
+      function keys(dt) {
+        for (let p = 0; p < 2; p++) {
+          if (me >= 0 && p !== me) continue;
+          let sx = 0, sy = 0;
+          for (const code in held) { const v = me >= 0 ? SETS[0][code] || SETS[1][code] : SETS[p][code]; if (v) { sx += v[0]; sy += v[1]; } }
+          if (!sx && !sy) continue;
+          const o = toWorld(0, 0), q = toWorld(sx, sy), dx = q[0] - o[0], dy = q[1] - o[1], m = Math.hypot(dx, dy) || 1, from = tgt[p] || [cur.m[p].x, cur.m[p].y];
+          tgt[p] = pend[p] = clampT(p, from[0] + dx / m * KEYSPEED * dt, from[1] + dy / m * KEYSPEED * dt);
+        }
+      }
       const flush = setInterval(() => {
         for (let p = 0; p < 2; p++) {
           const t = pend[p]; if (!t) continue; pend[p] = null;
           if (Math.abs(t[0] - lastSent[p][0]) < 0.5 && Math.abs(t[1] - lastSent[p][1]) < 0.5) continue;
-          lastSent[p] = t; ctx.send({ k: 'm', p, x: Math.round(t[0] * 10) / 10, y: Math.round(t[1] * 10) / 10 });
+          lastSent[p] = t; ctx.send({ k: 'm', p, x: Math.round(t[0] * 10) / 10, y: Math.round(t[1] * 10) / 10 }, p);
         }
       }, 33);
 
@@ -398,6 +417,7 @@
         c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(bgc, 0, 0);
         const f = sm.at(now);
         if (!cur || !f) return;
+        keys(dt);
         const A = f.a, B = f.b, t = f.t;
         const pk = { x: lerp(A.pk.x, B.pk.x, t), y: lerp(A.pk.y, B.pk.y, t) };
         if (Math.hypot(B.pk.x - A.pk.x, B.pk.y - A.pk.y) > 200) { pk.x = B.pk.x; pk.y = B.pk.y; trail.length = 0; }
@@ -457,7 +477,8 @@
           c.save(); c.translate(VW / 2, VH / 2); c.scale(s, s);
           c.font = '900 ' + Math.min(VW, VH) * 0.34 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillStyle = '#fff'; c.strokeStyle = '#1b1e26'; c.lineWidth = 8; c.strokeText(String(n), 0, 0);
           c.fillText(String(n), 0, 0); c.restore();
-          const hint = matchMedia('(pointer: coarse)').matches ? 'Drag your mallet. Stay on your half.' : 'Move the mouse. Your mallet follows it.';
+          const coarse = matchMedia('(pointer: coarse)').matches, side = land ? ['left', 'right'] : ['bottom', 'top'];
+          const hint = coarse ? 'Drag your mallet. Stay on your half.' : me >= 0 ? 'Move the mouse, or use WASD or the arrow keys.' : nm(0).slice(0, 10) + ' (' + side[0] + '): WASD     ' + nm(1).slice(0, 10) + ' (' + side[1] + '): Arrow keys';
           c.font = '700 15px system-ui,sans-serif'; c.lineWidth = 5; c.strokeStyle = '#1b1e26'; c.strokeText(hint, VW / 2, VH * 0.68); c.fillStyle = '#fff'; c.fillText(hint, VW / 2, VH * 0.68);
         }
         if (flash > 0 && cur.cd <= 0) {
@@ -471,6 +492,7 @@
       return {
         destroy() {
           dead = true; cancelAnimationFrame(raf); clearInterval(flush);
+          window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur);
           if (root.parentNode) root.parentNode.removeChild(root);
         }
       };

@@ -2,6 +2,30 @@
    Own 2D rigid-body engine (120 Hz fixed step, impulse solver, hinged motor arms). Host simulates, everyone renders. */
 (function () {
   'use strict';
+
+  // text is the slowest thing a 2D canvas draws: keep each string as a bitmap and copy it
+  function textCache(c) {
+    const M = new Map(), P = CanvasRenderingContext2D.prototype;
+    function draw(op, str, x, y) {
+      const t = c.getTransform(), k = Math.ceil(Math.hypot(t.a, t.b) * 4) / 4, px = parseFloat((/([\d.]+)px/.exec(c.font) || [0, 16])[1]);
+      if (!k || px * k > 150) return P[op].call(c, str, x, y);
+      const lw = op === 'strokeText' ? c.lineWidth : 0, st = op === 'strokeText' ? c.strokeStyle : c.fillStyle, key = op + c.font + st + lw + k + '|' + str;
+      let s = M.get(key);
+      if (!s) {
+        const w = Math.ceil(c.measureText(str).width + lw * 2 + 6), h = Math.ceil(px * 1.5 + lw * 2), cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.ceil(w * k)); cv.height = Math.max(1, Math.ceil(h * k));
+        const g = cv.getContext('2d'); g.scale(k, k); g.font = c.font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = lw;
+        if (lw) g.strokeStyle = st; else g.fillStyle = st; g[op](str, w / 2, h / 2);
+        s = { cv: cv, w: cv.width / k, h: cv.height / k, tw: w - lw * 2 - 6 };
+        M.set(key, s); if (M.size > 240) M.delete(M.keys().next().value);
+      }
+      const al = c.textAlign, cx = al === 'center' ? x : al === 'right' || al === 'end' ? x - s.tw / 2 : x + s.tw / 2, cy = c.textBaseline === 'middle' ? y : y - px * 0.35;
+      c.drawImage(s.cv, cx - s.w / 2, cy - s.h / 2, s.w, s.h);
+    }
+    c.fillText = (str, x, y) => draw('fillText', String(str), x, y);
+    c.strokeText = (str, x, y) => draw('strokeText', String(str), x, y);
+    return c;
+  }
   Arcade.css(`
 .g-hot-hoops{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;background:#0d1030;margin:0 auto;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .g-hot-hoops canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
@@ -648,7 +672,7 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       const D = document, me = ctx.me, np = Math.max(2, (ctx.players && ctx.players.length) || 2);
       const root = D.createElement('div'); root.className = 'g-hot-hoops';
       const cv = D.createElement('canvas'); root.appendChild(cv); el.appendChild(root);
-      const g = cv.getContext('2d');
+      const g = textCache(cv.getContext('2d'));
       const TC = ['#ff7a1a', '#5b5cf0'], TD = ['#b84a00', '#2c2ea6'], TL = ['#ffb36b', '#a3a4ff'];
       const SKIN = ['#f5cba0', '#c68a5e', '#8d5a3b', '#e9b48a'], HAIR = ['#2a1b12', '#14141a', '#8a4a1e', '#d9a73e'], NUM = ['7', '23', '10', '4'];
       const OUT = '#17112e';
@@ -687,7 +711,7 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       }
       function fit() {
         const sz = ctx.size || { w: el.clientWidth, h: el.clientHeight };
-        VW = Math.max(160, sz.w | 0); VH = Math.max(160, sz.h | 0); dpr = Math.min(1.5, window.devicePixelRatio || 1);
+        VW = Math.max(160, sz.w | 0); VH = Math.max(160, sz.h | 0); dpr = Math.min(1.5, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(14e5 / (VW * VH))));
         root.style.width = VW + 'px'; root.style.height = VH + 'px';
         cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr);
         port = VH > VW * 1.1;
@@ -814,22 +838,27 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       });
 
       // ---------- input ----------
-      const zc = [0, 0, 0, 0], ptr = {}, keysDown = {};
+      const zc = [0, 0, 0, 0], ptr = {}, keysDown = {}, pred = [];
       function setZone(z, on) {
         const was = zc[z] > 0; zc[z] = Math.max(0, zc[z] + (on ? 1 : -1));
         const now = zc[z] > 0;
-        if (was !== now) ctx.send(me >= 0 ? { k: 'in', d: now ? 1 : 0 } : { k: 'in', d: now ? 1 : 0, p: z });
+        if (was !== now) ctx.send(me >= 0 ? { k: 'in', d: now ? 1 : 0 } : { k: 'in', d: now ? 1 : 0, p: z }, z);
+        if (was !== now && cur && cur.ph === 1) cur.c.forEach((c, i) => {
+          if (cur.cp[i].indexOf(z) < 0) return;
+          pred[i] = now && !(c[4] & 2) ? { t: performance.now(), y: c[1], hop: c[4] & 1 } : now ? pred[i] : pred[i] && Object.assign(pred[i], { up: 1 });
+        });
       }
       const zoneOf = (e) => { if (me >= 0) return me; const rc = root.getBoundingClientRect(); return clamp(Math.floor((e.clientX - rc.left) / Math.max(1, rc.width) * np), 0, np - 1); };
       root.addEventListener('pointerdown', (e) => { e.preventDefault(); const z = zoneOf(e); ptr[e.pointerId] = z; setZone(z, true); try { root.setPointerCapture(e.pointerId); } catch (x) { } });
       const pup = (e) => { const z = ptr[e.pointerId]; if (z == null) return; delete ptr[e.pointerId]; setZone(z, false); };
       root.addEventListener('pointerup', pup); root.addEventListener('pointercancel', pup);
       root.addEventListener('contextmenu', (e) => e.preventDefault());
-      const KEYZ = { Space: 0, Enter: 1, KeyA: 2, KeyL: 3 };
+      const KEYZ = { Space: 0, KeyW: 0, ShiftLeft: 0, Enter: 1, NumpadEnter: 1, ArrowUp: 1, ShiftRight: 1, KeyA: 2, KeyL: 3 };
+      const KEYNAME = ['Space or W', 'Enter or Up arrow', 'A', 'L'];
       function kd(e) {
-        let z = KEYZ[e.code]; if (z == null && me >= 0 && (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'NumpadEnter')) z = 0;
+        let z = KEYZ[e.code];
         if (z == null) return;
-        if (me >= 0) { if (e.code !== 'Space' && e.code !== 'Enter' && e.code !== 'ArrowUp' && e.code !== 'KeyW' && e.code !== 'NumpadEnter') return; z = me; } else if (z >= np) return;
+        if (me >= 0) { if (z > 1) return; z = me; } else if (z >= np) return;
         e.preventDefault(); if (e.repeat || keysDown[e.code] != null) return; keysDown[e.code] = z; setZone(z, true);
       }
       function ku(e) { const z = keysDown[e.code]; if (z == null) return; delete keysDown[e.code]; setZone(z, false); }
@@ -840,7 +869,16 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
       // ---------- drawing helpers ----------
       const pose = (i, al) => {
         const b = B.c[i], a = A ? A.c[i] : b, L = (p, q) => p + (q - p) * al, La = (p, q) => p + wrap(q - p) * al;
-        return { x: L(a[0], b[0]), y: L(a[1], b[1]), a: La(a[2], b[2]), s: La(a[3], b[3]), f: b[4] };
+        const o = { x: L(a[0], b[0]), y: L(a[1], b[1]), a: La(a[2], b[2]), s: La(a[3], b[3]), f: b[4] }, q = pred[i];
+        if (q) {
+          const tau = (performance.now() - q.t) / 1000;
+          if (tau > 0.55) pred[i] = null;
+          else {
+            if (q.hop) o.y = Math.min(o.y, q.y - Math.max(0, JV0 * tau - G0 * tau * tau / 2));
+            if (!q.up && !(o.f & 2)) o.s += wrap(-o.s) * Math.min(1, tau / 0.12);
+          }
+        }
+        return o;
       };
       const ballPos = (al) => { const b = B.b, a = A ? A.b : b; return { x: a[0] + (b[0] - a[0]) * al, y: a[1] + (b[1] - a[1]) * al, ang: a[4] + (b[4] - a[4]) * al, h: b[5], r: b[6], vx: b[2], vy: b[3] }; };
       const lwid = () => Math.max(2.8, 2.2 / sc);
@@ -970,7 +1008,7 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
           g.fillStyle = dn ? TL[t] : TC[t]; g.strokeStyle = OUT; g.lineWidth = 4; rr(x, top + (dn ? 4 : 0), w, h - (dn ? 4 : 0), 22); g.fill(); g.stroke();
           g.fillStyle = 'rgba(255,255,255,.2)'; rr(x + 6, top + 6 + (dn ? 4 : 0), w - 12, h * 0.34, 16); g.fill();
           text(me >= 0 ? 'TAP' : 'PLAYER ' + (z + 1), x + w / 2, top + h * 0.38, Math.min(34, w / 5), '#fff', 'center', 900);
-          text(me >= 0 ? 'hold: arms up   release: shoot' : (z === 0 ? 'Space' : 'Enter') + '  or touch', x + w / 2, top + h * 0.68, Math.min(15, w / 11), 'rgba(255,255,255,.92)', 'center', 700);
+          text(me >= 0 ? 'hold: arms up   release: shoot' : KEYNAME[z] + '  or touch', x + w / 2, top + h * 0.68, Math.min(15, w / 11), 'rgba(255,255,255,.92)', 'center', 700);
         }
       }
       function drawPreview(s, bp) {
@@ -1048,7 +1086,13 @@ ${man(120, 440, 2.5, -4, '#ff7a1a', '#b84a00', '#f2c19a', '#2a1b12', 0.3)}${man(
           g.globalAlpha = 1;
           if (s.t < 1.3) text(s.t < 0.45 ? 'GO' : String(Math.ceil(s.t - 0.45)), VW / 2, cy + bh / 2 + 30, 40, '#ffd166', 'center', 900);
         }
-        if (s.r <= 2 && s.ph !== 3 && (s.s[0] + s.s[1]) < 2) {
+        if (me < 0 && s.r === 1 && (s.ph === 0 || s.rt < 4) && !matchMedia('(pointer: coarse)').matches) {
+          for (let z = 0; z < np; z++) {
+            const msg = (ctx.name ? ctx.name(z) : 'Player ' + (z + 1)) + ':  ' + KEYNAME[z], y = VH - 40 - (np - 1 - z) * 32;
+            g.font = '700 15px system-ui,sans-serif'; const w = g.measureText(msg).width + 30;
+            g.fillStyle = 'rgba(15,12,40,.88)'; rr(VW / 2 - w / 2, y, w, 28, 14); g.fill(); text(msg, VW / 2, y + 15, 15, TL[z % 2], 'center', 700);
+          }
+        } else if (s.r <= 2 && s.ph !== 3 && (s.s[0] + s.s[1]) < 2) {
           const fs = Math.round(clamp(VW / 26, 12, 16)), msg = 'Hold to raise arms. Release to shoot.', hy = port ? oy + H * sc + 12 + (s.mo.length ? ch * 1.3 + 8 : 0) : VH - 30;
           g.font = '700 ' + fs + 'px system-ui,sans-serif'; const w = g.measureText(msg).width + 26;
           g.fillStyle = 'rgba(15,12,40,.8)'; rr(VW / 2 - w / 2, hy, w, 28, 14); g.fill(); text(msg, VW / 2, hy + 15, fs, '#fff', 'center', 700);

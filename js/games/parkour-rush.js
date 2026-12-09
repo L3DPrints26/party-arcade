@@ -1,6 +1,32 @@
 /* Parkour Rush: momentum racing. Auto-run, jump / slide / item. 30 hand-built tracks, 60 Hz fixed step, deterministic. */
 (function () {
   'use strict';
+
+  // jitter-smoothed playback of the ~30/s snapshots (uneven network arrival must not show on screen)
+  function smoother() {
+    const q = []; let iv = 50, jit = 0, last = 0, seen = 0;
+    return {
+      push(s, now) {
+        let ts = now;
+        if (q.length) {
+          const d = now - last;
+          if (d < 250) { const c = Math.max(8, Math.min(130, d)); iv += (c - iv) * (seen++ < 10 ? 0.3 : 0.05); jit += (Math.abs(c - iv) - jit) * 0.1; }
+          ts = q[q.length - 1].ts + iv; ts += (now - ts) * 0.1;
+          if (Math.abs(now - ts) > 150) { ts = now; q.length = 0; }
+        }
+        last = now; q.push({ s: s, ts: ts }); if (q.length > 8) q.shift();
+      },
+      // the two snapshots to blend and how far between them (a little past 1 when a packet is late)
+      at(now) {
+        const n = q.length; if (!n) return null;
+        if (n < 2) return { a: q[0].s, b: q[0].s, t: 1 };
+        const rt = now - iv - Math.min(70, jit * 2);
+        let i = 1; while (i < n - 1 && q[i].ts < rt) i++;
+        const a = q[i - 1], b = q[i];
+        return { a: a.s, b: b.s, t: Math.max(0, Math.min(1.25, (rt - a.ts) / (b.ts - a.ts || 33))) };
+      }
+    };
+  }
   Arcade.css(`
 .g-parkour-rush{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;background:#0b1020;margin:0 auto}
 .g-parkour-rush canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
@@ -591,7 +617,7 @@
       const line = (k, x1, y1, x2, y2, f, w) => { k.strokeStyle = f; k.lineWidth = w; k.beginPath(); k.moveTo(x1, y1); k.lineTo(x2, y2); k.stroke(); };
       function fit() {
         const sz = ctx.size || { w: el.clientWidth, h: el.clientHeight };
-        VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0); dpr = Math.min(1.5, window.devicePixelRatio || 1);
+        VW = Math.max(120, sz.w | 0); VH = Math.max(120, sz.h | 0); dpr = Math.min(1.5, window.devicePixelRatio || 1, Math.max(1, Math.sqrt((ctx.me < 0 ? 10e5 : 14e5) / (VW * VH))));
         root.style.width = VW + 'px'; root.style.height = VH + 'px'; cv.width = Math.round(VW * dpr); cv.height = Math.round(VH * dpr);
       }
       fit(); if (ctx.onResize) ctx.onResize(fit);
@@ -637,8 +663,10 @@
           else if (L === 1) { box(k, 0, 520, LW, 120, col); each(5, (x, i) => { const h = 130 + R(i) * 110; k.fillStyle = col; k.beginPath(); k.roundRect(x, 540 - h, 110, h + 40, 40); k.fill(); for (let y = 560 - h; y < 520; y += 36) box(k, x, y, 110, 5, 'rgba(255,150,80,0.18)'); box(k, x + 110, 540 - h * 0.6, 150, 18, col); disc(k, x + 55, 580 - h, 7, '#ffc36b'); }); }
           else each(5, (x, i) => { const r = 54 + R(i) * 40, y = 130 + R(i + 3) * 120; k.fillStyle = col; k.beginPath(); for (let q = 0; q < 24; q++) { const a = q / 24 * 6.283, rr = q % 2 ? r : r * 1.2; k.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } k.arc(x, y, r * 0.45, 6.283, 0, true); k.fill(); box(k, x - 6, 0, 12, y - r, col); box(k, x + 120, 0, 20, LH, col); for (let yy = 40; yy < LH; yy += 40) line(k, x + 120, yy, x + 140, yy + 40, 'rgba(255,160,90,0.2)', 3); });
         }
+        tint(k, th, LW, LH);
         return t;
       }
+      const tint = (k, th, w, h) => { k.globalCompositeOperation = 'source-atop'; box(k, 0, 0, w, h, th === 3 || th === 1 ? 'rgba(10,8,30,0.12)' : 'rgba(255,255,255,0.1)'); k.globalCompositeOperation = 'source-over'; };
       const skies = {};
       function sky(vw, vh, T) {
         const key = T.th + ':' + (vw | 0) + 'x' + (vh | 0); if (skies[key]) return skies[key];
@@ -648,6 +676,7 @@
         const sx = vw * 0.76, sy = vh * 0.2, r = Math.min(vw, vh) * 0.07;
         if (T.th !== 1) { const gl = k.createRadialGradient(sx, sy, 0, sx, sy, r * 4); gl.addColorStop(0, 'rgba(255,240,200,0.55)'); gl.addColorStop(1, 'rgba(255,240,200,0)'); box(k, 0, 0, vw, vh, gl); disc(k, sx, sy, r, T.th === 3 || T.th === 4 ? '#eaf3ff' : th.acc); }
         if (T.th === 0 || T.th === 2) for (const [px, py, q] of [[0.16, 0.14, 1], [0.5, 0.3, 0.7], [0.9, 0.38, 0.9]]) { const u = r * q; for (const [dx, dy, m] of [[-1.3, 0.15, 0.7], [0, -0.3, 1.1], [1.3, 0.1, 0.85], [0.2, 0.3, 1]]) disc(k, vw * px + dx * u, vh * py + dy * u, m * u, 'rgba(255,255,255,0.3)'); }
+        tint(k, T.th, s.width, s.height);
         return (skies[key] = s);
       }
       function scenery(vx, vy, vw, vh, camx, camy, T) {
@@ -662,7 +691,20 @@
           for (; x < vx + vw; x += w) c.drawImage(tiles[L], x, yy, w + 1, h);
           if (yy + h < vy + vh) box(c, vx, yy + h - 1, vw, vy + vh - yy - h + 2, HAZE[T.th][L]);
         }
-        box(c, vx, vy, vw, vh, T.th === 3 || T.th === 1 ? 'rgba(10,8,30,0.12)' : 'rgba(255,255,255,0.1)');
+      }
+
+      const streaks = {}; let vig = null;
+      function streak(col) {
+        if (streaks[col]) return streaks[col];
+        const t = D.createElement('canvas'); t.width = 128; t.height = 6; const k = t.getContext('2d'), g = k.createLinearGradient(0, 0, 128, 0);
+        g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, col); box(k, 0, 0, 128, 6, g); return (streaks[col] = t);
+      }
+      function vignette(vw, vh) { // soft, so a quarter-size picture stretched up looks the same
+        const w = Math.max(2, (vw / 4) | 0), h = Math.max(2, (vh / 4) | 0);
+        if (vig && vig.width === w && vig.height === h) return vig;
+        vig = D.createElement('canvas'); vig.width = w; vig.height = h; const k = vig.getContext('2d');
+        const g = k.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.72);
+        g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.38)'); box(k, 0, 0, w, h, g); return vig;
       }
 
       const grounds = [];
@@ -681,7 +723,8 @@
       }
 
       // ---- state, events, picker ----
-      let cur = null, prv = null, tc = 0, tp = 0, iv = 33, lastEv = -1, lastCd = 9, doneSave = false, banner = '', bannerT = 0, shake = 0;
+      const sm = smoother(), pred = [];
+      let cur = null, sa = null, sb = null, lastEv = -1, lastCd = 9, doneSave = false, banner = '', bannerT = 0, shake = 0;
       const cams = [], parts = [], pops = [], poses = [], lines = [], rank = [];
       const spawn = (x, y, n, col, sp, up, r) => { for (let i = 0; i < n && parts.length < 220; i++) { const a = Math.random() * 6.283, s = (0.2 + Math.random()) * sp; parts.push({ x: x, y: y, u: Math.cos(a) * s, v: Math.sin(a) * s - (up || 0), l: 1, col: col, r: (r || 2) * (0.7 + Math.random()) }); } };
       const pop = (p, text, col) => { for (let i = pops.length - 1; i >= 0; i--) if (pops[i].p === p) pops.splice(i, 1); pops.push({ p: p, text: text, col: col || '#fff', t: 0 }); };
@@ -699,8 +742,8 @@
         if (!(Arcade.ui && Arcade.ui.levelSelect)) return;
         pickBox = D.createElement('div'); pickBox.className = 'pk-pick'; root.appendChild(pickBox);
         for (const ev of ['pointerdown', 'pointermove', 'pointerup']) pickBox.addEventListener(ev, (e) => e.stopPropagation());
-        ctx.send({ k: 'hold', v: 1 });
-        pick = Arcade.ui.levelSelect(pickBox, { count: COUNT, pack: PACK, packs: TH.map((t) => t.n), preview: preview, save: sv, title: 'Pick a track', onPick: (n) => { ctx.send({ k: 'tr', n: n }); closePick(); } });
+        ctx.send({ k: 'hold', v: 1 }, Math.max(0, me));
+        pick = Arcade.ui.levelSelect(pickBox, { count: COUNT, pack: PACK, packs: TH.map((t) => t.n), preview: preview, save: sv, title: 'Pick a track', onPick: (n) => { ctx.send({ k: 'tr', n: n }, Math.max(0, me)); closePick(); } });
       }
       function onEvents(s) {
         if (lastEv < 0) { lastEv = s.en; return; }
@@ -728,8 +771,8 @@
       }
       const humans = () => (me >= 0 ? [me] : ctx.players.map((p, i) => i).filter((i) => !ctx.players[i].bot));
       ctx.onState((s) => {
-        prv = cur; cur = s; tp = tc; tc = performance.now();
-        if (prv) iv = clamp(iv * 0.8 + (tc - tp) * 0.2, 20, 100);
+        const prv = cur; cur = s; sm.push(s, performance.now());
+        if (prv && prv.tr !== s.tr) { pred.length = 0; }
         if (!asked) { asked = true; if (me <= 0 && s.t === 0 && s.cd > 0) openPick(); }
         onEvents(s);
         if (s.cd > 0 && !s.hold) { const cc = Math.ceil(s.cd); if (cc !== lastCd && cc <= 3) ctx.sfx('tick'); lastCd = cc; } else lastCd = 0;
@@ -751,7 +794,9 @@
       for (let i = 0; i < 4; i++) inp.push({ j: 0, d: 0, u: 0, kj: 0, kd: 0, ku: 0, sj: 0, sd: 0, su: 0 });
       function push(p) {
         const q = inp[p], j = (q.kj || q.sj) ? 1 : 0, d = (q.kd || q.sd) ? 1 : 0, u = (q.ku || q.su) ? 1 : 0;
-        if (j === q.j && d === q.d && u === q.u) return; q.j = j; q.d = d; q.u = u; ctx.send({ k: 'in', p: p, j: j, d: d, u: u });
+        if (j === q.j && d === q.d && u === q.u) return;
+        if (j && !q.j && cur && cur.cd <= 0 && cur.P[p] && cur.P[p].g && !cur.P[p].st && !cur.P[p].de) pred[p] = { t: performance.now(), y: cur.P[p].y };
+        q.j = j; q.d = d; q.u = u; ctx.send({ k: 'in', p: p, j: j, d: d, u: u }, p);
       }
       function recalc() {
         for (let i = 0; i < 4; i++) inp[i].sj = inp[i].sd = inp[i].su = 0;
@@ -771,15 +816,18 @@
       root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up);
       root.addEventListener('contextmenu', (e) => e.preventDefault());
       const KM = me >= 0 ? [{ j: ['Space', 'ArrowUp', 'KeyW'], d: ['ArrowDown', 'KeyS'], u: ['KeyE', 'KeyD', 'ArrowRight', 'Enter', 'ShiftLeft', 'ShiftRight'] }]
-        : [{ j: ['KeyW'], d: ['KeyS'], u: ['KeyD'] }, { j: ['ArrowUp'], d: ['ArrowDown'], u: ['ArrowRight'] }, { j: ['KeyI'], d: ['KeyK'], u: ['KeyL'] }, { j: ['Numpad8'], d: ['Numpad5'], u: ['Numpad6'] }];
+        : [{ j: ['KeyW', 'Space'], d: ['KeyS'], u: ['KeyD', 'ShiftLeft'] }, { j: ['ArrowUp'], d: ['ArrowDown'], u: ['ArrowRight', 'Enter', 'ShiftRight'] }, { j: ['KeyI'], d: ['KeyK'], u: ['KeyL'] }, { j: ['Numpad8'], d: ['Numpad5'], u: ['Numpad6'] }];
       function key(e, v) {
         for (let i = 0; i < KM.length; i++) {
           const p = me >= 0 ? me : i;
-          for (const z of ['j', 'd', 'u']) if (KM[i][z].indexOf(e.code) >= 0) { inp[p]['k' + z] = v; push(p); e.preventDefault(); }
+          for (const z of ['j', 'd', 'u']) if (KM[i][z].indexOf(e.code) >= 0) { e.preventDefault(); if (!e.repeat) { inp[p]['k' + z] = v; push(p); } }
         }
       }
-      const kd = (e) => { if (!e.repeat && !pickBox) key(e, 1); }, ku = (e) => key(e, 0);
-      window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+      const kd = (e) => { if (!pickBox) key(e, 1); }, ku = (e) => key(e, 0);
+      const onBlur = () => { for (let i = 0; i < 4; i++) { inp[i].kj = inp[i].kd = inp[i].ku = 0; push(i); } };
+      window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('blur', onBlur);
+      // jump, slide, item as printed on screen for each player on one keyboard
+      const KN = [['W', 'S', 'D'], ['Up', 'Down', 'Right'], ['I', 'K', 'L'], ['Pad 8', 'Pad 5', 'Pad 6']];
 
       // ---- runner: a jointed figure that eases from pose to pose ----
       const lerp = (a, b, t) => a + (b - a) * t;
@@ -901,7 +949,18 @@
         if (!slope && e.h < 500) { c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 3; c.strokeRect(x0 + 1.5, y0 + 1.5, e.w - 3, e.h - 3); if (e.h > 150) for (let y = y0 + 40; y < y0 + e.h - 20; y += 46) { line(c, x0 + 6, y + 14, x0 + 18, y, th.acc, 4); line(c, x0 + 18, y, x0 + 30, y + 14, th.acc, 4); } }
       }
 
-      const pos = (i, tI) => { const a = (prv || cur).P[i], b = cur.P[i]; return Math.abs(b.x - a.x) > 300 ? [b.x, b.y] : [lerp(a.x, b.x, tI), lerp(a.y, b.y, tI)]; };
+      const pos = (i, tI) => {
+        const a = sa.P[i], b = sb.P[i], p = Math.abs(b.x - a.x) > 300 ? [b.x, b.y] : [lerp(a.x, b.x, tI), lerp(a.y, b.y, tI)], q = pred[i];
+        if (q) { const tau = (performance.now() - q.t) / 1000; if (tau > 0.5 || cur.P[i].de) pred[i] = null; else p[1] = Math.min(p[1], q.y - Math.max(0, JV * tau - G * tau * tau / 2)); }
+        return p;
+      };
+      // what my own runner looks like right now: my buttons count before the host answers
+      const shown = (i) => {
+        const P = cur.P[i], q = pred[i];
+        if (q && P.g) return Object.assign({}, P, { g: 0, v: -JV + G * (performance.now() - q.t) / 1000 });
+        if (inp[i].d && P.g && !P.sl) return Object.assign({}, P, { sl: 1 });
+        return P;
+      };
       const ORD = ['1st', '2nd', '3rd', '4th'];
       function view(vx, vy, vw, vh, foc, ci, dt, tI, tt, now) {
         const T = gen(cur.tr), th = TH[T.th], F = cur.P[foc], fp = pos(foc, tI), t = now / 1000;
@@ -942,12 +1001,13 @@
           if (ci === 0 && P.g && Math.abs(P.u) > 150 && Math.random() < dt * (P.sl ? 45 : 16)) spawn(pp[0] - 10, pp[1] - 2, 1, P.sl ? 'rgba(255,214,120,0.9)' : 'rgba(230,224,210,0.65)', P.sl ? 90 : 35, 30, P.sl ? 2 : 3.5);
           if (P.bo || P.u > 640) {
             const col = P.bo ? cols(i) : '#ffffff';
-            for (let q = 0; q < 3; q++) { const y = pp[1] - 14 - q * 15, g = c.createLinearGradient(pp[0] - 130, 0, pp[0] - 14, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, col); c.globalAlpha = P.bo ? 0.75 : 0.4; line(c, pp[0] - 70 - ((q * 37 + t * 300) % 60), y, pp[0] - 16, y, g, P.bo ? 7 : 4); }
+            const img = streak(col);
+            for (let q = 0; q < 3; q++) { c.globalAlpha = 0.5 - q * 0.1; c.drawImage(img, pp[0] - 130, pp[1] - 17 - q * 15, 116, 6); }
             c.globalAlpha = 1;
           }
           if (P.zp) line(c, pp[0] - 6, pp[1] - 82, pp[0] + 6, pp[1] - 82, '#fff', 6);
           if (P.gp) { const a = T.E[P.gp - 1]; line(c, a.x, a.y, pp[0], pp[1] - 80, '#0a1428', 5); line(c, a.x, a.y, pp[0], pp[1] - 80, '#bdf8ff', 2.5); }
-          figure(i, pp[0], pp[1], P, ci === 0 ? dt : 0, t, isF || cur.race ? 1 : 0.5);
+          figure(i, pp[0], pp[1], shown(i), ci === 0 ? dt : 0, t, isF || cur.race ? 1 : 0.5);
           if (!isF) { c.font = FONT(800, 13 / Math.max(s, 0.5)); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.6)'; const ty = pp[1] - 86 - i * 15; c.strokeText(nm(i).slice(0, 10), pp[0], ty); c.fillStyle = '#fff'; c.fillText(nm(i).slice(0, 10), pp[0], ty); }
           else if (n > 1) { poly(c, [pp[0] - 9, pp[1] - 96, pp[0] + 9, pp[1] - 96, pp[0], pp[1] - 83], '#fff'); }
         }
@@ -966,7 +1026,7 @@
         if (Math.random() < wind * dt * 45) L.push({ x: 1.1, y: Math.random(), l: 0.1 + Math.random() * 0.2 });
         for (let i = L.length - 1; i >= 0; i--) { const q = L[i]; q.x -= dt * 3.2; if (q.x + q.l < 0) { L.splice(i, 1); continue; } c.globalAlpha = 0.5; line(c, vx + q.x * vw, vy + q.y * vh, vx + (q.x + q.l) * vw, vy + q.y * vh, '#fff', 2); }
         c.globalAlpha = 1;
-        if (wind > 0.1) { const g = c.createRadialGradient(vx + vw / 2, vy + vh / 2, Math.min(vw, vh) * 0.35, vx + vw / 2, vy + vh / 2, Math.max(vw, vh) * 0.72); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,20,' + 0.45 * wind + ')'); box(c, vx, vy, vw, vh, g); }
+        if (wind > 0.1) { c.globalAlpha = wind; c.drawImage(vignette(vw, vh), vx, vy, vw, vh); c.globalAlpha = 1; }
         hud(vx, vy, vw, vh, foc, T, F, dt);
         if (F.de) box(c, vx, vy, vw, vh, 'rgba(255,40,40,0.22)');
         c.restore();
@@ -985,7 +1045,7 @@
         for (let k = 0; k < n; k++) { const i = (k + foc + 1) % n, x = vx + 12 + bw * clamp(cur.P[i].x / T.fx, 0, 1); disc(c, x, by + 2.5, i === foc ? 7 : 5, '#fff'); disc(c, x, by + 2.5, i === foc ? 5 : 3.5, cols(i)); }
         const coarse = matchMedia('(pointer: coarse)').matches, bh = Math.max(small ? 24 : 40, Math.min(58, vh * 0.085)), y = vy + vh - bh - 8;
         const human = me >= 0 ? foc === me : !(ctx.players[foc] && ctx.players[foc].bot);
-        if (human) [[vx + 8, vw * 0.62 - 12, coarse ? 'JUMP' : 'JUMP  Space', 'j'], [vx + vw * 0.62 + 4, vw * 0.38 - 12, coarse ? 'SLIDE' : 'SLIDE  Down', 'd']].forEach((b) => {
+        if (human) [[vx + 8, vw * 0.62 - 12, coarse ? 'JUMP' : 'JUMP  ' + (me < 0 ? KN[foc][0] : 'Space'), 'j'], [vx + vw * 0.62 + 4, vw * 0.38 - 12, coarse ? 'SLIDE' : 'SLIDE  ' + (me < 0 ? KN[foc][1] : 'Down'), 'd']].forEach((b) => {
           const held = inp[foc] && inp[foc][b[3]];
           c.fillStyle = held ? 'rgba(255,255,255,0.38)' : 'rgba(8,12,28,0.32)'; c.beginPath(); c.roundRect(b[0], y, b[1], bh, 14); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1.5; c.stroke();
           label(b[2], b[0] + b[1] / 2, y + bh / 2, Math.min(16, fs * 0.9));
@@ -995,8 +1055,9 @@
           const r = small ? 22 : 36, x = vx + vw - r - 14, iy = y - r - 12;
           itemBtn[foc] = { x: x, y: iy, r: r };
           disc(c, x, iy, r + 4 + Math.sin(performance.now() / 120) * 2, '#ffe36b'); disc(c, x, iy, r, '#1b2442'); icon(c, F.it, x, iy, r * 0.62);
-          label(ITEMS[F.it] + (coarse ? '' : '  (E)'), x + r, iy - r - 13, fs * 0.8, '#ffe36b', 'right');
+          label(ITEMS[F.it] + (coarse ? '' : '  (' + (me < 0 ? KN[foc][2] : 'E') + ')'), x + r, iy - r - 13, fs * 0.8, '#ffe36b', 'right');
         }
+        if (me < 0 && cur.cd > 0 && !coarse) label(nm(foc).slice(0, 10) + ':  ' + KN[foc][0] + ' jump, ' + KN[foc][1] + ' slide, ' + KN[foc][2] + ' item', vx + vw / 2, vy + vh * 0.5, clamp(vh * 0.07, 13, 24), '#fff');
         for (let i = pops.length - 1; i >= 0; i--) {
           const q = pops[i]; if (q.p !== foc) continue; q.t += dt; if (q.t > 1.1) { pops.splice(i, 1); continue; }
           c.globalAlpha = clamp((1.1 - q.t) * 3, 0, 1); label(q.text, vx + vw / 2, vy + Math.max(by - vy + 22, vh * 0.2) - q.t * 14, fs * (1.15 + Math.max(0, 0.15 - q.t) * 3), q.col); c.globalAlpha = 1;
@@ -1012,11 +1073,13 @@
         c.setTransform(dpr, 0, 0, dpr, 0, 0); box(c, 0, 0, VW, VH, '#0b1020');
         if (!cur || pickBox) return;
         shake = Math.max(0, shake - dt * 24);
-        const tI = prv ? Math.min(1.2, (now - tc) / iv) : 1, tt = lerp((prv || cur).t, cur.t, tI);
+        const fr = sm.at(now); sa = fr.a.tr === cur.tr ? fr.a : cur; sb = fr.b.tr === cur.tr ? fr.b : cur;
+        const tI = fr.t, tt = lerp(sa.t, sb.t, tI);
         if (me >= 0) view(0, 0, VW, VH, me, 0, dt, tI, tt, now);
         else { const n = cur.P.length, h = VH / n; for (let i = 0; i < n; i++) { view(0, i * h, VW, h, i, i, dt, tI, tt, now); if (i) box(c, 0, i * h - 1, VW, 2, '#000'); } }
         const T = gen(cur.tr), u = Math.min(VW, VH);
-        if (cur.cd > 0 && !cur.hold) {
+        if (cur.cd > 0 && !cur.hold && me < 0) label(String(Math.min(3, Math.ceil(cur.cd))), VW / 2, VH / 2, u * 0.16);
+        else if (cur.cd > 0 && !cur.hold) {
           const nn = Math.min(3, Math.ceil(cur.cd)), sc = 1 + Math.max(0, 0.35 - (Math.ceil(cur.cd) - cur.cd)) * 1.2, best = (sv.get('best', {}) || {})[cur.tr];
           label(String(nn), VW / 2, VH * 0.3, u * 0.24 * sc);
           label(cur.tr + '. ' + T.name, VW / 2, VH * 0.7, u * 0.065);
@@ -1030,7 +1093,7 @@
       raf = requestAnimationFrame(frame);
       return {
         destroy() {
-          dead = true; closePick(); cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku);
+          dead = true; closePick(); cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', onBlur);
           if (root.parentNode) root.parentNode.removeChild(root);
         }
       };

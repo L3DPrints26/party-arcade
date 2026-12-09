@@ -1,0 +1,23 @@
+/* One look for the simple games: paper, ink, thin lines, flat color. No gradients, glows or heavy shadows. */
+.kit{--paper:#faf8f3;--ink:#1a1a1a;--mute:#6f6b63;--line:#d9d4c8;--tile:#fff;--red:#c4503e;--blue:#3b6ea8;--green:#4d8a5c;--yellow:#e3b23c;--purple:#76589e;--orange:#d67d2c;--teal:#2f8c88;
+  position:absolute;inset:0;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;user-select:none;-webkit-user-select:none;touch-action:manipulation;overflow:hidden}
+.kit *{box-sizing:border-box}
+.kit-stats{flex:none;display:flex;justify-content:center;gap:28px;padding:10px 12px 8px;border-bottom:1px solid var(--line)}
+.kit-stats:empty{display:none}
+.kit-stat{text-align:center;min-width:48px}
+.kit-stat b{display:block;font:700 22px/1.1 Georgia,"Times New Roman",serif;font-variant-numeric:tabular-nums}
+.kit-stat span{font-size:11px;color:var(--mute)}
+.kit-note{flex:none;text-align:center;padding:8px 14px 0;color:var(--mute);font-size:14px}
+.kit-note:empty{display:none}
+.kit-stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:10px}
+.kit-stage canvas{display:block;touch-action:none}
+.kit-controls{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:8px 12px calc(12px + env(safe-area-inset-bottom))}
+.kit-controls:empty{display:none}
+.kit-btn{min-height:42px;min-width:76px;padding:0 18px;border:1.5px solid var(--ink);border-radius:999px;background:transparent;color:var(--ink);font:600 14px system-ui,sans-serif;cursor:pointer}
+.kit-btn.primary,.kit-btn.on{background:var(--ink);color:var(--paper)}
+.kit-btn:active{transform:translateY(1px)}
+.kit-btn:disabled{opacity:.32;cursor:default}
+.kit-tile{border:1.5px solid var(--ink);border-radius:6px;background:var(--tile);color:var(--ink)}
+.kit-title{font:700 26px/1.15 Georgia,"Times New Roman",serif;margin:0}
+.kit-list{width:100%;max-width:420px;max-height:100%;overflow:auto;display:grid;gap:8px}
+.kit-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--tile);color:var(--ink);font:inherit;text-align:left;cursor:pointer}

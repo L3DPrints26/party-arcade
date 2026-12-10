@@ -279,7 +279,7 @@ function generate(seed, par) {
 }
 
 /* ---------------- levels ---------------- */
-const PER = 20, PACKS = ['5 x 5', '6 x 6', '7 x 7', '8 x 8', '8 x 8 tricky', '8 x 8 hard'];
+const PER = 20, PACKS = ['5 x 5', '6 x 6', '7 x 7', '8 x 8', '8 x 8 tricky'];
 const PARAMS = [
   { n: 5, frac: .62, thick: .05, minLen: 12, minCircles: 4, keep: .5, cap: 2, minTop: 1 },
   { n: 6, frac: .6, thick: .05, minLen: 16, minCircles: 5, keep: .4, cap: 3, minTop: 1 },

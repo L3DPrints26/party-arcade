@@ -177,7 +177,7 @@ const mk = (tag, cls, txt, parent) => { const e = document.createElement(tag); i
 const mmss = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 function mount(host, ctx) {
-  const want = ctx.opts && +ctx.opts.draw === 3 ? 3 : 1;
+  const want = ctx.opts && +ctx.opts.draw === 3 ? 3 : 1, showHints = !(ctx.opts && ctx.opts.hints === false);
   const root = mk('div', 'g-solitaire', null, host);
   const hud = mk('div', 'hud', null, root), hDeal = mk('span', null, '', hud), hMoves = mk('span', null, '', hud), hTime = mk('span', null, '', hud);
   const tbl = mk('div', 'tbl', null, root);
@@ -243,7 +243,7 @@ function mount(host, ctx) {
     bUndo.disabled = !hist.length || g.won;
     const fin = canFinish(g);
     bAuto.style.display = fin ? '' : 'none';
-    bHint.style.display = fin ? 'none' : '';
+    bHint.style.display = fin || !showHints ? 'none' : '';
     bAuto.disabled = !!autoT;
   }
   function find(c) {
@@ -401,7 +401,8 @@ Arcade.register({
   id: 'solitaire', title: 'Solitaire', tagline: 'Classic Klondike, draw one or three.',
   how: 'Build all four suits from ace to king on the foundations. Stack the columns downward in alternating colors, and put kings on empty columns. Tap or drag cards; undo is unlimited.',
   colors: ['#15803d', '#052e16'], kind: 'solo', cat: 'cards',
-  options: [{ id: 'draw', label: 'Cards per draw', type: 'select', choices: [{ v: 1, label: 'Draw 1' }, { v: 3, label: 'Draw 3' }], default: 1 }],
+  options: [{ id: 'draw', label: 'Cards per draw', type: 'select', choices: [{ v: 1, label: 'Draw 1' }, { v: 3, label: 'Draw 3' }], default: 1 },
+    { id: 'hints', label: 'Hint button', hint: 'Shows a Hint button that points at a legal move.', type: 'toggle', default: true }],
   cover, mount,
   logic: { deal, draw, move, canMove, autoStep, canFinish, homeMove, hint, bestTarget }
 });

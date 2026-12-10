@@ -71,9 +71,10 @@
     const wait = Math.max(.35, 1 - (s.level - 1) * .07);
     s.ch = [0, 1, 2, 3].map(i => i === 0 ? { tx: DOOR[0], ty: DOOR[1], d: 1, p: 0, st: 'out', wait: 0, scared: false } : { tx: PEN[0] + i - 2, ty: PEN[1], d: 0, p: 0, st: 'pen', wait: [0, 2, 6, 10][i] * wait, scared: false });
   }
+  let CHF = 1;
   const speeds = s => {
     const k = Math.min(1, (s.level - 1) / 9);
-    return { me: 5.4 + k * 1.2, ch: 4.6 + k * 2, fright: 3 + k, fear: Math.max(1.5, 7.5 - (s.level - 1) * .55) };
+    return { me: 5.4 + k * 1.2, ch: (4.6 + k * 2) * CHF, fright: 3 + k, fear: Math.max(1.5, 7.5 - (s.level - 1) * .55) };
   };
   const random = s => { s.seed = (Math.imul(s.seed, 1103515245) + 12345) >>> 0; return (s.seed >>> 16) / 65536; };
 
@@ -269,8 +270,8 @@
 
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
-    const k = kit.frame(el); k.root.classList.add('g-maze-chase');
-    let s = create(1), raf = 0, last = performance.now(), acc = 0, paused = false, rep = null, clock = 0, started = false, history = [0], dotTick = 0;
+    const k = kit.frame(el); const O = ctx.opts || {}, LIVES = [2, 3, 5].includes(+O.lives) ? +O.lives : 3; CHF = O.speed === "slow" ? 0.85 : O.speed === "fast" ? 1.15 : 1; k.root.classList.add('g-maze-chase');
+    let s = create(1, 0, LIVES), raf = 0, last = performance.now(), acc = 0, paused = false, rep = null, clock = 0, started = false, history = [0], dotTick = 0;
     let best = ctx.best.get() || 0;
     const legend = document.createElement('div'); legend.className = 'mc-names';
     ['Hound: chases you', 'Ambush: aims ahead', 'Flank: boxes you in', 'Drift: gets shy up close'].forEach((t, i) => {
@@ -311,7 +312,7 @@
     const hud = () => k.stats([['Score', s.score], ['Best', Math.max(best, s.score)], ['Maze', s.level], ['Lives', Math.max(0, s.lives)]]);
     function restart(){
       if (rep) rep.close(); rep = null;
-      s = create(1); started = false; history = [0]; paused = false; hud(); buttons();
+      s = create(1, 0, LIVES); started = false; history = [0]; paused = false; hud(); buttons();
     }
     function buttons(){ k.buttons([{ label: paused ? 'Resume' : 'Pause', onClick: () => { paused = !paused; buttons(); }, disabled: s.over }, { label: 'New run', onClick: restart }]); }
     function go(d){ if (s.over) return; turn(s, d); started = true; if (paused) { paused = false; buttons(); } }
@@ -382,6 +383,10 @@
     id: 'maze-chase', title: 'Dot Raid', tagline: 'Clear the maze. Outrun four hunters.', cat: 'arcade',
     how: 'Swipe or use the arrows to eat every dot. A big diamond turns the hunters grey for a few seconds so you can eat them.',
     colors: ['#e3b23c', '#2f4a6d'], kind: 'solo', modes: [],
+    options: [
+      { id: 'lives', label: 'Lives', hint: 'Fewer lives is harder.', type: 'select', choices: [{ v: 2, label: '2' }, { v: 3, label: '3' }, { v: 5, label: '5' }], default: 3 },
+      { id: 'speed', label: 'Hunter speed', hint: 'How fast the hunters move.', type: 'select', choices: [{ v: 'slow', label: 'Slower' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Faster' }], default: 'normal' }
+    ],
     cover, mount,
     sim: { W, H, STEP, DIRS, MAZES: SEEDS.length, maze, isOpen, create, step, turn, chaserPos, target }
   });

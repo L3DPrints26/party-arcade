@@ -228,7 +228,10 @@ function mount(el, ctx) {
   root.className = 'g-queens'; mapPane.className = playPane.className = 'pane';
   root.append(mapPane, playPane); el.append(root); playPane.hidden = true;
   const kit = K.frame(playPane);
-  let id = null, level = 0, pz = null, marks = [], history = [], auto = !!ctx.save.get('auto', false), seconds = 0, hints = 0, hint = null, drag = null, cursor = -1, done = false, doneT = 0, pops = new Map(), raf = 0, alive = true, report = null, timer = 0, help = null;
+  const OPT = ctx.opts || {}, _kb = kit.buttons, _ks = kit.stats;
+  kit.buttons = l => _kb.call(kit, OPT.hints === false ? l.filter(b => b.label !== 'Hint') : l);
+  kit.stats = l => _ks.call(kit, OPT.timer === false ? l.filter(x => x[0] !== 'Time') : l);
+  let id = null, level = 0, pz = null, marks = [], history = [], auto = !!(ctx.opts && ctx.opts.auto), seconds = 0, hints = 0, hint = null, drag = null, cursor = -1, done = false, doneT = 0, pops = new Map(), raf = 0, alive = true, report = null, timer = 0, help = null;
   let G = { x: 0, y: 0, s: 40 };
 
   const ls = A.ui.levelSelect(mapPane, { count: COUNT, pack: 30, packs: PACKS, save: ctx.save, title: 'Queens', onPick: l => start(l) });
@@ -256,7 +259,7 @@ function mount(el, ctx) {
     kit.buttons([
       { label: 'Undo', disabled: !history.length, onClick: undo },
       { label: 'Hint', onClick: giveHint },
-      { label: 'Auto X', on: auto, onClick: () => { auto = !auto; ctx.save.set('auto', auto); buttons(); kick(); } },
+      { label: 'Auto X', on: auto, onClick: () => { auto = !auto; buttons(); kick(); } },
       { label: 'Clear', disabled: !marks.some(v => v), onClick: () => { remember(); marks.fill(0); hint = null; changed(); } },
       { label: 'Levels', onClick: leave }
     ]);
@@ -337,7 +340,7 @@ function mount(el, ctx) {
     const s = Math.floor(Math.min((w - 4) / n, (h - 4) / n, 72)), size = s * n, x = Math.round((w - size) / 2), y = Math.round((h - size) / 2);
     G = { x, y, s };
     g.clearRect(0, 0, w, h);
-    const set = queens(), bad = conflicts(n, reg, set), blocked = new Set();
+    const set = queens(), bad = OPT.clash === false ? new Set() : conflicts(n, reg, set), blocked = new Set();
     if (auto) for (const q of set) for (const k of attacks(n, reg, q)) blocked.add(k);
     for (let k = 0; k < n * n; k++) {
       const px = x + (k % n) * s, py = y + ((k / n) | 0) * s;
@@ -449,6 +452,12 @@ function mount(el, ctx) {
 const SPEC = {
   id: 'queens', title: 'Queens', tagline: 'One crown per row, column and color', cat: 'puzzle', kind: 'solo',
   how: 'Place one crown in every row, column and color. Crowns cannot touch, even at the corners. 240 puzzles and a new one every day.',
+  options: [
+    { id: 'auto', label: 'Auto X marks', hint: 'Crosses out squares a crown attacks. Easier.', type: 'toggle', default: false },
+    { id: 'clash', label: 'Show clashes', hint: 'Marks crowns that attack each other in red.', type: 'toggle', default: true },
+    { id: 'timer', label: 'Show timer', hint: 'Turn off to play without a clock in view.', type: 'toggle', default: true },
+    { id: 'hints', label: 'Hint button', hint: 'Shows a hint button while you play.', type: 'toggle', default: true }
+  ],
   colors: ['#76589e', '#352448'], players: { min: 1, max: 1 }, modes: [],
   cover() {
     const rows = ['aaabb', 'acabb', 'ccdde', 'ccdde', 'cddee'];

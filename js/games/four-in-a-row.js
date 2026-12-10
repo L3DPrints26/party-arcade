@@ -202,7 +202,7 @@ function cornerTools(root, ctx, defs, changed) {
   const undo = btn(box, 'Undo');
   undo.className = 'pa-undo'; undo.style.display = 'none';
   undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
-  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  defs.forEach(d => { v[d.id] = ctx.opts && ctx.opts[d.id] !== undefined ? ctx.opts[d.id] : (ctx.save ? ctx.save.get(d.id, d.def) : d.def); });
   if (defs.length) {
     const gear = btn(box, '', 'Settings');
     gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
@@ -297,7 +297,7 @@ function mount(host, ctx) {
   let k = .5, u = 50, cur = null, R = null, lastN = -1, first = true, dead = false;
   const discs = new Map(), timers = [], deco = [];
   const later = (fn, ms) => { timers.push(setTimeout(() => { if (!dead) fn(); }, ms)); };
-  const tools = cornerTools(root, ctx, [{ id: 'preview', label: 'Landing preview', def: true }]);
+  const tools = cornerTools(root, ctx, [{ id: 'preview', label: 'Landing preview', def: true }, { id: 'lastmove', label: 'Mark last move', def: false }]);
   // board coordinates: a frame PAD wide, one cell of headroom for the disc you are about to drop
   const left = c => (PAD + c * 100) * k, topOf = r => (100 + PAD + r * 100) * k;
   const placeAt = (e, r, c, d) => { e.style.width = e.style.height = d * u + 'px'; e.style.left = left(c) + (1 - d) / 2 * u + 'px'; e.style.top = topOf(r) + (1 - d) / 2 * u + 'px'; };
@@ -358,7 +358,8 @@ function mount(host, ctx) {
       svg.innerHTML = '<path d="' + d + '" pathLength="1" stroke="#101830" stroke-opacity=".5" stroke-width="' + .26 * u + '"/><path d="' + d + '" pathLength="1" stroke="#fff" stroke-width="' + .15 * u + '"/>';
       board.appendChild(svg); deco.push(svg);
     } else if (m) {
-      if (!m.pop && s.last >= 0) { placeAt(add('mark', col[m.p]), Math.floor(s.last / cols), s.last % cols, .8); }
+      if (!tools.v.lastmove) { /* last-move marks are off unless you ask for them */ } else if (!m.pop && s.last >= 0) { placeAt(add('mark', col[m.p]), Math.floor(s.last / cols), s.last % cols, .8); }
+      if (!tools.v.lastmove) return;
       const a = add('arrow' + (m.pop ? ' up' : ''), col[m.p]);
       a.style.width = a.style.height = .42 * u + 'px'; a.style.left = left(m.c) + .29 * u + 'px';
       a.style.top = (m.pop ? topOf(rows) + PAD * k + 2 : topOf(0) - PAD * k - .46 * u) + 'px';
@@ -452,7 +453,7 @@ const G = {
   id: 'four-in-a-row', title: 'Four in a Row', tagline: 'Drop discs. Line up four.',
   how: 'Take turns dropping a disc into a column. The first to line up four, across, down or diagonally, wins. Pop Out rules: instead of dropping, you may pop one of your own discs out of the bottom row.',
   colors: ['#1d4ed8', '#0b1d4d'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'], anyFirst: true,
-  options: [
+  options: [{ id: 'preview', label: 'Show where the disc will land', type: 'toggle', default: true }, { id: 'lastmove', label: 'Mark the last move', type: 'toggle', default: false }, 
     { id: 'rules', label: 'Rules', hint: 'Pop Out lets you pull your own disc from the bottom row.', type: 'select', choices: [{ v: 'classic', label: 'Classic' }, { v: 'pop', label: 'Pop Out' }], default: 'classic' },
     { id: 'size', label: 'Board', type: 'select', choices: [{ v: '6x5', label: '6 x 5' }, { v: '7x6', label: '7 x 6' }, { v: '8x7', label: '8 x 7' }], default: '7x6' }
   ],

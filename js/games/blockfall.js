@@ -286,6 +286,11 @@
     cat: 'arcade',
     players: { min: 1, max: 1 },
     modes: [],
+    options: [
+      { id: 'ghost', label: 'Landing guide', hint: 'Faint outline where the piece will land', type: 'toggle', default: true },
+      { id: 'btns', label: 'Touch buttons', hint: 'Buttons along the bottom on phones', type: 'toggle', default: true },
+      { id: 'startLv', label: 'Start speed (Classic)', hint: 'Higher levels fall faster', type: 'select', choices: [{ v: 1, label: '1' }, { v: 3, label: '3' }, { v: 5, label: '5' }, { v: 8, label: '8' }, { v: 10, label: '10' }, { v: 15, label: '15' }], default: 1 }
+    ],
     core: { createGame, chDef, SHAPES, KJ, KI, kicks, gravity, botPiece, botPlace, W, HT, VIS, NAMES, BASE, BOX, LINE_PTS, TS_PTS },
 
     cover() {
@@ -327,7 +332,8 @@ ${stack}
       const MODES = [['marathon', 'Classic'], ['sprint', 'Sprint'], ['ultra', 'Ultra']];
       let VW = 360, VH = 640, dpr = 1, land = false, cell = 24, bx = 0, by = 0, sh = 0, pc = 14, btnY = 0, btnH = 0;
       let G = null, screen = 'menu', mode = 'marathon', paused = false, raf = 0, last = 0, destroyed = false, ls = null, how = null, ov = null, shown = 0, curCh = 0;
-      let ghostOn = save.get('bf.ghost', true) !== false, parts = [], pops = [], shake = 0, flashA = 0, lockFx = [], trails = [], rowOff = new Array(HT).fill(0), clearFx = [], lvFlash = 0, showBtns = save.get('bf.btns', true) !== false, startLv = save.get('bf.startLv', 1) | 0 || 1;
+      const O = ctx.opts || {};
+      let ghostOn = O.ghost !== false, parts = [], pops = [], shake = 0, flashA = 0, lockFx = [], trails = [], rowOff = new Array(HT).fill(0), clearFx = [], lvFlash = 0, showBtns = O.btns !== false, startLv = Math.max(1, Math.min(20, +O.startLv || 1));
       const sfxAt = {}, sfx = (n, gap) => { const t = performance.now(); if (t - (sfxAt[n] || 0) < (gap || 30)) return; sfxAt[n] = t; try { ctx.sfx && ctx.sfx(n); } catch (e) { } };
       const blk = {};
       const sprite = (color, s) => { const k = color + s; if (blk[k]) return blk[k]; const cs = D.createElement('canvas'); cs.width = cs.height = Math.ceil(s * dpr); const g = cs.getContext('2d'); g.scale(dpr, dpr); paintBlock(g, 0, 0, s, color); return (blk[k] = cs); };
@@ -353,15 +359,7 @@ ${stack}
         if (m === 'challenge') return;
         panel.textContent = '';
         panel.append(mk('h2', '', DESC[m][0]), mk('p', '', DESC[m][1]), mk('div', 'bf-lbl', m === 'sprint' ? 'Best time' : 'Best score'), mk('div', 'bf-big', bestText(m)));
-        if (m === 'marathon') {
-          const st = mk('div', 'bf-step'), lab = mk('b', '', '' + startLv), mi = mk('button', 'btn', '-'), pl = mk('button', 'btn', '+');
-          mi.onclick = () => { startLv = Math.max(1, startLv - 1); save.set('bf.startLv', startLv); lab.textContent = '' + startLv; sfx('tap'); }; pl.onclick = () => { startLv = Math.min(20, startLv + 1); save.set('bf.startLv', startLv); lab.textContent = '' + startLv; sfx('tap'); };
-          mi.setAttribute('aria-label', 'Lower start level'); pl.setAttribute('aria-label', 'Raise start level');
-          st.append(mk('span', 'bf-lbl', 'Start speed'), mi, lab, pl); panel.append(st);
-        }
         const go = mk('button', 'btn primary lg', 'Play ' + DESC[m][0]); go.onclick = () => { sfx('tap'); startRun(m); }; panel.append(go);
-        const opts = mk('div', 'bf-opts'), tg = (label, get, set) => { const b = mk('button', 'btn sm ghost', label + (get() ? ': on' : ': off')); b.onclick = () => { set(!get()); b.textContent = label + (get() ? ': on' : ': off'); sfx('tap'); }; opts.append(b); };
-        tg('Ghost piece', () => ghostOn, v => { ghostOn = v; save.set('bf.ghost', v); }); tg('Touch buttons', () => showBtns, v => { showBtns = v; save.set('bf.btns', v); }); panel.append(opts);
       }
       if (A && A.ui && A.ui.levelSelect) ls = A.ui.levelSelect(lsHost, { count: 30, save, cols: 5, title: 'Challenges', onPick: l => startRun('challenge', l) });
       const howSteps = ['Drag sideways to move the piece. It follows your finger.', 'Tap to rotate. Use the buttons for rotate left, hold and drop.', 'Flick down to drop instantly. Drag down slowly for a soft drop. Flick up to hold a piece.', 'Fill whole rows to clear them. Four at once is a Tetris. Spin a T into a tight gap for a T-Spin.', 'Keyboard: arrows move, Up or X rotate, Z rotate left, Space drop, C hold, P pause.'];

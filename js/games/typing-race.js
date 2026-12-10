@@ -352,14 +352,17 @@ Two small boats raced across the pond with paper sails.
   /* ---------- rules (run on the host) ---------- */
   function init(players, opts){
     opts = opts || {};
-    const n = players.length, txt = makeText(opts.kind || 'sentences', opts.size || 'medium');
+    const n = players.length;
+    let txt = makeText(opts.kind || 'sentences', opts.size || 'medium');
+    if (opts.punct === false) { const plain = txt.replace(/[^A-Za-z' ]+/g, ' ').replace(/ +/g, ' ').trim(); if (plain.length > 20) txt = plain; }
+    const lim = [1, 1.5, 2.5].includes(+opts.limit) ? +opts.limit : 1.5, cd = opts.count === 'quick' ? 1.5 : COUNT_S;
     const wp = players.map(p => {
       if (!p.bot) return 0;
       const d = Math.max(1, Math.min(5, Math.round(+p.diff) || 3));
       return Math.round(LEVELS[d - 1] * (.9 + Math.random() * .2));
     });
     const acc = players.map((p, i) => wp[i] ? ACC[Math.max(1, Math.min(5, Math.round(+p.diff) || 3)) - 1] : 0);
-    return { n, txt, len: txt.length, phase: 'count', cd: COUNT_S, t: 0, limit: Math.max(45, Math.round(txt.length * 1.5)),
+    return { n, txt, len: txt.length, phase: 'count', cd, cs: !!opts.caps, t: 0, limit: Math.max(45, Math.round(txt.length * lim)),
       bot: players.map(p => !!p.bot), wp, ac: acc, pos: Array(n).fill(0), err: Array(n).fill(0), fin: Array(n).fill(0), wpm: Array(n).fill(0), acc: Array(n).fill(100), order: [], seq: 0 };
   }
   function finish(s, p){
@@ -451,7 +454,7 @@ Two small boats raced across the pond with paper sails.
     k.stage.append(lanesEl, box);
     let s = null, me = { pos: 0, err: 0 }, spans = [], lanes = [], shown = [], reported = false, phase = '', lastSent = 0, pending = 0, slipT = 0, lastBad = 0, raf = 0, tNow = 0, clockAt = 0;
     const nameOf = p => p === ctx.me ? 'You' : ctx.name(p).replace(/^Bot /, '');
-    const norm = c => c === '’' ? '\'' : c.toLowerCase();
+    const norm = c => c === '’' ? '\'' : s && s.cs ? c : c.toLowerCase();
 
     function build(){
       lanesEl.textContent = ''; lanes = [];
@@ -572,10 +575,14 @@ Two small boats raced across the pond with paper sails.
   A.register({
     id: 'typing-race', title: 'Typing Race', tagline: 'Type the text first and cleanly', cat: 'arcade', kind: 'realtime', look: 'paper',
     players: { min: 2, max: 8 }, modes: ['ai', 'party'],
-    how: 'Everyone gets the same text. Type it letter by letter; a wrong key does not move you on. Capital letters do not matter. First to the end wins, and your words per minute and accuracy are shown afterward.',
+    how: 'Everyone gets the same text. Type it letter by letter; a wrong key does not move you on. Capital letters do not matter unless you turn that option on. First to the end wins, and your words per minute and accuracy are shown afterward.',
     colors: ['#2f8c88', '#0f3a38'],
     options: [
       { id: 'kind', label: 'Text', type: 'select', choices: [{ v: 'sentences', label: 'Sentences' }, { v: 'words', label: 'Word lists' }, { v: 'mixed', label: 'Mixed' }], default: 'sentences' },
+      { id: 'punct', label: 'Punctuation', hint: 'Off gives plain words and apostrophes only, no commas or periods', type: 'toggle', default: true },
+      { id: 'caps', label: 'Capital letters count', hint: 'On means a lowercase letter will not match a capital', type: 'toggle', default: false },
+      { id: 'limit', label: 'Time limit', hint: 'How long the race lasts if nobody finishes', type: 'select', choices: [{ v: 1, label: 'Tight' }, { v: 1.5, label: 'Normal' }, { v: 2.5, label: 'Roomy' }], default: 1.5 },
+      { id: 'count', label: 'Countdown', type: 'select', choices: [{ v: 'normal', label: 'Normal' }, { v: 'quick', label: 'Quick' }], default: 'normal' },
       { id: 'size', label: 'Length', type: 'select', choices: [{ v: 'short', label: 'Short' }, { v: 'medium', label: 'Medium' }, { v: 'long', label: 'Long' }], default: 'medium' }
     ],
     cover(){

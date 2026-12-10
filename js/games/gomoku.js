@@ -236,7 +236,7 @@ function cornerTools(root, ctx, defs, changed) {
   const undo = btn(box, 'Undo');
   undo.className = 'pa-undo'; undo.style.display = 'none';
   undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
-  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  defs.forEach(d => { v[d.id] = ctx.opts && ctx.opts[d.id] !== undefined ? ctx.opts[d.id] : (ctx.save ? ctx.save.get(d.id, d.def) : d.def); });
   if (defs.length) {
     const gear = btn(box, '', 'Settings');
     gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
@@ -433,7 +433,7 @@ const G = {
   id: 'gomoku', title: 'Gomoku', tagline: 'Five in a row on a wooden board.',
   how: 'Take turns placing a stone on an intersection. Black moves first. The first player to line up five stones in a row, across, down or diagonally, wins. In Standard rules black may not make an overline or a double three.',
   colors: ['#d6a85a', '#3b2a14'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
-  options: [{ id: 'rules', label: 'Rules', hint: 'Standard stops black from making an overline or a double three.', type: 'select', choices: [{ v: 'free', label: 'Freestyle' }, { v: 'std', label: 'Standard (Renju-lite)' }], default: 'free' },
+  options: [{ id: 'confirm', label: 'Tap twice to place a stone', type: 'toggle', default: true }, { id: 'rules', label: 'Rules', hint: 'Standard stops black from making an overline or a double three.', type: 'select', choices: [{ v: 'free', label: 'Freestyle' }, { v: 'std', label: 'Standard (Renju-lite)' }], default: 'free' },
     { id: 'size', label: 'Board', hint: 'A smaller board has bigger targets on a phone.', type: 'select', choices: [{ v: 9, label: '9 x 9' }, { v: 13, label: '13 x 13' }, { v: 15, label: '15 x 15' }], default: 15 }],
   cover, mount,
   init(players, opts) {

@@ -198,7 +198,8 @@ const CSS = `
 const NUMCOL = ['', '#0000ff', '#007b00', '#e00000', '#00007b', '#7b0000', '#007b7b', '#000000', '#6b6b6b'];
 
 function mount(el, ctx) {
-  const A = window.Arcade, save = ctx.save;
+  const A = window.Arcade, save = ctx.save, O = ctx.opts || {};
+  if (['beg', 'int', 'exp'].includes(O.board)) save.set('classic.preset', O.board);
   const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const root = mk('div', 'g-minesweeper-plus'); el.append(root);
   let g = null, how = null, timer = null, raf = 0, flagMode = false, time = 0;
@@ -212,7 +213,7 @@ function mount(el, ctx) {
   const segB = PRESETS.map(p => { const b = mk('button', '', p.name); b.onclick = () => { ctx.sfx('tap'); save.set('classic.preset', p.id); start(); }; seg.append(b); return b; });
   const toggle = (key, label, dflt) => { const b = mk('button'); const paint = () => { b.textContent = label + ': ' + (save.get(key, dflt) ? 'on' : 'off'); }; b.onclick = () => { ctx.sfx('tap'); save.set(key, !save.get(key, dflt)); paint(); if (key === 'opt.noguess') start(); }; paint(); return b; };
   const bestEl = mk('span');
-  row.append(toggle('opt.noguess', 'No guessing', false), toggle('opt.hold', 'Hold to flag', true), bestEl);
+  row.append(bestEl);
   const fields = ['cols', 'rows', 'mines'].map(k => { const l = mk('label', '', k === 'cols' ? 'Wide ' : k === 'rows' ? 'Tall ' : 'Mines '), i = mk('input'); i.type = 'number'; i.inputMode = 'numeric'; i.min = k === 'mines' ? 1 : 5; i.max = k === 'mines' ? 315 : 30; l.append(i); custom.append(l); return [k, i]; });
   const apply = mk('button', '', 'Apply'); custom.append(apply);
   apply.onclick = () => { const c = { id: 'cus' }; fields.forEach(([k, i]) => { c[k] = Math.round(+i.value) || PRESETS[3][k]; }); const s = classicSpec(c, false, 1); save.set('classic.custom', { rows: s.rows, cols: s.cols, mines: s.mines }); ctx.sfx('tap'); start(); };
@@ -299,7 +300,7 @@ function mount(el, ctx) {
     if (!g) return; stage.setPointerCapture(e.pointerId); const [x, y] = pos(e); ptr.set(e.pointerId, [x, y]);
     if (ptr.size === 2) { clearTimeout(lpTimer); const [a, b] = [...ptr.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: view.k }; press = null; return; }
     press = { x, y, ox: view.ox, oy: view.oy, moved: false, long: false, btn: e.button, id: e.pointerId };
-    if (save.get('opt.hold', true) && e.button === 0) lpTimer = setTimeout(() => { if (press && !press.moved) { press.long = true; act(hit(press.x, press.y), true); } }, 420);
+    if (O.hold !== false && e.button === 0) lpTimer = setTimeout(() => { if (press && !press.moved) { press.long = true; act(hit(press.x, press.y), true); } }, 420);
     if (e.button === 2) { press.long = true; act(hit(x, y), true); } else if (e.button === 1) { press.long = true; const i = hit(x, y); if (i >= 0) doChord(i); }
   });
   stage.addEventListener('pointermove', e => {
@@ -353,7 +354,7 @@ function mount(el, ctx) {
   function start() {
     closeRep(); trace = [0]; clicks = 0;
     const p = preset(), cs = p.id === 'cus' ? Object.assign({}, PRESETS[3], save.get('classic.custom', null), { id: 'cus' }) : p;
-    let spec = classicSpec(cs, save.get('opt.noguess', false), (Math.random() * 1e8) | 0 || 1);
+    let spec = classicSpec(cs, !!O.noguess, (Math.random() * 1e8) | 0 || 1);
     // wide boards stand upright on a phone
     if (spec.cols > spec.rows && window.innerHeight > window.innerWidth * 1.1) spec = Object.assign({}, spec, { rows: spec.cols, cols: spec.rows });
     g = newGame(spec); geo = { bw: spec.cols * S, bh: spec.rows * S }; anim.clear(); time = 0; setFlag(false);
@@ -370,6 +371,11 @@ const SPEC = {
   id: 'minesweeper-plus', title: 'Minesweeper', tagline: 'Clear the field. Do not hit a mine.', cat: 'puzzle', kind: 'solo',
   how: 'Open every square that is not a mine. Numbers count the mines touching a square, and your first click is always safe. Play Beginner, Intermediate, Expert or a custom board.',
   colors: ['#808080', '#303030'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'board', label: 'Board', hint: '9 x 9, 16 x 16 or 16 x 30. Custom sizes stay in the game.', type: 'select', choices: [{ v: 'beg', label: 'Small' }, { v: 'int', label: 'Medium' }, { v: 'exp', label: 'Large' }], default: 'beg' },
+    { id: 'noguess', label: 'No guessing', hint: 'Every board can be solved by logic alone.', type: 'toggle', default: false },
+    { id: 'hold', label: 'Hold to place a flag', hint: 'Press and hold a square to flag it.', type: 'toggle', default: true }
+  ],
   cover() {
     const s = 64, o = 32; let t = '<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="#c0c0c0"/>';
     // digits drawn as strokes: covers carry no text

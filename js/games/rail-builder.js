@@ -275,6 +275,8 @@
 
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
+    const O = ctx.opts || {}, showHint = O.hint !== false, runSpeed = { slow: 2.8, normal: 5, fast: 9 }[O.speed] || 5;
+    if (O.sound === false) ctx = Object.assign({}, ctx, { sfx(){} });
     let k = null, cv = null, d = null, s = null, tool = 's', raf = 0, last = 0, runAnim = null, sheet = null, rep = null, trayEl = null, mark = null, hintK = -1, hintT = 0, key = '', time = 0;
     const how = A.ui.howTo(el, { title: 'Rail Builder', key: 'rail-builder', steps: ['Pick a piece below, then tap an empty square to place it. It turns to join its neighbors. Tap a placed piece to turn it.', 'Every train must run from its start to the gate of the same color and pass each station of its color.', 'You only get the pieces shown in the tray. Rocks and the dark pieces cannot move.', 'Press Run to watch. Fewer failed runs means more stars.'] });
     function menu(){
@@ -337,7 +339,7 @@
       trayEl.append(toolBtn('s', 'Straight', s.inv.s), toolBtn('c', 'Curve', s.inv.c));
       if (d.inv.x || d.answer.some(p => p && p.t === 'x')) trayEl.append(toolBtn('x', 'Cross', s.inv.x));
       trayEl.append(toolBtn('e', 'Pick up', 0));
-      k.buttons([{ label: runAnim ? 'Running' : 'Run', primary: true, disabled: !!runAnim, onClick: go }, { label: 'Hint', onClick: hint, disabled: !!runAnim }, { label: 'Clear', onClick: () => { if (runAnim) return; const b = s.lv; s = create(b); save(); mark = null; info(true); cv.redraw(); }, disabled: !!runAnim }, { label: 'Levels', onClick: menu }]);
+      k.buttons([{ label: runAnim ? 'Running' : 'Run', primary: true, disabled: !!runAnim, onClick: go }, { label: 'Hint', onClick: hint, disabled: !!runAnim, hidden: !showHint }, { label: 'Clear', onClick: () => { if (runAnim) return; const b = s.lv; s = create(b); save(); mark = null; info(true); cv.redraw(); }, disabled: !!runAnim }, { label: 'Levels', onClick: menu }].filter(b => !b.hidden));
     }
     function hint(){
       hintK = hintCell(d, s); hintT = 1.6;
@@ -347,7 +349,7 @@
     function go(){
       if (runAnim || s.done) return;
       const res = attempt(d, s); mark = null; hintK = -1; k.note('');
-      runAnim = { res, t: 0, speed: 5 }; ctx.sfx('whoosh'); save(); info(true);
+      runAnim = { res, t: 0, speed: runSpeed }; ctx.sfx('whoosh'); save(); info(true);
     }
     function ended(){
       const res = runAnim.res; runAnim = null;
@@ -453,6 +455,11 @@
     id: 'rail-builder', title: 'Rail Builder', tagline: 'Lay track. Get every train home.', cat: 'puzzle',
     how: 'Lay straight, curved and crossing track with the pieces you are given so each train runs from its start to the gate of its color and stops at its stations on the way. 90 levels, from one train to three.',
     colors: ['#3b6ea8', '#17304f'], kind: 'solo', modes: [],
+    options: [
+      { id: 'hint', label: 'Hint button', hint: 'Shows a Hint button that points at a wrong or missing piece', type: 'toggle', default: true },
+      { id: 'speed', label: 'Train speed', hint: 'How fast the trains run when you press Run', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
+      { id: 'sound', label: 'Sound', hint: 'Placing and running sounds', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { COUNT, DX, DY, opens, run, levelDef, create, place, rotate, remove, attempt, stars, hintCell, solveOne, endsAt }
   });

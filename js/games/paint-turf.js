@@ -17,12 +17,13 @@
   function rnd(s){ s.rs = (Math.imul(s.rs, 1664525) + 1013904223) >>> 0; return s.rs / 4294967296; }
   const minds = new WeakMap();
   const cellOf = r => r.m > .5 ? [r.x + r.dx, r.y + r.dy] : [r.x, r.y];
-  const speedOf = r => BASE * (r.sp > 0 ? 1.55 : 1);
+  const speedOf = r => BASE * (r.v || 1) * (r.sp > 0 ? 1.55 : 1);
 
   function paint(s, p, x, y){
     if (oob(x, y)) return;
     const c = ix(x, y), old = s.t[c];
     if (old === WALL || old === p) return;
+    if (!s.steal && old < 4) return;
     if (old < 4) s.cn[old]--;
     s.t[c] = p; s.cn[p]++;
   }
@@ -30,13 +31,13 @@
     s.t = new Array(W * H).fill(NONE);
     MAPS[s.map].forEach(([x, y]) => { s.t[ix(x, y)] = WALL; });
     s.cn = s.pl.map(() => 0);
-    s.pl = s.pl.map((_, i) => ({ x: SPAWN[i][0], y: SPAWN[i][1], dx: 0, dy: 0, m: 0, d: -1, f: 2, sp: 0, fz: 0 }));
+    s.pl = s.pl.map((_, i) => ({ x: SPAWN[i][0], y: SPAWN[i][1], dx: 0, dy: 0, m: 0, d: -1, f: 2, sp: 0, fz: 0, v: s.spd }));
     s.pl.forEach((r, i) => paint(s, i, r.x, r.y));
     s.pu = []; s.pt = 3; s.left = s.len; s.phase = 'count'; s.cd = 3; s.th = [s.cn.slice()]; s.ts = 3;
   }
   function init(players, opts){
     opts = opts || {};
-    const s = { n: players.length, len: +opts.time || 60, rounds: +opts.rounds || 1, map: MAPS[opts.map] ? opts.map : 'pillars', rs: 777 + players.length * 31, round: 1, sc: players.map(() => 0), tot: players.map(() => 0), last: -1, phase: 'count', cd: 0, left: 0, pt: 0, ts: 0, names: players.map((p, i) => p.name || NAMES[i]), pl: players.map(() => ({})), t: [], cn: [], pu: [], th: [] };
+    const s = { spd: { slow: .8, normal: 1, fast: 1.25 }[opts.speed] || 1, steal: opts.steal !== false, items: opts.items !== false, n: players.length, len: +opts.time || 60, rounds: +opts.rounds || 1, map: MAPS[opts.map] ? opts.map : 'pillars', rs: 777 + players.length * 31, round: 1, sc: players.map(() => 0), tot: players.map(() => 0), last: -1, phase: 'count', cd: 0, left: 0, pt: 0, ts: 0, names: players.map((p, i) => p.name || NAMES[i]), pl: players.map(() => ({})), t: [], cn: [], pu: [], th: [] };
     if (opts.map === 'rotate') s.map = 'pillars';
     setRound(s);
     return s;
@@ -92,7 +93,7 @@
     s.left -= dt;
     s.pl.forEach((r, i) => { if (r.sp > 0) r.sp -= dt; move(s, i, r, dt); });
     s.pt -= dt;
-    if (s.pt <= 0 && s.pu.length < 3) {
+    if (s.pt <= 0 && s.items && s.pu.length < 3) {
       s.pt = 4.5 + rnd(s) * 3;
       for (let tries = 0; tries < 20; tries++) {
         const x = Math.floor(rnd(s) * W), y = Math.floor(rnd(s) * H);
@@ -337,6 +338,9 @@
     options: [
       { id: 'time', label: 'Round time', type: 'select', choices: [{ v: 45, label: '45 seconds' }, { v: 60, label: '60 seconds' }, { v: 90, label: '90 seconds' }], default: 60 },
       { id: 'rounds', label: 'Rounds', type: 'select', choices: [{ v: 1, label: '1' }, { v: 3, label: '3' }, { v: 5, label: '5' }], default: 1 },
+      { id: 'speed', label: 'Speed', hint: 'How fast everyone walks', type: 'select', choices: [{ v: 'slow', label: 'Relaxed' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Quick' }], default: 'normal' },
+      { id: 'steal', label: 'Steal tiles', hint: 'Walking over a tile someone else painted takes it. Off means painted tiles stay put', type: 'toggle', default: true },
+      { id: 'items', label: 'Power-ups', hint: 'Dash, splash and freeze pick-ups appear on the map', type: 'toggle', default: true },
       { id: 'map', label: 'Map', type: 'select', choices: [{ v: 'pillars', label: 'Pillars' }, { v: 'open', label: 'Open' }, { v: 'walls', label: 'Walls' }], default: 'pillars' }
     ],
     init, action, tick, ai, result, cover, mount, W, H

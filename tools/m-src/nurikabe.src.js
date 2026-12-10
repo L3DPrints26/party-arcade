@@ -65,7 +65,7 @@ function techs(n, c) {
   };
   const T = [];
   T.push({ lvl: 1, find(s, A) {
-    for (const m of A.comps) if (m.clue && m.size === m.clue && m.open.length) return { lvl: 1, text: 'This island already has all its ' + m.clue + ' squares, so everything around it is sea.', because: m.cells, cells: m.open, set: m.open.map(k => [k, 1]) };
+    for (const m of A.comps) if (m.clue && m.size === m.clue && m.open.length) return { lvl: 1, text: m.clue === 1 ? 'A 1 is an island of one square, so every square around it is sea.' : 'This island already has all its ' + m.clue + ' squares, so everything around it is sea.', because: m.cells, cells: m.open, set: m.open.map(k => [k, 1]) };
     for (let k = 0; k < n * n; k++) {
       if (s[k] !== 0) continue;
       const near = [...new Set(nbrs(n, k).filter(j => s[j] === 2).map(j => A.id[j]))];
@@ -168,8 +168,8 @@ function growSea(n, rnd, par) {
   return sea;
 }
 function generate(seed, par) {
-  const rnd = rngFrom(seed), n = par.n;
-  for (let tries = 0; tries < 6000; tries++) {
+  const rnd = rngFrom(seed), n = par.n, t0 = Date.now();
+  for (let tries = 0; tries < 6000 && Date.now() - t0 < 40000; tries++) {
     const sea = growSea(n, rnd, par);
     const s = Array.from(sea, x => x ? 1 : 2), A = analyze(n, s, new Array(n * n).fill(0));
     if (A.comps.length < par.minIslands || A.comps.some(m => m.size > par.maxIsland)) continue;
@@ -247,7 +247,8 @@ const GAME = {
     }
     g.fillStyle = 'rgba(26,26,26,.22)';
     for (let i = 1; i < n; i++) { g.fillRect(x0 + i * s, y0, 1, size); g.fillRect(x0, y0 + i * s, size, 1); }
-    // finished: every island gets a soft outline
+    g.strokeStyle = 'rgba(250,248,243,.22)'; g.lineWidth = 1;
+    for (let k = 0; k < n * n; k++) if (st.s[k] === 1) g.strokeRect(x0 + (k % n) * s + .5, y0 + ((k / n) | 0) * s + .5, s - 1, s - 1);
     g.strokeStyle = INK; g.lineWidth = 2.5; g.strokeRect(x0, y0, size, size);
     if (S.hint) {
       for (const k of S.hint.cells) {

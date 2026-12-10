@@ -28,8 +28,10 @@
 
   /* ---------- rules (run on the host) ---------- */
   const maskOf = (word, guessed) => word.split('').map(c => guessed.includes(c) ? c : '_').join('');
+  const lenOk = (s, w) => s.len === 'short' ? w.length <= 6 : s.len === 'long' ? w.length >= 8 : true;
+  const freeLetter = s => { if (s.free && s.word) s.guessed = s.word[0]; };
   function offer(s){
-    const pool = []; WORDS.forEach((w, i) => { if ((s.theme < 0 || THEME_OF[i] === s.theme) && !s.used.includes(i)) pool.push(i); });
+    const pool = []; WORDS.forEach((w, i) => { if ((s.theme < 0 || THEME_OF[i] === s.theme) && !s.used.includes(i) && lenOk(s, w)) pool.push(i); });
     if (pool.length < 3) { s.used = []; return offer(s); }
     shuffle(pool);
     const picks = pool.slice(0, 3);
@@ -38,7 +40,7 @@
   }
   function startRound(s){
     s.guessed = ''; s.miss = 0; s.last = null; s.rerolls = 0; s.end = 0; s.verdict = '';
-    if (s.solo) { s.setter = -1; offer(s); s.word = s.choices[0]; s.wTheme = s.chTheme[0]; s.choices = []; s.phase = 'guess'; s.turn = 0; }
+    if (s.solo) { s.setter = -1; offer(s); s.word = s.choices[0]; s.wTheme = s.chTheme[0]; s.choices = []; s.phase = 'guess'; s.turn = 0; freeLetter(s); }
     else { s.setter = s.turnNo % s.n; s.word = ''; s.phase = 'pick'; s.turn = s.setter; offer(s); }
   }
   function init(players, opts){
@@ -46,6 +48,7 @@
     const n = players.length, solo = n === 1;
     const s = { n, solo, local: players.every(p => /^l\d$/.test(p.id)), rounds: Math.max(1, Math.min(5, +opts.rounds || 2)), words: Math.max(3, Math.min(30, +opts.words || 10)),
       theme: opts.theme == null || opts.theme === 'all' ? -1 : +opts.theme, turnNo: 0, scores: Array(n).fill(0), hist: players.map(() => [0]), gain: Array(n).fill(0),
+      maxMiss: [4, 6, 8].includes(+opts.misses) ? +opts.misses : MAX_MISS, len: ['short', 'long'].includes(opts.len) ? opts.len : 'any', free: !!opts.free, showTheme: opts.showTheme !== false,
       used: [], solved: 0, run: 0, top: 0, wins: 0, seq: 0, wTheme: 0 };
     s.total = solo ? s.words : s.rounds * n;
     startRound(s);
@@ -67,7 +70,7 @@
     if (!a || s.phase === 'over' || !(p >= 0 && p < s.n)) return null;
     if (a.k === 'pick') {
       if (s.phase !== 'pick' || p !== s.setter || !Number.isInteger(a.i) || !s.choices[a.i]) return null;
-      s.word = s.choices[a.i]; s.wTheme = s.chTheme[a.i]; s.choices = []; s.phase = 'guess'; s.turn = nextGuesser(s, s.setter); s.seq++;
+      s.word = s.choices[a.i]; s.wTheme = s.chTheme[a.i]; s.choices = []; s.phase = 'guess'; s.turn = nextGuesser(s, s.setter); freeLetter(s); s.seq++;
       return s;
     }
     if (a.k === 'roll') {
@@ -86,7 +89,7 @@
         if (!s.word.split('').some(x => !s.guessed.includes(x))) endRound(s, true, p);
       } else {
         s.miss++;
-        if (s.miss >= MAX_MISS) endRound(s, false, -1);
+        if (s.miss >= s.maxMiss) endRound(s, false, -1);
         else if (!s.solo) s.turn = nextGuesser(s, p);
       }
       return s;
@@ -125,7 +128,7 @@
   }
   function redact(s, p){
     const o = { n: s.n, solo: s.solo, local: s.local, rounds: s.rounds, total: s.total, turnNo: s.turnNo, setter: s.setter, turn: s.turn, phase: s.phase, theme: s.theme, wTheme: s.wTheme,
-      guessed: s.guessed, miss: s.miss, last: s.last, scores: s.scores, gain: s.gain, hist: s.hist, solved: s.solved, run: s.run, top: s.top, verdict: s.verdict, rerolls: s.rerolls, seq: s.seq, len: s.word.length };
+      guessed: s.guessed, miss: s.miss, last: s.last, scores: s.scores, gain: s.gain, hist: s.hist, solved: s.solved, run: s.run, top: s.top, verdict: s.verdict, rerolls: s.rerolls, seq: s.seq, len: s.word.length, maxMiss: s.maxMiss, showTheme: s.showTheme };
     const knows = p === s.setter || s.phase === 'reveal' || s.phase === 'over';
     o.word = knows ? s.word : '';
     o.mask = s.word ? maskOf(s.word, s.guessed) : '';
@@ -214,15 +217,15 @@
       ctx.sfx('tap'); ctx.send({ k: 'guess', ch: c });
     }
     function paintFig(){
-      [...svg.children].slice(1).forEach((g, i) => g.classList.toggle('on', i < s.miss));
+      [...svg.children].slice(1).forEach((g, i) => g.classList.toggle('on', i < (s.miss >= (s.maxMiss || MAX_MISS) ? 6 : Math.floor(s.miss * 6 / (s.maxMiss || MAX_MISS)))));
       svg.classList.toggle('bad', s.verdict === 'hanged');
-      svg.setAttribute('aria-label', s.miss + ' of ' + MAX_MISS + ' wrong');
+      svg.setAttribute('aria-label', s.miss + ' of ' + (s.maxMiss || MAX_MISS) + ' wrong');
     }
     function paintInfo(){
       info.textContent = '';
       const dots = mk('i');
-      for (let i = 0; i < MAX_MISS; i++) dots.append(mk('u', i < s.miss ? 'x' : ''));
-      const theme = s.word && s.phase !== 'pick' ? THEMES[s.wTheme][0] : '';
+      for (let i = 0; i < (s.maxMiss || MAX_MISS); i++) dots.append(mk('u', i < s.miss ? 'x' : ''));
+      const theme = s.word && s.phase !== 'pick' && (s.showTheme !== false || s.phase === 'reveal' || s.phase === 'over') ? THEMES[s.wTheme][0] : '';
       info.append(mk('span', '', 'Theme'), mk('b', '', theme || '...'), mk('span', '', s.len ? s.len + ' letters' : ''), dots);
     }
     function paintWord(){
@@ -352,6 +355,10 @@
     options: [
       { id: 'theme', label: 'Theme', type: 'select', choices: [{ v: 'all', label: 'Every theme' }].concat(THEMES.map((t, i) => ({ v: i, label: t[0] }))), default: 'all' },
       { id: 'rounds', label: 'Rounds', hint: 'Everyone picks once per round', type: 'select', choices: [{ v: 1, label: '1' }, { v: 2, label: '2' }, { v: 3, label: '3' }, { v: 5, label: '5' }], default: 2 },
+      { id: 'misses', label: 'Wrong letters allowed', hint: 'Fewer is harder', type: 'select', choices: [{ v: 4, label: '4' }, { v: 6, label: '6' }, { v: 8, label: '8' }], default: 6 },
+      { id: 'len', label: 'Word length', hint: 'Short is up to 6 letters, long is 8 or more', type: 'select', choices: [{ v: 'any', label: 'Any' }, { v: 'short', label: 'Short' }, { v: 'long', label: 'Long' }], default: 'any' },
+      { id: 'showTheme', label: 'Show the theme', hint: 'Tell guessers which theme the word is from', type: 'toggle', default: true },
+      { id: 'free', label: 'Free first letter', hint: 'The first letter starts revealed', type: 'toggle', default: false },
       { id: 'words', label: 'Words when playing alone', type: 'select', choices: [{ v: 5, label: '5' }, { v: 10, label: '10' }, { v: 20, label: '20' }], default: 10 }
     ],
     cover(){

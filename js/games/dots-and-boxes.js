@@ -124,7 +124,7 @@ function cornerTools(root, ctx, defs, changed) {
   const undo = btn(box, 'Undo');
   undo.className = 'pa-undo'; undo.style.display = 'none';
   undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
-  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  defs.forEach(d => { v[d.id] = ctx.opts && ctx.opts[d.id] !== undefined ? ctx.opts[d.id] : (ctx.save ? ctx.save.get(d.id, d.def) : d.def); });
   if (defs.length) {
     const gear = btn(box, '', 'Settings');
     gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
@@ -291,7 +291,7 @@ function mount(host, ctx) {
     }
     // a pulsing glow in their color under everything the last player drew in their turn
     gm.textContent = '';
-    for (const l of s.rec || []) { const g = lineGeom(l); sv('line', { class: 'mark', x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, stroke: col[s.by] }, gm); }
+    for (const l of (ctx.opts && ctx.opts.lastmove) ? (s.rec || []) : []) { const g = lineGeom(l); sv('line', { class: 'mark', x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2, stroke: col[s.by] }, gm); }
     if (animate) ctx.sfx(got ? 'good' : 'place');
     chips.forEach((ch, i) => {
       const t = String(s.sc[i]);
@@ -325,7 +325,7 @@ const G = {
   id: 'dots-and-boxes', title: 'Dots and Boxes', tagline: 'Close boxes. Claim the grid.',
   how: 'Take turns drawing one line between two neighboring dots. Draw the fourth side of a box to claim it and go again. When all lines are drawn, the player with the most boxes wins.',
   colors: ['#14b8a6', '#0b3b46'], kind: 'turn', cat: 'classic', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'], anyFirst: true,
-  options: [{ id: 'size', label: 'Grid', type: 'select', choices: [{ v: 3, label: '3 x 3 boxes' }, { v: 5, label: '5 x 5 boxes' }, { v: 7, label: '7 x 7 boxes' }], default: 5 }],
+  options: [{ id: 'lastmove', label: 'Mark the last line drawn', type: 'toggle', default: false }, { id: 'size', label: 'Grid', type: 'select', choices: [{ v: 3, label: '3 x 3 boxes' }, { v: 5, label: '5 x 5 boxes' }, { v: 7, label: '7 x 7 boxes' }], default: 5 }],
   cover, mount,
   init(players, opts) {
     const size = SIZES.indexOf(+(opts && opts.size)) >= 0 ? +opts.size : 5;

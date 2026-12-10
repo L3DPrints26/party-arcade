@@ -200,9 +200,11 @@
   }
 
   /* ---------- run ---------- */
-  function newRun(seed, deck){
+  function newRun(seed, deck, o){
     const id = deck in DECKS ? deck : 'iron', d = DECKS[id];
-    const r = { seed: String(seed), rs: seedNum(seed), deck: id, hp: d.hp, mx: d.hp, gold: 60, cards: d.start.slice(), relics: [d.relic], act: 1, map: null, at: null, phase: 'map', c: null, reward: null, shop: null, ev: null, over: 0, stats: { fights: 0, elites: 0, bosses: 0, turns: 0 }, hist: [d.hp] };
+    o = o || {};
+    const hp = Math.round(d.hp * ({ frail: .8, normal: 1, sturdy: 1.25 }[o.health] || 1)), gold = [30, 60, 120].includes(+o.gold) ? +o.gold : 60;
+    const r = { seed: String(seed), rs: seedNum(seed), deck: id, hp, mx: hp, gold, cards: d.start.slice(), relics: [d.relic], act: 1, map: null, at: null, phase: 'map', c: null, reward: null, shop: null, ev: null, over: 0, stats: { fights: 0, elites: 0, bosses: 0, turns: 0 }, hist: [hp] };
     r.map = genMap(r);
     return r;
   }
@@ -542,6 +544,7 @@
     const A = window.Arcade, kit = A.kit, SV = 'http://www.w3.org/2000/svg';
     let k = null, r = null, sel = -1, rep = null, deckView = null, prev = null;
     const how = A.ui.howTo(el, { title: 'Card Climb', key: 'card-climb', steps: ['Each turn you get 3 energy and 5 cards. Tap a card to play it. Attacks that need a target ask you to tap an enemy.', 'The red text under each enemy shows what it will do next. Block absorbs damage and goes away each turn.', 'Press End turn when you are done. After each fight, add a card to your deck, or skip it to keep the deck lean.', 'Climb the map through three acts. Rest sites heal or upgrade, shops sell cards and relics, and each act ends with a boss.'] });
+    const O = ctx.opts || {};
     const meta = () => ctx.save.get('meta', { runs: 0, wins: 0, bestAct: 0, decks: {} });
     const store = () => ctx.save.set('run', r);
 
@@ -569,11 +572,12 @@
       box.append(h('div', 'cc-sub', 'Pick a starting deck'));
       const inp = h('input'); inp.type = 'text'; inp.maxLength = 16; inp.placeholder = 'random'; inp.value = ctx.save.get('seed', '');
       for (const [id, d] of Object.entries(DECKS)) {
+        if (DECKS[O.deck] && O.deck !== id) continue;
         const b = h('button', 'cc-box'); b.type = 'button'; b.append(shapeIcon(d.shape, d.color, 44));
         const t = h('div'); const w = (m.decks[id] || 0);
         t.append(h('b', '', d.name), h('span', '', d.info + ' ' + d.hp + ' health.' + (w ? ' Wins: ' + w : '')));
         b.append(t);
-        b.onclick = () => { ctx.sfx('tap'); const sd = inp.value.trim() || String(Math.floor(Math.random() * 1e6)); ctx.save.set('seed', inp.value.trim()); r = newRun(sd, id); store(); route(); };
+        b.onclick = () => { ctx.sfx('tap'); const sd = inp.value.trim() || String(Math.floor(Math.random() * 1e6)); ctx.save.set('seed', inp.value.trim()); r = newRun(sd, id, O); store(); route(); };
         box.append(b);
       }
       const sr = h('div', 'cc-seed'); sr.append(h('span', '', 'Seed'), inp); box.append(sr);
@@ -661,13 +665,13 @@
         const hp = h('div', 'cc-hp', e.hp + '/' + e.mx); if (e.blk) hp.append(h('span', 'cc-blk', String(e.blk)));
         b.append(bar, hp);
         const st = h('div', 'cc-st'); for (const sk of ['str', 'weak', 'vul', 'psn']) if (e.st[sk]) st.append(h('span', 'cc-chip', { str: 'Str ', weak: 'Weak ', vul: 'Vuln ', psn: 'Poison ' }[sk] + e.st[sk])); b.append(st);
-        b.append(h('div', 'cc-it', e.dead ? '' : intentText(r, e)));
+        b.append(h('div', 'cc-it', e.dead ? '' : O.intents === false ? '?' : intentText(r, e)));
         b.onclick = () => { if (e.dead || sel < 0 || !needsTarget(defOf(c.hand[sel]))) return; playCard(sel, i); };
         if (prev && prev.foes[i] != null && prev.foes[i] > e.hp) { b.classList.add('hit'); pop(b, '-' + (prev.foes[i] - e.hp), C.ink); }
         foes.append(b);
       });
       k.stage.append(foes);
-      k.stage.append(h('div', 'cc-mid', c.over ? '' : targeting ? 'Choose a target for ' + defOf(c.hand[sel]).name : 'Turn ' + c.turn + '   Draw pile ' + c.draw.length + '   Discard ' + c.disc.length + '   Incoming damage ' + incoming(r)));
+      k.stage.append(h('div', 'cc-mid', c.over ? '' : targeting ? 'Choose a target for ' + defOf(c.hand[sel]).name : 'Turn ' + c.turn + '   Draw pile ' + c.draw.length + '   Discard ' + c.disc.length + (O.intents === false ? '' : '   Incoming damage ' + incoming(r))));
       const me = h('div', 'cc-me');
       me.append(h('div', 'cc-en', c.energy + '/' + energyMax(r)));
       const mb = h('div'); mb.style.flex = '1';
@@ -793,6 +797,12 @@
     id: 'card-climb', title: 'Card Climb', tagline: 'Build a deck. Climb the map.', cat: 'cards',
     how: 'Fight with cards through a branching map of three acts. Pick one of three starting decks, add cards and relics after each fight, rest or upgrade at camps, and beat a boss at the end of every act. Your run saves, and a seed gives the same map every time.',
     colors: ['#76589e', '#2a1d3d'], kind: 'solo', modes: [],
+    options: [
+      { id: 'deck', label: 'Starting deck', hint: 'Pick one now, or choose at the start of each run', type: 'select', choices: [{ v: 'ask', label: 'Choose each run' }, { v: 'iron', label: 'Ironbound' }, { v: 'ember', label: 'Emberkin' }, { v: 'tide', label: 'Tidecaller' }], default: 'ask' },
+      { id: 'health', label: 'Starting health', hint: 'Applies to new runs', type: 'select', choices: [{ v: 'frail', label: 'Low (80%)' }, { v: 'normal', label: 'Normal' }, { v: 'sturdy', label: 'High (125%)' }], default: 'normal' },
+      { id: 'gold', label: 'Starting gold', hint: 'Applies to new runs', type: 'select', choices: [{ v: 30, label: '30' }, { v: 60, label: '60' }, { v: 120, label: '120' }], default: 60 },
+      { id: 'intents', label: 'Show enemy plans', hint: 'Off hides what each enemy will do next', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { CARDS, DECKS, RELICS, FOES, FIGHTS, EVENTS, ROWS, defOf, cardText, newRun, nextNodes, choose, play, endTurn, canPlay, takeCard, takeRelic, leave, rest, buy, event, intentText, incoming, alive, needsTarget, has }
   });

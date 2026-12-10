@@ -36,14 +36,14 @@
       const near = SPAWN.some(([sx, sy]) => Math.abs(x - sx) + Math.abs(y - sy) <= 2);
       if (!near && rnd(s) < s.dens) s.g[ix(x, y)] = 1;
     }
-    s.pl = s.pl.map((_, i) => ({ x: SPAWN[i][0], y: SPAWN[i][1], dx: 0, dy: 0, m: 0, d: -1, f: 2, a: 1, nb: 1, br: 2, sp: 0 }));
+    s.pl = s.pl.map((_, i) => ({ x: SPAWN[i][0], y: SPAWN[i][1], dx: 0, dy: 0, m: 0, d: -1, f: 2, a: 1, nb: s.snb, br: s.sbr, sp: 0 }));
     s.b = []; s.fl = []; s.pu = []; s.t = 0; s.sd = 0; s.sdt = 0;
     s.phase = 'count'; s.cd = 3;
   }
   function init(players, opts){
     opts = opts || {};
     const dens = { few: .4, some: .62, lots: .8 }[opts.crates] || .62;
-    const s = { n: players.length, target: +opts.target || 3, items: opts.items !== false, dens, rs: 12345 + players.length * 77, round: 1, sc: players.map(() => 0), hist: players.map(() => [0]), last: -1, phase: 'count', cd: 0, t: 0, names: players.map((p, i) => p.name || NAMES[i]), pl: players.map(() => ({})), g: [], b: [], fl: [], pu: [], sd: 0, sdt: 0 };
+    const s = { sdAt: { slow: 100, normal: SD_AT, fast: 45 }[opts.walls] || SD_AT, snb: Math.max(1, Math.min(3, +opts.bombs || 1)), sbr: Math.max(2, Math.min(5, +opts.range || 2)), n: players.length, target: +opts.target || 3, items: opts.items !== false, dens, rs: 12345 + players.length * 77, round: 1, sc: players.map(() => 0), hist: players.map(() => [0]), last: -1, phase: 'count', cd: 0, t: 0, names: players.map((p, i) => p.name || NAMES[i]), pl: players.map(() => ({})), g: [], b: [], fl: [], pu: [], sd: 0, sdt: 0 };
     setRound(s);
     return s;
   }
@@ -120,7 +120,7 @@
     s.pl.forEach(r => { if (r.a) move(s, r, dt); });
     for (const b of s.b.slice()) { b[3] -= dt; if (b[3] <= 0 && s.b.includes(b)) boom(s, b); }
     s.fl.forEach(f => { f[2] -= dt; }); s.fl = s.fl.filter(f => f[2] > 0);
-    if (s.t > SD_AT && s.sd < SPIRAL.length) {
+    if (s.t > s.sdAt && s.sd < SPIRAL.length) {
       s.sdt -= dt;
       while (s.sdt <= 0 && s.sd < SPIRAL.length) {
         const [x, y] = SPIRAL[s.sd++]; s.sdt += .3; s.g[ix(x, y)] = 2;
@@ -342,7 +342,7 @@
         g.globalAlpha = 1;
       }
       g.strokeStyle = '#1a1a1a'; g.lineWidth = 3; g.strokeRect(ox, oy, u * W, u * H);
-      if (s.phase === 'play' && s.t > SD_AT - 8 && s.t < SD_AT + 3 && Math.floor(now / 300) % 2) { g.fillStyle = '#c4503e'; g.font = '700 ' + Math.round(u * .6) + 'px system-ui'; g.textAlign = 'center'; g.fillText('Walls closing in', w / 2, oy + u * .5); }
+      if (s.phase === 'play' && s.t > s.sdAt - 8 && s.t < s.sdAt + 3 && Math.floor(now / 300) % 2) { g.fillStyle = '#c4503e'; g.font = '700 ' + Math.round(u * .6) + 'px system-ui'; g.textAlign = 'center'; g.fillText('Walls closing in', w / 2, oy + u * .5); }
       const banner = (big, lines, color) => {
         const bh = u * (2.4 + lines.length * .85);
         g.fillStyle = 'rgba(250,248,243,.95)'; g.fillRect(ox, h / 2 - bh / 2, u * W, bh); g.strokeStyle = '#1a1a1a'; g.lineWidth = 2; g.strokeRect(ox, h / 2 - bh / 2, u * W, bh);
@@ -394,7 +394,10 @@
     options: [
       { id: 'target', label: 'First to', type: 'select', choices: [{ v: 2, label: '2 rounds' }, { v: 3, label: '3 rounds' }, { v: 5, label: '5 rounds' }], default: 3 },
       { id: 'crates', label: 'Crates', type: 'select', choices: [{ v: 'few', label: 'Few' }, { v: 'some', label: 'Some' }, { v: 'lots', label: 'Lots' }], default: 'some' },
-      { id: 'items', label: 'Power-ups', hint: 'Crates can hide items', type: 'toggle', default: true }
+      { id: 'items', label: 'Power-ups', hint: 'Crates can hide items', type: 'toggle', default: true },
+      { id: 'bombs', label: 'Starting bombs', hint: 'How many bombs each player can have out at once', type: 'select', choices: [{ v: 1, label: 'One' }, { v: 2, label: 'Two' }, { v: 3, label: 'Three' }], default: 1 },
+      { id: 'range', label: 'Blast length', hint: 'How far a blast reaches at the start', type: 'select', choices: [{ v: 2, label: 'Short' }, { v: 3, label: 'Medium' }, { v: 5, label: 'Long' }], default: 2 },
+      { id: 'walls', label: 'Walls closing in', hint: 'How soon the arena starts filling with walls to end stalemates', type: 'select', choices: [{ v: 'slow', label: 'Late' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Early' }], default: 'normal' }
     ],
     init, action, tick, ai, result, cover, mount, W, H
   });

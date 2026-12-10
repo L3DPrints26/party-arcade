@@ -50,7 +50,8 @@
       s.hp.push(max); s.alive.push(true); s.ward.push(false); s.mirror.push(false); s.skip.push(false); s.threat.push(0);
       s.hands.push([]);
     }
-    for (i = 0; i < HAND; i++) for (p = 0; p < n; p++) draw(s, p, 1);
+    s.hl = [4, 5, 6].indexOf(+(opts && opts.hand)) >= 0 ? +opts.hand : HAND;
+    for (i = 0; i < s.hl; i++) for (p = 0; p < n; p++) draw(s, p, 1);
     // the loser of the last duel starts
     var first = opts && opts.first;
     startTurn(s, first >= 0 && first < n && first % 1 === 0 ? first : 0);
@@ -129,7 +130,7 @@
     if (a.k === 'end') {
       if (s.phase !== 'play') return null;
       s.fx = { n: s.fx.n + 1, ev: [] };
-      if (h.length > HAND) s.phase = 'discard'; else endTurn(s);
+      if (h.length > (s.hl || HAND)) s.phase = 'discard'; else endTurn(s);
       return s;
     }
     var i = a.i;
@@ -138,7 +139,7 @@
       if (s.phase !== 'discard') return null;
       s.fx = { n: s.fx.n + 1, ev: [] };
       s.disc.push(h.splice(i, 1)[0]);
-      if (h.length <= HAND) endTurn(s);
+      if (h.length <= (s.hl || HAND)) endTurn(s);
       return s;
     }
     if (a.k !== 'cast' || s.phase !== 'play') return null;
@@ -165,7 +166,7 @@
     if (checkEnd(s)) return s;
     if (!s.alive[p]) { endTurn(s); return s; }
     s.again = !!sp.q && s.plays < 2 && h.length > 0;
-    if (!s.again) { if (h.length > HAND) s.phase = 'discard'; else endTurn(s); }
+    if (!s.again) { if (h.length > (s.hl || HAND)) s.phase = 'discard'; else endTurn(s); }
     return s;
   }
 
@@ -472,7 +473,7 @@
       if (s.over) { var r = result(s); m = r.text; }
       else if (!s.alive[me]) m = 'You were defeated. Watching the duel.';
       else if (!myTurn(s)) m = ctx.name(s.turn) + ' is casting';
-      else if (s.phase === 'discard') { m = 'Too many cards (the limit is ' + HAND + ')'; sub = id ? SP[id].n + ': ' + SP[id].d : 'Tap one to throw away'; }
+      else if (s.phase === 'discard') { m = 'Too many cards (the limit is ' + (s.hl || HAND) + ')'; sub = id ? SP[id].n + ': ' + SP[id].d : 'Tap one to throw away'; }
       else if (s.again) { m = 'Quick spell. Cast one more or end your turn'; sub = id ? SP[id].n + ': ' + SP[id].d : ''; }
       else { m = 'Your turn: play one card'; sub = id ? SP[id].n + ': ' + SP[id].d : 'Tap a card to see what it does. Cards marked +1 let you play another.'; if (id && SP[id].t) sub += ' Now tap a wizard.'; }
       infoEl.innerHTML = '<div></div><small></small>'; infoEl.firstChild.textContent = m; infoEl.lastChild.textContent = sub;
@@ -622,7 +623,8 @@ const REPORT = {
     id: 'spell-duel', title: 'Spell Duel', tagline: 'Cast spells. Last wizard standing.',
     how: 'Knock the other wizards to 0 health. On your turn, play one card. A card marked +1 lets you play a second one. Keep at most 5 cards.', pace: 2800,
     colors: ['#22d3ee', '#2a0f6b'], kind: 'turn', cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
-    options: [{ id: 'hp', label: 'Health', hint: 'Less health means a shorter duel', type: 'select', choices: [{ v: 12, label: 'Quick, 12' }, { v: 20, label: 'Normal, 20' }, { v: 30, label: 'Long, 30' }], default: 20 }],
+    options: [{ id: 'hp', label: 'Health', hint: 'Less health means a shorter duel', type: 'select', choices: [{ v: 12, label: 'Quick, 12' }, { v: 20, label: 'Normal, 20' }, { v: 30, label: 'Long, 30' }], default: 20 },
+      { id: 'hand', label: 'Hand size', hint: 'Cards you start with and can hold at the end of your turn', type: 'select', choices: [{ v: 4, label: '4 cards' }, { v: 5, label: '5 cards' }, { v: 6, label: '6 cards' }], default: 5 }],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: matchReport(mount, result, REPORT)
   });
 })();

@@ -246,9 +246,9 @@ function mount(host, ctx) {
   const msg = mk('div', 'msg', '', playw);
   const ctl = mk('div', 'ctl', null, playw), pad = mk('div', 'pad', null, ctl), side = mk('div', 'side', null, ctl);
   const bUndo = mk('button', 'btn sm', 'Undo', side), bRe = mk('button', 'btn sm', 'Restart', side), bHint = mk('button', 'btn sm', 'Hint', side), bHelp = mk('button', 'btn sm ghost', 'Help', side);
-  const bPad = mk('button', 'btn sm ghost wide', '', side);
-  const padText = () => { const on = ctx.save.get('opt.pad', true); pad.style.display = on ? '' : 'none'; bPad.textContent = on ? 'Arrows: on' : 'Arrows: off'; };
-  bPad.addEventListener('click', () => { ctx.save.set('opt.pad', !ctx.save.get('opt.pad', true)); padText(); layout(); });
+  const O = ctx.opts || {};
+  if (O.hint === false) bHint.style.display = 'none';
+  const padText = () => { pad.style.display = O.pad !== false ? '' : 'none'; };
   padText();
   // d-pad layout: up in the middle of the top row, left/down/right below
   const pb = {};
@@ -538,6 +538,10 @@ const G = {
   id: 'crate-push', title: 'Crate Push', tagline: 'Shove every crate onto its spot.',
   how: 'Push crates around the warehouse floor and put each one on a goal mark. You can push but never pull, so plan ahead. 60 tight rooms that get steadily harder, with undo and hints.',
   colors: ['#a4442c', '#3b1d10'], kind: 'solo', cat: 'puzzle', players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'pad', label: 'On-screen arrows', hint: 'Arrow buttons for phones. Swipe and keys always work', type: 'toggle', default: true },
+    { id: 'hint', label: 'Hint button', hint: 'Shows the next push when you are stuck', type: 'toggle', default: true }
+  ],
   cover, mount, core: { gen, solveOpt, step, walk, isWin, boxDist, stuck, preview, COUNT, ROOMS }
 };
 Arcade.register(G);

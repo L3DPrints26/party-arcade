@@ -11,7 +11,8 @@
   function rng(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   /* ---------- rules ---------- */
-  const speedAt = n => 165 + Math.min(165, n * 3.4);
+  const TUNE = { sp: 1 };                    // set from the menu options in mount(); neutral by default
+  const speedAt = n => (165 + Math.min(165, n * 3.4)) * TUNE.sp;
   const colorsAt = n => n < 6 ? 2 : n < 24 ? 3 : 4;
   const tierAt = n => n < 6 ? 0 : n < 14 ? 1 : n < 24 ? 2 : n < 38 ? 3 : n < 55 ? 4 : 5;
   const TIERS = ['Singles', 'Three colors', 'Pairs', 'Four colors', 'Quick runs', 'Bursts'];
@@ -103,8 +104,8 @@
     for (const b of s.bands) {
       if (b.y > VH || b.y + b.h < 0) continue;
       g.fillStyle = COLORS[b.c]; g.fillRect(-3, b.y, VW + 6, b.h); g.strokeStyle = INK; g.lineWidth = 2.5; g.strokeRect(-3, b.y, VW + 6, b.h);
-      const gr = Math.min(7, b.h / 2 - 5);
-      if (gr > 3) for (let x = 36; x < VW; x += 72) glyph(g, b.c, x + (b.c * 11) % 30, b.y + b.h / 2, gr, 'rgba(250,248,243,.92)');
+      const gr = Math.min(v.shapes ? 10 : 7, b.h / 2 - (v.shapes ? 3 : 5));
+      if (gr > (v.shapes ? 2 : 3)) for (let x = 36; x < VW; x += (v.shapes ? 48 : 72)) glyph(g, b.c, x + (b.c * 11) % 30, b.y + b.h / 2, gr, 'rgba(250,248,243,.92)');
     }
     g.fillStyle = PAPER; g.fillRect(0, 0, VW, 116); g.strokeStyle = '#d9d4c8'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 116); g.lineTo(VW, 116); g.stroke();
     // shape and its pulse
@@ -118,9 +119,12 @@
     g.globalAlpha = 1;
     // next color chip
     const nc = cycleOf(s), nx = (s.color + 1) % nc;
+    if (v.next !== false) {
     g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.arc(VW / 2, PY + 62, 15, 0, 7); g.fill(); g.stroke();
     g.fillStyle = COLORS[nx]; g.beginPath(); g.arc(VW / 2, PY + 62, 10, 0, 7); g.fill();
     g.fillStyle = '#6f6b63'; g.font = '12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('next', VW / 2, PY + 90);
+    if (v.shapes) glyph(g, nx, VW / 2, PY + 62, 4, 'rgba(250,248,243,.95)');
+    }
     g.fillStyle = INK; g.font = '700 54px Georgia, serif'; g.fillText(String(s.score), VW / 2, 52);
     g.fillStyle = '#6f6b63'; g.font = '13px system-ui, sans-serif'; g.fillText(TIERS[tierAt(s.score)] + ', ' + nc + ' colors', VW / 2, 92);
     if (v.word) { g.globalAlpha = Math.max(0, 1 - v.word.t / 1.4); g.fillStyle = INK; g.font = '700 17px system-ui, sans-serif'; g.fillText(v.word.text, VW / 2, 126 - v.word.t * 10); g.globalAlpha = 1; }
@@ -131,9 +135,12 @@
 
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
+    const o = ctx.opts || {};
+    TUNE.sp = { slow: .8, normal: 1, fast: 1.2 }[o.speed] || 1;
+    if (o.sound === false) ctx = Object.assign({}, ctx, { sfx(){} });
     const k = kit.frame(el); k.root.classList.add('g-color-gate');
     let s = create((Math.random() * 4e9) >>> 0), raf = 0, last = performance.now(), acc = 0, rep = null, reported = false;
-    const v = { bits: [], word: null };
+    const v = { bits: [], word: null, shapes: !!o.shapes, next: o.next !== false };
     if (typeof window !== 'undefined') { window.__pl = window.__pl || {}; window.__pl['color-gate'] = () => s; }   // read-only hook for the visual checks
     let best = ctx.save.get('best', 0) || 0, runs = ctx.save.get('runs', 0) || 0, hist = [];
     const hud = () => k.stats([['Gates', s.score], ['Best', Math.max(best, s.score)]]);
@@ -178,7 +185,7 @@
     }
     hud();
     raf = requestAnimationFrame(frame);
-    return { destroy(){ cancelAnimationFrame(raf); unkeys(); how.close(); if (rep) rep.close(); cv.destroy(); k.destroy(); } };
+    return { destroy(){ TUNE.sp = 1; cancelAnimationFrame(raf); unkeys(); how.close(); if (rep) rep.close(); cv.destroy(); k.destroy(); } };
   }
 
   function cover(){
@@ -195,6 +202,12 @@
     id: 'color-gate', title: 'Color Gate', tagline: 'Tap to match the color.', cat: 'arcade', look: 'paper',
     how: 'Bars of color slide down. Tap to switch your shape to the next color so it matches each bar as it passes. Bars come faster and in trickier patterns the longer you last.',
     colors: ['#c4503e', '#5a2018'], kind: 'solo', modes: [],
+    options: [
+      { id: 'speed', label: 'Speed', hint: 'How fast the bars slide down', type: 'select', choices: [{ v: 'slow', label: 'Relaxed' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
+      { id: 'next', label: 'Show next color', hint: 'A small chip under your shape shows the color a tap gives you', type: 'toggle', default: true },
+      { id: 'shapes', label: 'Color-blind shapes', hint: 'Bigger shape marks on every bar and on the next chip', type: 'toggle', default: false },
+      { id: 'sound', label: 'Sound', hint: 'Tap and score sounds', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { cycleOf, VW, VH, PY, HH, COLORS, create, step, tap, pilot, touching, need, clearFor, speedAt, colorsAt, tierAt, windowBetween, DT, TIERS }
   });

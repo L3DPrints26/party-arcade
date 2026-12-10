@@ -127,7 +127,7 @@
     function play(n){
       if (game) game.destroy();
       if (map) map.el.style.display = 'none';
-      const k = K.frame(wrap), L = level(n), start = L.pieces.map(p => p.at);
+      const O = ctx.opts || {}, k = K.frame(wrap), L = level(n), start = L.pieces.map(p => p.at);
       let ps = L.pieces, history = [], sel = -1, drag = null, anim = null, won = false, hint = null, report = null, raf = 0, hints = 0, winTimer = 0;
       const t0 = Date.now(), shown = ps.map(p => p.at);   // drawn position of each piece, in cells
       const saved = ctx.save.get('moves', {}) || {};
@@ -135,14 +135,12 @@
       const board = K.canvas(k.stage, draw, 1);
       const cv = board.el;
 
-      function stats(){ k.stats([['Level', n], ['Moves', history.length], ['Fewest', L.par]]); }
+      function stats(){ k.stats([['Level', n], ['Moves', history.length]].concat(O.par === false ? [] : [['Fewest', L.par]])); }
       function buttons(){
         k.buttons([
           { label: 'Undo', onClick: undo, disabled: !history.length || won },
-          { label: 'Restart', onClick: restart, disabled: !history.length },
-          { label: 'Hint', onClick: showHint, disabled: won },
-          { label: 'Levels', onClick: showMap }
-        ]);
+          { label: 'Restart', onClick: restart, disabled: !history.length }
+        ].concat(O.hints === false ? [] : [{ label: 'Hint', onClick: showHint, disabled: won }], [{ label: 'Levels', onClick: showMap }]));
       }
       function range(i){
         const p = ps[i], g = new Set();
@@ -233,6 +231,10 @@
           rr(g, x + 5, y + 5, (p.h ? p.len : 1) * U - 10, (p.h ? 1 : p.len) * U - 10, U * .14); g.stroke(); g.setLineDash([]);
         }
         ps.forEach((p, i) => piece(g, p, i, shown[i]));
+        if (O.slide !== false && sel >= 0 && !won && !drag) {
+          const p = ps[sel], [lo, hi] = range(sel); g.fillStyle = 'rgba(26,26,26,.35)';
+          for (let a = lo; a <= hi; a++) if (a !== p.at) { const cx = M + ((p.h ? a : p.line) + (p.h ? p.len / 2 : .5)) * U, cy = M + ((p.h ? p.line : a) + (p.h ? .5 : p.len / 2)) * U; g.beginPath(); g.arc(cx, cy, U * .09, 0, 7); g.fill(); }
+        }
       }
       function rr(g, x, y, w, h, r){ g.beginPath(); g.roundRect(x, y, w, h, r); }
       function piece(g, p, i, at){
@@ -298,7 +300,7 @@
         if (!down) return;
         if (key === 'z' || key === 'Backspace') return undo();
         if (key === 'r') return restart();
-        if (key === 'h' && !won) return showHint();
+        if (key === 'h' && !won && O.hints !== false) return showHint();
         if (won) return;
         if (key === ' ' || key === 'Tab') { sel = (sel + 1) % ps.length; board.redraw(); return; }
         if (sel < 0) sel = 0;
@@ -324,6 +326,11 @@
     id: 'unblock', title: 'Unblock', tagline: 'Get the red car out', cat: 'puzzle', kind: 'solo',
     how: 'Slide cars and trucks along their length until the red car can drive out of the gap. 240 levels, each graded by the fewest moves that solve it.',
     colors: ['#c4503e', '#5c2018'],
+    options: [
+      { id: 'slide', label: 'Show where it can slide', hint: 'Dots on the squares the chosen car can reach.', type: 'toggle', default: true },
+      { id: 'hints', label: 'Hint button', type: 'toggle', default: true },
+      { id: 'par', label: 'Show fewest moves', hint: 'Shows the best possible move count while you play.', type: 'toggle', default: true }
+    ],
     cover(){
       let s = '<svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#faf8f3"/><rect x="40" y="40" width="432" height="432" fill="#efebe1" stroke="#1a1a1a" stroke-width="8"/><rect x="466" y="184" width="14" height="72" fill="#faf8f3"/>';
       [[0, 0, 1, 2, '#3b6ea8'], [2, 0, 3, 1, '#4d8a5c'], [2, 1, 1, 3, '#e3b23c'], [0, 2, 2, 1, '#c4503e'], [4, 2, 1, 2, '#76589e'], [0, 4, 1, 2, '#2f8c88'], [1, 4, 3, 1, '#d67d2c'], [5, 3, 1, 3, '#3b6ea8'], [2, 5, 2, 1, '#7a8794']].forEach(([x, y, w, h, c]) => {

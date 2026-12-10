@@ -257,7 +257,7 @@ function mountShell(el, ctx, G) {
   const root = mk('g-' + id), mapPane = mk('pane'), playPane = mk('pane');
   root.append(mapPane, playPane); el.append(root); playPane.hidden = true;
   const kit = K.frame(playPane);
-  const S = { ctx, G, pz: null, st: null, hint: null, done: false, doneT: 0, pops: new Map(), level: 0, which: null, col: K.colors, w: 0, h: 0 };
+  const O = ctx.opts || {}, S = { ctx, G, O, pz: null, st: null, hint: null, done: false, doneT: 0, pops: new Map(), level: 0, which: null, col: K.colors, w: 0, h: 0 };
   let history = [], seconds = 0, hints = 0, raf = 0, alive = true, report = null, timer = 0, help = null, maker = 0;
   const ls = A.ui.levelSelect(mapPane, { count: G.count, pack: G.per, packs: G.packs, save: ctx.save, title: G.title, onPick: l => start(l) });
   const dailyRow = mk('pz-daily');
@@ -278,14 +278,14 @@ function mountShell(el, ctx, G) {
   const clock = setInterval(() => { if (S.pz && S.which != null && !S.done && !document.hidden) { seconds++; stats(); if (seconds % 5 === 0) persist(); } }, 1000);
   function stats() {
     if (!S.pz || !S.st) return;
-    kit.stats([S.which === 'daily' ? ['Puzzle', 'Daily'] : ['Level', S.level]].concat(G.stats(S.pz, S.st), [['Time', fmtTime(seconds)]]));
+    kit.stats([S.which === 'daily' ? ['Puzzle', 'Daily'] : ['Level', S.level]].concat(G.stats(S.pz, S.st), O.timer === false ? [] : [['Time', fmtTime(seconds)]]));
   }
   const persist = () => { if (S.pz && S.which != null && !S.done) ctx.save.set('play', { id: S.which, sig: hashStr(JSON.stringify(S.pz)), st: S.st, seconds, hints }); };
   function buttons() {
     if (S.done) return;
     kit.buttons([
-      { label: 'Undo', disabled: !history.length, onClick: undo },
-      { label: 'Hint', onClick: giveHint }
+      ...(O.undo === false ? [] : [{ label: 'Undo', disabled: !history.length, onClick: undo }]),
+      ...(O.hints === false ? [] : [{ label: 'Hint', onClick: giveHint }])
     ].concat(G.buttons ? G.buttons(S, () => { buttons(); kick(); }) : [], [
       { label: 'Clear', disabled: JSON.stringify(S.st) === JSON.stringify(G.fresh(S.pz)), onClick: () => { snap(); S.st = G.fresh(S.pz); changed(); } },
       { label: 'Levels', onClick: leave }
@@ -313,13 +313,13 @@ function mountShell(el, ctx, G) {
   }
   function leave() { persist(); closeReport(); clearTimeout(maker); S.which = null; playPane.hidden = true; mapPane.hidden = false; ls.refresh(); paintDaily(); }
   function snap() { history.push(JSON.stringify(S.st)); if (history.length > 300) history.shift(); }
-  function undo() { if (S.done || !history.length) return; S.st = JSON.parse(history.pop()); changed(true); }
+  function undo() { if (S.done || !history.length || O.undo === false) return; S.st = JSON.parse(history.pop()); changed(true); }
   function changed(noCheck) {
     S.hint = null; kit.note(''); stats(); buttons(); persist(); kick();
     if (!noCheck || true) { if (G.solved(S.pz, S.st)) finish(); }
   }
   function giveHint() {
-    if (S.done || !S.pz) return;
+    if (S.done || !S.pz || O.hints === false) return;
     const h = G.hint(S.pz, S.st);
     if (!h) return;
     S.hint = h; hints++; S.hintT = performance.now();
@@ -409,7 +409,7 @@ const GAME = {
     const { pz, st } = S, n = pz.n, col = S.col, now = performance.now();
     const s = Math.floor(Math.min((w - 6) / (n + 1), (h - 6) / (n + 1), 58)), size = s * n, x0 = Math.round((w - s * (n + 1)) / 2) + s, y0 = Math.round((h - s * (n + 1)) / 2) + s;
     S.geo = { x0, y0, s };
-    const { isTree } = info(pz), bad = conflicts(pz, st.s), hintSet = S.hint ? new Set(S.hint.cells) : new Set(), because = S.hint ? new Set(S.hint.because) : new Set();
+    const { isTree } = info(pz), bad = S.O.mistakes === false ? { cells: new Set(), lines: new Set() } : conflicts(pz, st.s), hintSet = S.hint ? new Set(S.hint.cells) : new Set(), because = S.hint ? new Set(S.hint.because) : new Set();
     g.fillStyle = '#fff'; g.fillRect(x0, y0, size, size);
     for (let k = 0; k < n * n; k++) { const px = x0 + (k % n) * s, py = y0 + ((k / n) | 0) * s; if (because.has(k) && !isTree[k]) { g.fillStyle = 'rgba(227,178,60,.3)'; g.fillRect(px, py, s, s); } if (bad.cells.has(k)) { g.fillStyle = 'rgba(196,80,62,.22)'; g.fillRect(px, py, s, s); } }
     g.fillStyle = 'rgba(26,26,26,.2)';
@@ -426,8 +426,8 @@ const GAME = {
     g.font = `700 ${Math.round(s * .42)}px Georgia,serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let i = 0; i < n; i++) {
       const rowT = lineCells(n, i).filter(k => st.s[k] === 2).length, colT = lineCells(n, n + i).filter(k => st.s[k] === 2).length;
-      g.fillStyle = bad.lines.has(i) ? col.red : rowT === pz.rows[i] ? 'rgba(26,26,26,.3)' : col.ink; g.fillText(pz.rows[i], x0 - s / 2, y0 + i * s + s / 2 + 1);
-      g.fillStyle = bad.lines.has(n + i) ? col.red : colT === pz.cols[i] ? 'rgba(26,26,26,.3)' : col.ink; g.fillText(pz.cols[i], x0 + i * s + s / 2, y0 - s / 2 + 1);
+      g.fillStyle = bad.lines.has(i) ? col.red : S.O.dim !== false && rowT === pz.rows[i] ? 'rgba(26,26,26,.3)' : col.ink; g.fillText(pz.rows[i], x0 - s / 2, y0 + i * s + s / 2 + 1);
+      g.fillStyle = bad.lines.has(n + i) ? col.red : S.O.dim !== false && colT === pz.cols[i] ? 'rgba(26,26,26,.3)' : col.ink; g.fillText(pz.cols[i], x0 + i * s + s / 2, y0 - s / 2 + 1);
     }
     if (S.hint) {
       S.hint.cells.forEach((k, i) => {
@@ -467,7 +467,7 @@ const GAME = {
       if (!d.moved) {
         S.st.s[d.k] = d.right ? (d.was === 1 ? 0 : 1) : (d.was + 2) % 3 === 0 ? 0 : d.was === 0 ? 2 : d.was === 2 ? 1 : 0;
         S.pop(d.k); S.sfx(S.st.s[d.k] === 2 ? 'place' : 'tick');
-        if (S.st.s[d.k] === 2 && conflicts(S.pz, S.st.s).cells.has(d.k)) S.sfx('bad');
+        if (S.O.mistakes !== false && S.st.s[d.k] === 2 && conflicts(S.pz, S.st.s).cells.has(d.k)) S.sfx('bad');
       }
       S.changed();
     };
@@ -481,6 +481,12 @@ const SPEC = {
   id: 'tents', title: 'Tents', tagline: 'One tent for every tree', cat: 'puzzle', kind: 'solo',
   how: 'Pair every tree with a tent next to it. Tents never touch, even at corners, and the edge numbers count the tents in each row and column. 120 levels and a daily puzzle.',
   colors: ['#c4503e', '#6e2418'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'mistakes', label: 'Show mistakes', hint: 'Mark clashes in red as you go. Turn off for a harder solve', type: 'toggle', default: true },    { id: 'dim', label: 'Fade finished counts', hint: 'Grey out a row or column count once it is right', type: 'toggle', default: true },
+    { id: 'hints', label: 'Hint button', hint: 'Show a Hint button that points at a safe next step. Using hints costs a star', type: 'toggle', default: true },
+    { id: 'undo', label: 'Undo button', hint: 'Allow taking back moves', type: 'toggle', default: true },
+    { id: 'timer', label: 'Show timer', hint: 'Show the clock while you solve', type: 'toggle', default: true }
+  ],
   cover() {
     const trees = [[0, 1], [1, 3], [2, 0], [3, 2]], tents = [[0, 0], [1, 2], [3, 0], [3, 3]];
     let t = '';

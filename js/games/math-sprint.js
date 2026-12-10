@@ -16,7 +16,16 @@
   /* ---------- the questions ---------- */
   function rng(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   // level 0 is gentle (sums up to 20); level 9 mixes all four operations in two steps
-  function problem(level, r){
+  // ops (optional): 'addsub' or 'muldiv' keep only that kind of question; anything else is the normal mix
+  function problem(level, r, ops){
+    if (ops !== 'addsub' && ops !== 'muldiv') return problem0(level, r);
+    for (let i = 0; i < 40; i++) {
+      const q = problem0(ops === 'addsub' ? Math.min(6, level) : Math.max(3, level), r), has = /[×÷]/.test(q.t);
+      if (ops === 'muldiv' ? has : !has) return q;
+    }
+    return problem0(level, r);
+  }
+  function problem0(level, r){
     const ri = (a, b) => a + Math.floor(r() * (b - a + 1)), pickOne = a => a[Math.floor(r() * a.length)];
     const add = (lo, hi, lo2, hi2) => { const a = ri(lo, hi), b = ri(lo2, hi2); return { t: a + ' + ' + b, a: a + b }; };
     const sub = (lo, hi, lo2, hi2) => { let a = ri(lo, hi), b = ri(lo2, hi2); if (b > a) [a, b] = [b, a]; return { t: a + ' − ' + b, a: a - b }; };
@@ -40,7 +49,7 @@
   }
   const levelAt = (s, i) => Math.min(MAX_LEVEL, START[s.diff] + Math.floor(i / STEP[s.diff]));
   function assign(s, p){
-    const pr = problem(levelAt(s, s.idx[p]), rng(s.seed + s.idx[p] * 7919));
+    const pr = problem(levelAt(s, s.idx[p]), rng(s.seed + s.idx[p] * 7919), s.ops);
     s.cur[p] = pr.t; s.ans[p] = pr.a; s.since[p] = s.t;
     if (s.bot[p]) {
       const d = s.bd[p];
@@ -52,7 +61,8 @@
   function init(players, opts){
     opts = opts || {};
     const n = players.length, diff = START[opts.diff] != null ? opts.diff : 'normal';
-    const s = { n, goal: Math.max(5, Math.min(40, +opts.goal || 15)), diff, phase: 'count', cd: COUNT_S, t: 0, seed: Math.floor(Math.random() * 1e9),
+    const ops = opts.ops === 'addsub' || opts.ops === 'muldiv' ? opts.ops : 'all', lockS = [.7, 1.4, 3].includes(+opts.lock) ? +opts.lock : LOCK_S, limit = [90, 150, 240].includes(+opts.limit) ? +opts.limit : LIMIT_S;
+    const s = { n, ops, lockS, limit, goal: Math.max(5, Math.min(40, +opts.goal || 15)), diff, phase: 'count', cd: COUNT_S, t: 0, seed: Math.floor(Math.random() * 1e9),
       bot: players.map(p => !!p.bot), bd: players.map(p => Math.max(1, Math.min(5, Math.round(+p.diff) || 3))),
       idx: Array(n).fill(0), score: Array(n).fill(0), streak: Array(n).fill(0), top: Array(n).fill(0), miss: Array(n).fill(0), lk: Array(n).fill(0),
       cur: Array(n).fill(''), ans: Array(n).fill(0), since: Array(n).fill(0), nxt: Array(n).fill(0), ev: Array(n).fill(0), evk: Array(n).fill(''), at: Array(n).fill(0), seq: 0 };
@@ -68,8 +78,8 @@
       if (s.score[p] >= s.goal) { s.phase = 'done'; s.at[p] = s.t; s.winner = p; }
       else assign(s, p);
     } else {
-      s.streak[p] = 0; s.miss[p]++; s.lk[p] = LOCK_S; s.ev[p]++; s.evk[p] = 'no';
-      if (s.bot[p]) s.nxt[p] = s.t + LOCK_S + BOT_BASE[s.bd[p] - 1] * .5 * (.7 + Math.random() * .6);
+      s.streak[p] = 0; s.miss[p]++; s.lk[p] = s.lockS; s.ev[p]++; s.evk[p] = 'no';
+      if (s.bot[p]) s.nxt[p] = s.t + s.lockS + BOT_BASE[s.bd[p] - 1] * .5 * (.7 + Math.random() * .6);
     }
     s.seq++;
     return s;
@@ -85,10 +95,10 @@
     if (s.phase !== 'race') return;
     s.t += dt;
     for (let p = 0; p < s.n; p++) if (s.lk[p] > 0) s.lk[p] = Math.max(0, s.lk[p] - dt);
-    if (s.t >= LIMIT_S) { s.phase = 'done'; const top = Math.max(...s.score), w = s.score.indexOf(top); s.winner = s.score.filter(v => v === top).length === 1 ? w : -1; s.at.fill(s.t); }
+    if (s.t >= s.limit) { s.phase = 'done'; const top = Math.max(...s.score), w = s.score.indexOf(top); s.winner = s.score.filter(v => v === top).length === 1 ? w : -1; s.at.fill(s.t); }
   }
   function redact(s, p){
-    const o = { n: s.n, goal: s.goal, diff: s.diff, phase: s.phase, cd: s.cd, t: s.t, bot: s.bot, idx: s.idx, score: s.score, streak: s.streak, top: s.top, miss: s.miss,
+    const o = { n: s.n, lockS: s.lockS, limit: s.limit, ops: s.ops, goal: s.goal, diff: s.diff, phase: s.phase, cd: s.cd, t: s.t, bot: s.bot, idx: s.idx, score: s.score, streak: s.streak, top: s.top, miss: s.miss,
       lk: s.lk, ev: s.ev, evk: s.evk, at: s.at, winner: s.winner, seq: s.seq };
     o.cur = s.cur.map((c, i) => i === p ? c : '');
     o.lvl = levelAt(s, s.idx[Math.max(0, p)]);
@@ -174,7 +184,7 @@
       lab.textContent = s.phase === 'race' ? 'First to ' + s.goal + '  /  level ' + (s.lvl + 1) : 'First to ' + s.goal;
       keys.forEach(b => b.disabled = !live() && s.phase === 'race' && b.textContent !== 'Clear');
       const lk = me >= 0 ? s.lk[me] : 0;
-      lock.style.display = lk > 0 ? '' : 'none'; lock.style.transform = 'scaleX(' + (lk / 1.4).toFixed(2) + ')';
+      lock.style.display = lk > 0 ? '' : 'none'; lock.style.transform = 'scaleX(' + (lk / (s.lockS || 1.4)).toFixed(2) + ')';
       cover.hidden = s.phase === 'race';
       if (s.phase !== 'race') {
         cover.textContent = '';
@@ -239,6 +249,9 @@
     colors: ['#3b6ea8', '#12294a'],
     options: [
       { id: 'goal', label: 'Questions to win', type: 'select', choices: [{ v: 10, label: '10' }, { v: 15, label: '15' }, { v: 20, label: '20' }, { v: 30, label: '30' }], default: 15 },
+      { id: 'ops', label: 'Kinds of questions', hint: 'Mix everything, or practice one kind', type: 'select', choices: [{ v: 'all', label: 'All four' }, { v: 'addsub', label: 'Add and subtract' }, { v: 'muldiv', label: 'Times and divide' }], default: 'all' },
+      { id: 'limit', label: 'Time limit', hint: 'Most answers wins if nobody reaches the goal', type: 'select', choices: [{ v: 90, label: '90 sec' }, { v: 150, label: '150 sec' }, { v: 240, label: '4 min' }], default: 150 },
+      { id: 'lock', label: 'Wrong answer freeze', hint: 'How long you wait after a miss', type: 'select', choices: [{ v: .7, label: 'Short' }, { v: 1.4, label: 'Normal' }, { v: 3, label: 'Long' }], default: 1.4 },
       { id: 'diff', label: 'Questions', type: 'select', choices: [{ v: 'easy', label: 'Gentle ramp' }, { v: 'normal', label: 'Normal ramp' }, { v: 'hard', label: 'Starts harder' }], default: 'normal' }
     ],
     cover(){

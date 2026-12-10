@@ -108,7 +108,7 @@ function mount(el, ctx) {
   const mk = cls => { const e = document.createElement('div'); e.className = cls; el.append(e); return e; };
   const root = mk('g-flood-it'), mapPane = document.createElement('div'), playPane = document.createElement('div');
   mapPane.className = playPane.className = 'pane'; root.append(mapPane, playPane); playPane.hidden = true;
-  const kit = K.frame(playPane);
+  const kit = K.frame(playPane), O = ctx.opts || {};
   const pal = document.createElement('div'); pal.className = 'fl-pal'; kit.root.insertBefore(pal, kit.root.querySelector('.kit-controls'));
   let level = 0, n = 6, k = 3, grid = [], from = [], at = [], par = 0, limit = 0, moves = 0, hist = [], hints = 0, hl = -1, hlT = 0, sol = null;
   let raf = 0, alive = true, done = false, report = null, timer = 0, began = 0, help = null, geo = null, cursorSw = -1;
@@ -123,24 +123,22 @@ function mount(el, ctx) {
     }
   }
   function ui() {
-    kit.stats([['Level', level], ['Moves', moves + ' of ' + limit], ['Par', par]]);
+    kit.stats([['Level', level], ['Moves', moves + (limit < 900 ? ' of ' + limit : '')]].concat(O.par === false ? [] : [['Par', par]]));
     const out = !done && moves >= limit && !solved(grid);
     kit.note(out ? 'Out of moves. Undo or restart.' : '');
     [...pal.children].forEach((b, c) => { b.classList.toggle('cur', c === grid[0]); b.disabled = done || out || c === grid[0]; });
     if (done) { kit.buttons([]); return; }
-    kit.buttons([
-      { label: 'Levels', onClick: leave },
-      { label: 'Undo', disabled: !hist.length, onClick: undo },
-      { label: 'Hint', disabled: out, onClick: hint1 },
-      { label: 'Restart', onClick: () => start(level, true) }
-    ]);
+    kit.buttons([{ label: 'Levels', onClick: leave }]
+      .concat(O.undo === false ? [] : [{ label: 'Undo', disabled: !hist.length, onClick: undo }])
+      .concat(O.hints === false ? [] : [{ label: 'Hint', disabled: out, onClick: hint1 }])
+      .concat([{ label: 'Restart', onClick: () => start(level, true) }]));
   }
   function closeReport() { clearTimeout(timer); if (report) { report.close(); report = null; } kit.root.style.bottom = ''; }
   function start(l, fresh) {
     closeReport();
     level = l; done = false; hl = -1;
     const L = makeLevel(l), saved = ctx.save.get('play', null);
-    n = L.n; k = L.k; par = L.par; limit = L.limit; sol = L.sol;
+    n = L.n; k = L.k; par = L.par; limit = O.limit === 'none' ? 999 : O.limit === 'more' ? Math.ceil(L.limit * 1.5) : L.limit; sol = L.sol;
     if (!fresh && saved && saved.level === l) ({ grid, hist, moves, hints } = saved);
     else { grid = L.grid.slice(); hist = []; moves = 0; hints = 0; }
     from = grid.slice(); at = grid.map(() => 0);
@@ -205,6 +203,14 @@ function mount(el, ctx) {
     for (let i = 0; i < grid.length; i++) {
       const x = ox + (i % n) * cell, y = oy + ((i / n) | 0) * cell, c = now >= at[i] ? grid[i] : from[i];
       g.fillStyle = PAL[c]; g.fillRect(x, y, cell + .5, cell + .5);
+      if (O.shapes === true) {
+        const cx = x + cell / 2, cy = y + cell / 2, r = cell * .22; g.fillStyle = 'rgba(255,255,255,.9)'; g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.2; g.beginPath();
+        if (c === 0) g.arc(cx, cy, r, 0, 7); else if (c === 1) g.rect(cx - r, cy - r, r * 2, r * 2);
+        else if (c === 2) { g.moveTo(cx, cy - r); g.lineTo(cx + r, cy + r * .8); g.lineTo(cx - r, cy + r * .8); g.closePath(); }
+        else if (c === 3) { g.moveTo(cx, cy - r * 1.15); g.lineTo(cx + r * 1.15, cy); g.lineTo(cx, cy + r * 1.15); g.lineTo(cx - r * 1.15, cy); g.closePath(); }
+        else if (c === 4) { g.rect(cx - r, cy - r * .35, r * 2, r * .7); g.rect(cx - r * .35, cy - r, r * .7, r * 2); } else g.rect(cx - r, cy - r * .35, r * 2, r * .7);
+        g.fill(); g.stroke();
+      }
     }
     // thin paper lines between squares
     g.strokeStyle = 'rgba(250,248,243,.55)'; g.lineWidth = 1; g.beginPath();
@@ -238,7 +244,7 @@ function mount(el, ctx) {
   });
   const unkey = K.keys((key, dn) => {
     if (!dn || !level) return;
-    if (key >= '1' && key <= '6' && +key <= k) pick(+key - 1); else if (key === 'u' || key === 'z') undo(); else if (key === 'h') hint1(); else if (key === 'r') start(level, true);
+    if (key >= '1' && key <= '6' && +key <= k) pick(+key - 1); else if ((key === 'u' || key === 'z') && O.undo !== false) undo(); else if (key === 'h' && O.hints !== false) hint1(); else if (key === 'r') start(level, true);
   });
   return { destroy() { alive = false; cancelAnimationFrame(raf); clearTimeout(timer); unkey(); cv.destroy(); help && help.close(); ls.destroy(); root.remove(); } };
 }
@@ -247,6 +253,13 @@ const SPEC = {
   id: 'flood-it', title: 'Flood It', tagline: 'Grow one color across the board', cat: 'puzzle', kind: 'solo', look: 'paper',
   how: 'Pick a color and the corner block turns that color, swallowing every touching square of it. Fill the board with one color before you run out of moves. 120 boards, with par moves from a solver.',
   colors: ['#4d8a5c', '#1d3d27'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'limit', label: 'Move limit', hint: 'Normal is a little above par. More gives you room to explore. None removes the limit', type: 'select', choices: [{ v: 'normal', label: 'Normal' }, { v: 'more', label: 'More moves' }, { v: 'none', label: 'No limit' }], default: 'normal' },
+    { id: 'shapes', label: 'Shapes on squares', hint: 'Draw a shape on every square so colors are easy to tell apart', type: 'toggle', default: false },
+    { id: 'hints', label: 'Hint button', hint: 'Shows a good next color. Using it costs stars', type: 'toggle', default: true },
+    { id: 'undo', label: 'Undo button', hint: 'Take back a move', type: 'toggle', default: true },
+    { id: 'par', label: 'Show par moves', hint: 'The move count the solver needed', type: 'toggle', default: true }
+  ],
   cover() {
     const rows = ['00112', '01122', '11223', '12233', '22333'], pc = ['#3b6ea8', '#e3b23c', '#c4503e', '#4d8a5c'];
     let t = '';

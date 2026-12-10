@@ -119,7 +119,7 @@ function mount(el, ctx) {
   const mk = cls => { const e = document.createElement('div'); e.className = cls; el.append(e); return e; };
   const root = mk('g-pipe-fit'), mapPane = document.createElement('div'), playPane = document.createElement('div');
   mapPane.className = playPane.className = 'pane'; root.append(mapPane, playPane); playPane.hidden = true;
-  const kit = K.frame(playPane);
+  const kit = K.frame(playPane), O = ctx.opts || {};
   let level = 0, w = 3, h = 3, src = 0, m = [], sol = [], par = 0, taps = 0, hist = [], helps = 0, spin = {}, hl = {}, shake = null, raf = 0, alive = true, done = false, report = null, timer = 0, began = 0, help = null, geo = null, win = null;
   const ls = A.ui.levelSelect(mapPane, { count: COUNT, pack: PER, packs: PACKS, save: ctx.save, title: 'Pipe Fit', onPick: l => start(l) });
 
@@ -127,15 +127,13 @@ function mount(el, ctx) {
   function ui() {
     win = check(m, w, h, src);
     const lit = win.on.reduce((a, b) => a + b, 0);
-    kit.stats([['Level', level], ['Turns', taps], ['Par', par], ['Powered', lit + '/' + w * h]]);
+    kit.stats([['Level', level], ['Turns', taps]].concat(O.par === false ? [] : [['Par', par]], O.power === false ? [] : [['Powered', lit + '/' + w * h]]));
     kit.note('');
     if (done) return;
-    kit.buttons([
-      { label: 'Levels', onClick: leave },
-      { label: 'Undo', disabled: !hist.length, onClick: undo },
-      { label: 'Hint', onClick: hint1 },
-      { label: 'Restart', onClick: () => start(level, true) }
-    ]);
+    kit.buttons([{ label: 'Levels', onClick: leave }]
+      .concat(O.undo === false ? [] : [{ label: 'Undo', disabled: !hist.length, onClick: undo }])
+      .concat(O.hints === false ? [] : [{ label: 'Hint', onClick: hint1 }])
+      .concat([{ label: 'Restart', onClick: () => start(level, true) }]));
   }
   function closeReport() { clearTimeout(timer); if (report) { report.close(); report = null; } kit.root.style.bottom = ''; }
   function start(l, fresh) {
@@ -151,17 +149,17 @@ function mount(el, ctx) {
   function leave() { closeReport(); persist(); level = 0; playPane.hidden = true; mapPane.hidden = false; ls.refresh(); }
   function how() { if (!help) help = A.ui.howTo(playPane, { key: 'pipe-fit', title: 'How to play', steps: ['Tap a piece to turn it a quarter turn clockwise.', 'Connect every pipe end to another, with nothing left open, so power reaches every piece from the round source.', 'Powered pipes turn blue. Fewer turns earn more stars. Hint fixes one piece.'] }); }
   function turn(i, k, back) {
-    m[i] = rot(m[i], k); spin[i] = { t: performance.now(), k: back ? -k : k };
+    m[i] = rot(m[i], k); spin[i] = { t: performance.now(), k: back ? -k : k === 3 ? -1 : k };
   }
   function tap(i) {
     if (done || i < 0) return;
     if (bits(m[i]) === 4) { shake = { i, t: performance.now() }; ctx.sfx('tick'); kick(); return; }
-    turn(i, 1); hist.push([i, 1]); taps++; ctx.sfx('tap'); hl = {};
+    const kk = O.dir === 'ccw' ? 3 : 1; turn(i, kk); hist.push([i, kk, 1]); taps++; ctx.sfx('tap'); hl = {};
     after();
   }
   function undo() {
     if (done || !hist.length) return;
-    const [i, k] = hist.pop(); turn(i, 4 - k, true); if (k === 1) taps = Math.max(0, taps - 1); ctx.sfx('tap'); after();
+    const [i, k, tp] = hist.pop(); turn(i, 4 - k, true); if (tp === 1 || (tp === undefined && k === 1)) taps = Math.max(0, taps - 1); ctx.sfx('tap'); after();
   }
   function hint1() {
     if (done) return;
@@ -215,13 +213,13 @@ function mount(el, ctx) {
     // ink outline of all pipes first, so joins stay clean, then the colored fill
     for (let i = 0; i < m.length; i++) place(i, () => { g.strokeStyle = col.ink; arms(g, m[i], c, lw); g.fillStyle = col.ink; g.beginPath(); g.arc(0, 0, lw / 2, 0, 7); g.fill(); });
     for (let i = 0; i < m.length; i++) place(i, () => {
-      const lit = win.on[i], f = lit ? col.blue : '#cfc9ba';
+      const lit = win.on[i] && O.power !== false, f = lit ? col.blue : '#cfc9ba';
       g.strokeStyle = f; arms(g, m[i], c, inner); g.fillStyle = f; g.beginPath(); g.arc(0, 0, inner / 2, 0, 7); g.fill();
     });
     // source and sinks
     for (let i = 0; i < m.length; i++) place(i, () => {
       if (i === src) { g.fillStyle = col.orange; g.strokeStyle = col.ink; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, c * .27, 0, 7); g.fill(); g.stroke(); g.fillStyle = col.ink; g.beginPath(); g.arc(0, 0, c * .08, 0, 7); g.fill(); }
-      else if (bits(m[i]) === 1) { g.fillStyle = win.on[i] ? col.green : '#fff'; g.strokeStyle = col.ink; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, c * .2, 0, 7); g.fill(); g.stroke(); }
+      else if (bits(m[i]) === 1) { g.fillStyle = win.on[i] && O.power !== false ? col.green : '#fff'; g.strokeStyle = col.ink; g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, c * .2, 0, 7); g.fill(); g.stroke(); }
     });
     for (const k in hl) { const t = now - hl[k]; if (t < 900) { const i = +k, x = ox + (i % w) * c, y = oy + ((i / w) | 0) * c; g.strokeStyle = col.red; g.lineWidth = 3; g.strokeRect(x + 2, y + 2, c - 4, c - 4); } }
     g.strokeStyle = col.ink; g.lineWidth = 1.5; g.strokeRect(ox, oy, c * w, c * h);
@@ -241,7 +239,7 @@ function mount(el, ctx) {
     const p = cv.point(e), x = Math.floor((p.x - geo.ox) / geo.c), y = Math.floor((p.y - geo.oy) / geo.c);
     tap(x >= 0 && y >= 0 && x < w && y < h ? y * w + x : -1);
   });
-  const unkey = K.keys((k, dn) => { if (dn && level && (k === 'u' || k === 'z')) undo(); else if (dn && level && k === 'h') hint1(); else if (dn && level && k === 'r') start(level, true); });
+  const unkey = K.keys((k, dn) => { if (dn && level && (k === 'u' || k === 'z') && O.undo !== false) undo(); else if (dn && level && k === 'h' && O.hints !== false) hint1(); else if (dn && level && k === 'r') start(level, true); });
   return { destroy() { alive = false; cancelAnimationFrame(raf); clearTimeout(timer); unkey(); cv.destroy(); help && help.close(); ls.destroy(); root.remove(); } };
 }
 
@@ -249,6 +247,13 @@ const SPEC = {
   id: 'pipe-fit', title: 'Pipe Fit', tagline: 'Turn pipes until power reaches all', cat: 'puzzle', kind: 'solo', look: 'paper',
   how: 'Tap a piece to turn it. Join every pipe end to another so power flows from the round source to every piece, with nothing left open. 150 levels from 3 by 3 up to 8 by 10.',
   colors: ['#3b6ea8', '#1d3a5c'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'power', label: 'Show powered pipes', hint: 'Pipes that power reaches turn blue. Off keeps them all grey', type: 'toggle', default: true },
+    { id: 'dir', label: 'Turn direction', hint: 'Which way a tap turns a piece', type: 'select', choices: [{ v: 'cw', label: 'Clockwise' }, { v: 'ccw', label: 'Counterclockwise' }], default: 'cw' },
+    { id: 'hints', label: 'Hint button', hint: 'Fixes one piece. Using it costs stars', type: 'toggle', default: true },
+    { id: 'undo', label: 'Undo button', hint: 'Take back turns', type: 'toggle', default: true },
+    { id: 'par', label: 'Show par turns', hint: 'The turn count needed for three stars', type: 'toggle', default: true }
+  ],
   cover() {
     const b = '#1a1a1a', f = '#3b6ea8';
     const p = (x, y, d) => `<path d="${d}" transform="translate(${x} ${y})" fill="none" stroke="${b}" stroke-width="64" stroke-linecap="butt"/>`;

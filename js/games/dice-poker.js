@@ -216,7 +216,7 @@
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-dice-poker'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
-    const k = K.frame(wrap);
+    const k = K.frame(wrap), O = ctx.opts || {}, showPts = O.hints !== false, markLast = O.last === true;
     const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const card = mk('div', 'dp-card'), tray = mk('div', 'dp-dice');
     k.stage.append(card, tray);
@@ -285,9 +285,9 @@
             const showing = p === s.turn && v == null && opts[i] != null;
             const c = mk(can ? 'button' : 'div', 'dp-cell' + (p === s.turn && !s.over ? ' turn' : ''));
             if (v != null) c.textContent = v;
-            else if (showing) { c.textContent = opts[i]; c.classList.add('can'); if (opts[i] > 0) c.classList.add('pos'); }
+            else if (showing) { c.classList.add('can'); if (showPts) { c.textContent = opts[i]; if (opts[i] > 0) c.classList.add('pos'); } }
             if (can) { c.type = 'button'; c.onclick = () => choose(i); c.setAttribute('aria-label', CATS[i] + ' ' + opts[i]); if (pick === i) c.classList.add('pick'); }
-            if (s.last && s.last.p === p && s.last.cat === i && drawn !== 'l' + s.seq) c.classList.add('fresh');
+            if (markLast && s.last && s.last.p === p && s.last.cat === i && drawn !== 'l' + s.seq) c.classList.add('fresh');
             r.append(c);
           }
         }
@@ -316,7 +316,7 @@
     function note(){
       const l = s.last;
       if (s.over) return k.note('');
-      if (l && l.p !== s.turn) return k.note((l.p === ctx.me ? 'You' : nameOf(l.p)) + ' scored ' + l.pts + ' in ' + CATS[l.cat] + (l.bonus ? ', plus 100 bonus' : ''));
+      if (markLast && l && l.p !== s.turn) return k.note((l.p === ctx.me ? 'You' : nameOf(l.p)) + ' scored ' + l.pts + ' in ' + CATS[l.cat] + (l.bonus ? ', plus 100 bonus' : ''));
       if (mine() && s.rolls && s.rolls < 3) return k.note(isFive(s.dice) ? 'Five of a kind' : 'Tap dice to keep them');
       if (mine() && !s.rolls) return k.note(s.n > 1 && ctx.me < 0 ? ctx.name(s.turn) + ', your turn' : 'Your turn');
       k.note(mine() && isFive(s.dice) ? 'Five of a kind' : '');
@@ -381,6 +381,10 @@
         PIPS[v].map(i => `<circle cx="${(i % 3 - 1) * 36}" cy="${(Math.floor(i / 3) - 1) * 36}" r="13" fill="#1a1a1a"/>`).join('') + '</g>';
       return '<svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#faf8f3"/>' + die(132, 150, -12, 5, '#fff') + die(330, 128, 9, 5, '#e3b23c') + die(250, 282, -4, 5, '#fff') + die(130, 390, 14, 5, '#e3b23c') + die(385, 372, -16, 5, '#fff') + '</svg>';
     },
+    options: [
+      { id: 'hints', label: 'Show points for open boxes', hint: 'Numbers appear in each box you could score in', type: 'toggle', default: true },
+      { id: 'last', label: 'Mark the last move', hint: 'Flash the box just scored and say who scored it', type: 'toggle', default: false }
+    ],
     init, action, result, ai, mount,
     _: { CATS, rawScore, options, total, upperSum, bestKeep }
   });

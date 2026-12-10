@@ -451,7 +451,7 @@
 
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
-    let sel = null, k = null, cv = null, s = null, raf = 0, last = 0, acc = 0, speed = ctx.save.get('speed', 1), paused = false, time = 0, rep = null, waveEl, panel, key = '', unkeys = null;
+    let sel = null, k = null, cv = null, s = null, raf = 0, last = 0, acc = 0, speed = [1, 2, 4].includes(+(ctx.opts || {}).speed) ? +ctx.opts.speed : ctx.save.get('speed', 1), paused = false, time = 0, rep = null, waveEl, panel, key = '', unkeys = null;
     const how = A.ui.howTo(el, { title: 'Hold the Line', key: 'tower-defense', steps: ['Pick a tower below, then tap a free square next to the road.', 'Press Start wave. Enemies that reach the black gate cost you lives.', 'Tap a tower to upgrade or sell it. The third level splits into two choices.', 'Cannons cannot hit flyers. Lasers and snipers cut through armor.'] });
 
     // map picker: a small picture of every road
@@ -623,6 +623,9 @@
     id: 'tower-defense', title: 'Hold the Line', tagline: 'Build towers. Stop every wave.', cat: 'arcade',
     how: 'Place towers beside the road to stop each wave before it reaches the gate. Six towers, each with two final upgrades, across 15 maps.',
     colors: ['#4d8a5c', '#1f3a27'], kind: 'solo', modes: [],
+    options: [
+      { id: 'speed', label: 'Game speed', hint: 'You can still change it with the speed button.', type: 'select', choices: [{ v: 1, label: '1x' }, { v: 2, label: '2x' }, { v: 4, label: '4x' }], default: 1 }
+    ],
     cover, mount,
     sim: { W, H, STEP, TOWERS, TYPES, FOES, MAPS, HP, geom, create, build, upgrade, upgradeCost, sell, sellValue, startWave, step, wave, waveCount, buildable, stat, stars }
   });

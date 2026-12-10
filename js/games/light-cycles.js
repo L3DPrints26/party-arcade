@@ -43,7 +43,7 @@
   function init(players, opts){
     opts = opts || {};
     const pick = ARENAS.findIndex(a => a.id === opts.arena);
-    const s = { n: players.length, target: +opts.target || 5, boost: opts.boost !== false, pick, arena: 0, round: 1, sc: players.map(() => 0), hist: players.map(() => [0]), phase: 'count', cd: 0, last: -1, pl: players.map(() => ({})), names: players.map((p, i) => p.name || NAMES[i]) };
+    const s = { n: players.length, target: +opts.target || 5, boost: opts.boost !== false, sp: opts.speed === 'slow' ? .8 : opts.speed === 'fast' ? 1.25 : 1, pick, arena: 0, round: 1, sc: players.map(() => 0), hist: players.map(() => [0]), phase: 'count', cd: 0, last: -1, pl: players.map(() => ({})), names: players.map((p, i) => p.name || NAMES[i]) };
     setRound(s);
     return s;
   }
@@ -104,7 +104,7 @@
       const boosting = r.b && r.e > 0;
       r.e = Math.max(0, Math.min(1, r.e + (boosting ? -.55 : .09) * dt));
       if (r.e === 0) r.b = 0;
-      r.m += (boosting ? BOOST : SPEED) * dt;
+      r.m += (boosting ? BOOST : SPEED) * (s.sp || 1) * dt;
     });
     for (;;) {
       const movers = s.pl.map((r, i) => r.a && r.m >= 1 ? i : -1).filter(i => i >= 0);
@@ -286,7 +286,7 @@
         let hx = r.x, hy = r.y;
         const d = r.q.length ? r.q[0] : r.d;
         if (r.a && s.phase === 'play') {
-          const speed = r.b && r.e > 0 ? BOOST : SPEED, f = Math.min(1, r.m + speed * age);
+          const speed = (r.b && r.e > 0 ? BOOST : SPEED) * (s.sp || 1), f = Math.min(1, r.m + speed * age);
           const nx = r.x + DX[d], ny = r.y + DY[d];
           if (nx >= 0 && ny >= 0 && nx < W && ny < H) { hx += DX[d] * f; hy += DY[d] * f; }
         }
@@ -365,7 +365,8 @@
     options: [
       { id: 'target', label: 'First to', type: 'select', choices: [{ v: 3, label: '3' }, { v: 5, label: '5' }, { v: 7, label: '7' }], default: 5 },
       { id: 'arena', label: 'Arena', type: 'select', choices: [{ v: 'all', label: 'Rotate' }].concat(ARENAS.map(a => ({ v: a.id, label: a.name }))), default: 'all' },
-      { id: 'boost', label: 'Boost', hint: 'Short bursts of speed', type: 'toggle', default: true }
+      { id: 'boost', label: 'Boost', hint: 'Short bursts of speed', type: 'toggle', default: true },
+      { id: 'speed', label: 'Speed', hint: 'How fast the bikes move.', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' }
     ],
     init, action, tick, ai, result, cover, mount, ARENAS, W, H
   });

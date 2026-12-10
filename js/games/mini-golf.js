@@ -592,7 +592,7 @@ function createView(host, o) {
       const dx = drag.dx, dy = drag.dy, L = 18 + drag.p * 120;
       const col = drag.p < .55 ? '#ffffff' : drag.p < .82 ? '#ffd76a' : '#ff7a62';
       c.fillStyle = col;
-      for (let d = 14; d < L; d += 10) { c.beginPath(); c.arc(bx + dx * d, by + dy * d, 2.6 - d / L, 0, 7); c.fill(); }
+      if (o.guide !== false) for (let d = 14; d < L; d += 10) { c.beginPath(); c.arc(bx + dx * d, by + dy * d, 2.6 - d / L, 0, 7); c.fill(); }
       c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 3; c.lineCap = 'round';
       c.beginPath(); c.moveTo(bx - dx * 9, by - dy * 9); c.lineTo(bx - dx * (9 + drag.p * 46), by - dy * (9 + drag.p * 46)); c.stroke();
       msg.textContent = 'Power ' + Math.round(drag.p * 100) + '%';
@@ -671,7 +671,7 @@ function createView(host, o) {
 }
 
 function mount(host, ctx) {
-  const v = createView(host, { me: ctx.me, isMine: p => ctx.isMine(p), name: i => ctx.name(i), sfx: ctx.sfx, send: a => ctx.send(a) });
+  const v = createView(host, { me: ctx.me, isMine: p => ctx.isMine(p), name: i => ctx.name(i), sfx: ctx.sfx, send: a => ctx.send(a), guide: (ctx.opts || {}).guide });
   ctx.onState(s => v.push(JSON.parse(JSON.stringify(s))));
   return v;
 }
@@ -745,6 +745,8 @@ const G = {
   campaignLabel: 'solo', campaignOptions: false,
   options: [
     { id: 'course', label: 'Course', type: 'select', choices: Object.keys(COURSES).map(v => ({ v, label: COURSES[v].name })), default: 'c1' },
+    { id: 'holes', label: 'Holes', hint: 'Play fewer holes for a quicker game.', type: 'select', choices: [{ v: 3, label: '3' }, { v: 6, label: '6' }, { v: 0, label: 'All' }], default: 0 },
+    { id: 'guide', label: 'Aim dots', hint: 'Dots that show your direction while you drag.', type: 'toggle', default: true },
     { id: 'bots', label: 'Computer players', hint: 'Only when playing vs computer.', type: 'select', choices: [{ v: 1, label: '1' }, { v: 2, label: '2' }, { v: 3, label: '3' }], default: 1 }
   ],
   cover, mount, campaign,
@@ -757,6 +759,8 @@ const G = {
       for (let i = pool.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; const x = pool[i]; pool[i] = pool[j]; pool[j] = x; }
       holes = pool.slice(0, 9).sort((a, b) => a - b);
     }
+    const nh = +(opts && opts.holes) || 0;
+    if (nh > 0 && nh < holes.length) holes = holes.slice(0, nh);
     const bots = +(opts && opts.bots) || 1;
     const list = players.slice(0, 4);
     // "vs computer" always fills four seats; sit the extra bots out

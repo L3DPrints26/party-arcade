@@ -36,9 +36,10 @@
   }
   function init(players, opts){
     opts = opts || {};
-    const s = { n: players.length, len: +opts.time || 90, rs: 31337 + players.length * 17, phase: 'count', cd: 3, left: 0, it: 0, fr: players.map(() => 0), tg: players.map(() => 0), th: [], ts: 3, last: -1, names: players.map((p, i) => p.name || NAMES[i]), pl: [], t: [], pu: [], pt: 4, pw: opts.items !== false };
+    const s = { n: players.length, len: +opts.time || 90, rs: 31337 + players.length * 17, phase: 'count', cd: 3, left: 0, it: 0, fr: players.map(() => 0), tg: players.map(() => 0), th: [], ts: 3, last: -1, names: players.map((p, i) => p.name || NAMES[i]), pl: [], t: [], pu: [], pt: 4, pw: opts.items !== false, hm: { slow: .85, normal: 1, fast: 1.12 }[opts.hunter] || 1, gr: { short: .5, normal: 1, long: 1.6 }[opts.grace] || 1 };
     s.t = makeMaze(s); s.left = s.len;
     s.it = Math.floor(rnd(s) * s.n);
+    if (opts.first === 'seat1') s.it = 0;
     s.pl = players.map((_, i) => ({ x: SPAWN[i][0], y: SPAWN[i][1], dx: 0, dy: 0, m: 0, d: -1, f: 2, st: i === s.it ? 5 : 0, im: 0, sp: 0 }));
     s.th = [s.fr.slice()];
     return s;
@@ -59,7 +60,7 @@
   }
   function move(s, p, r, dt){
     if (r.st > 0) return;
-    let left = (p === s.it ? HUNT : RUN) * (r.sp > 0 ? 1.45 : 1) * dt;
+    let left = (p === s.it ? HUNT * (s.hm || 1) : RUN) * (r.sp > 0 ? 1.45 : 1) * dt;
     for (let g = 0; g < 6 && left > 1e-9; g++) {
       if (r.m > 0) {
         if (r.d >= 0 && DX[r.d] === -r.dx && DY[r.d] === -r.dy && (r.dx || r.dy)) { r.x += r.dx; r.y += r.dy; r.dx = -r.dx; r.dy = -r.dy; r.m = 1 - r.m; r.f = r.d; }
@@ -88,7 +89,7 @@
         if (i === s.it) continue;
         const r = s.pl[i], rp = posOf(r);
         if (r.im <= 0 && Math.hypot(hp[0] - rp[0], hp[1] - rp[1]) < TAGD) {
-          h.im = 1.6; r.st = 1.5; r.im = 0; s.tg[s.it]++; s.last = s.it; s.it = i; s.ev2 = (s.ev2 || 0) + 1; break;
+          h.im = 1.6 * (s.gr || 1); r.st = 1.5 * (s.gr || 1); r.im = 0; s.tg[s.it]++; s.last = s.it; s.it = i; s.ev2 = (s.ev2 || 0) + 1; break;
         }
       }
     }
@@ -241,7 +242,7 @@
         pads.append(dp);
       }
     }
-    const spd = (i) => (i === s.it ? HUNT : RUN) * (s.pl[i].sp > 0 ? 1.45 : 1);
+    const spd = (i) => (i === s.it ? HUNT * (s.hm || 1) : RUN) * (s.pl[i].sp > 0 ? 1.45 : 1);
     const cv = kit.canvas(k.stage, (g, w, h) => {
       if (!s) return;
       const bar = 8, u = Math.min(w / W, (h - bar) / H), ox = (w - u * W) / 2, oy = bar + (h - bar - u * H) / 2, now = performance.now(), age = Math.min(.08, (now - got) / 1000);
@@ -325,6 +326,9 @@
     colors: ['#c4503e', '#4a1a12'], kind: 'realtime', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
     options: [
       { id: 'time', label: 'Match time', type: 'select', choices: [{ v: 60, label: '60 seconds' }, { v: 90, label: '90 seconds' }, { v: 120, label: '2 minutes' }], default: 90 },
+      { id: 'first', label: 'First hunter', hint: 'Pick a random hunter or always start with the first seat', type: 'select', choices: [{ v: 'random', label: 'Random' }, { v: 'seat1', label: 'First seat' }], default: 'random' },
+      { id: 'hunter', label: 'Hunter speed', hint: 'How much faster the hunter is than the runners', type: 'select', choices: [{ v: 'slow', label: 'Slower' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Faster' }], default: 'normal' },
+      { id: 'grace', label: 'Head start after a tag', hint: 'How long the new hunter waits and the old one is safe', type: 'select', choices: [{ v: 'short', label: 'Short' }, { v: 'normal', label: 'Normal' }, { v: 'long', label: 'Long' }], default: 'normal' },
       { id: 'items', label: 'Power-ups', hint: 'Sprint and freeze', type: 'toggle', default: true }
     ],
     init, action, tick, ai, result, cover, mount, W, H

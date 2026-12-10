@@ -125,7 +125,7 @@ function mount(el, ctx) {
   const mk = cls => { const e = document.createElement('div'); e.className = cls; el.append(e); return e; };
   const root = mk('g-peg-solitaire'), mapPane = document.createElement('div'), playPane = document.createElement('div');
   mapPane.className = playPane.className = 'pane'; root.append(mapPane, playPane); playPane.hidden = true;
-  const kit = K.frame(playPane);
+  const kit = K.frame(playPane), O = ctx.opts || {};
   let level = 0, geo = null, pegs = [], hist = [], helps = 0, sel = -1, anim = null, shake = null, hl = null, drag = null, raf = 0, alive = true, done = false, report = null, timer = 0, began = 0, help = null, lay = null, known = 0;
   const ls = A.ui.levelSelect(mapPane, { count: COUNT, pack: PER, packs: PACKS, save: ctx.save, title: 'Peg Solitaire', onPick: l => start(l) });
 
@@ -133,14 +133,12 @@ function mount(el, ctx) {
   function ui() {
     const left = count(pegs), stuck = !done && left > 1 && !movesOf(geo, pegs).length;
     kit.stats([['Level', level], ['Pegs left', left]]);
-    kit.note(stuck ? 'No moves left. Undo or restart.' : '');
+    kit.note(stuck && O.stuck !== false ? 'No moves left. Undo or restart.' : '');
     if (done) return;
-    kit.buttons([
-      { label: 'Levels', onClick: leave },
-      { label: 'Undo', disabled: !hist.length, onClick: undo },
-      { label: 'Hint', onClick: hint1 },
-      { label: 'Restart', onClick: () => start(level, true) }
-    ]);
+    kit.buttons([{ label: 'Levels', onClick: leave }]
+      .concat(O.undo === false ? [] : [{ label: 'Undo', disabled: !hist.length, onClick: undo }])
+      .concat(O.hints === false ? [] : [{ label: 'Hint', onClick: hint1 }])
+      .concat([{ label: 'Restart', onClick: () => start(level, true) }]));
   }
   function closeReport() { clearTimeout(timer); if (report) { report.close(); report = null; } kit.root.style.bottom = ''; }
   function start(l, fresh) {
@@ -214,7 +212,7 @@ function mount(el, ctx) {
     g.fillStyle = '#faf8f3'; g.beginPath(); geo.cells.forEach((c, i) => { g.moveTo(px(i) + u * .17, py(i)); g.arc(px(i), py(i), u * .17, 0, 7); }); g.fill();
     g.beginPath(); geo.cells.forEach((c, i) => { g.moveTo(px(i) + u * .17, py(i)); g.arc(px(i), py(i), u * .17, 0, 7); }); g.stroke();
     const q = anim ? Math.min(1, (now - anim.t) / 130) : 1, e = ease(q);
-    const targets = sel >= 0 ? targetsOf(sel) : (hl ? [hl.m] : []);
+    const targets = sel >= 0 ? (O.targets === false ? [] : targetsOf(sel)) : (hl ? [hl.m] : []);
     for (const m of targets) {
       const hi = hl && hl.m === m;
       g.fillStyle = hi ? col.red : col.ink; g.beginPath(); g.arc(px(m[2]), py(m[2]), u * .15, 0, 7); g.fill();
@@ -289,6 +287,12 @@ const SPEC = {
   id: 'peg-solitaire', title: 'Peg Solitaire', tagline: 'Jump pegs until one is left', cat: 'puzzle', kind: 'solo', look: 'paper',
   how: 'Jump a peg over its neighbor into an empty hole and take the neighbor off. Clear the board down to one peg. Five board shapes and 129 puzzles, each built backwards so it can always be solved.',
   colors: ['#d67d2c', '#6b3a0e'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'targets', label: 'Show where a peg can jump', hint: 'Dots on the holes a selected peg may jump into', type: 'toggle', default: true },
+    { id: 'hints', label: 'Hint button', hint: 'Shows a winning move. Using it costs stars', type: 'toggle', default: true },
+    { id: 'undo', label: 'Undo button', hint: 'Take back a jump. Using it costs stars', type: 'toggle', default: true },
+    { id: 'stuck', label: 'Warn when stuck', hint: 'Say when no jumps are left', type: 'toggle', default: true }
+  ],
   cover() {
     const holes = [[0, 2], [0, 3], [1, 1], [1, 2], [1, 3], [1, 4], [2, 0], [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [3, 1], [3, 2], [3, 3], [3, 4], [4, 2], [4, 3]];
     const full = new Set(['0,2', '1,1', '1,3', '2,2', '2,4', '3,1', '3,3', '4,2', '2,0']);

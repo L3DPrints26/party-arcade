@@ -14,12 +14,13 @@
     const who = alive[(s.sn++) % alive.length], a = (rnd(s) - .5) * .9;
     // aim at that player's side
     const base = [Math.PI / 2, -Math.PI / 2, Math.PI, 0][who], ang = base + a;
-    return { x: 50, y: 50, vx: Math.cos(ang) * V0, vy: Math.sin(ang) * V0, sp: V0, h: 0 };
+    const v0 = s.v0 || V0;
+    return { x: 50, y: 50, vx: Math.cos(ang) * v0, vy: Math.sin(ang) * v0, sp: v0, h: 0 };
   }
   function init(players, opts){
     opts = opts || {};
     const n = players.length, lives = +opts.lives || 3, balls = +opts.balls || 1;
-    const s = { n, lives, nb: balls > 1 ? 2 : 1, rs: 4242 + n * 11, sn: 0, phase: 'count', cd: 3, sv: 0, t: 0, lv: players.map(() => lives), ht: players.map(() => 0), hist: players.map(() => [lives]), L: +opts.size || L0,
+    const s = { v0: { slow: 36, normal: V0, fast: 58 }[opts.speed] || V0, up: opts.speedup !== false, n, lives, nb: balls > 1 ? 2 : 1, rs: 4242 + n * 11, sn: 0, phase: 'count', cd: 3, sv: 0, t: 0, lv: players.map(() => lives), ht: players.map(() => 0), hist: players.map(() => [lives]), L: +opts.size || L0,
       pl: players.map(() => ({ p: 50, d: 0, t: -1, v: 0 })), names: players.map((p, i) => p.name || NAMES[i]), bl: [] };
     s.bl = Array.from({ length: s.nb }, () => serve(s));
     return s;
@@ -58,7 +59,7 @@
         if ((n - PLANE[q]) * OUT[q] >= 0 && (n - PLANE[q]) * OUT[q] < 4) {
           const t = vert ? b.x : b.y, off = (t - s.pl[q].p) / (s.L / 2);
           if (Math.abs(off) <= 1 + R * .6 / (s.L / 2)) {
-            const sp = Math.min(VMAX, b.sp * 1.06), vt = Math.max(-.85, Math.min(.85, (vert ? b.vx : b.vy) / b.sp * .35 + Math.max(-1, Math.min(1, off)) * .75)), nn = Math.sqrt(1 - vt * vt);
+            const sp = Math.min(VMAX, b.sp * (s.up === false ? 1 : 1.06)), vt = Math.max(-.85, Math.min(.85, (vert ? b.vx : b.vy) / b.sp * .35 + Math.max(-1, Math.min(1, off)) * .75)), nn = Math.sqrt(1 - vt * vt);
             if (vert) { b.vx = vt * sp; b.vy = -OUT[q] * nn * sp; b.y = PLANE[q]; } else { b.vy = vt * sp; b.vx = -OUT[q] * nn * sp; b.x = PLANE[q]; }
             b.sp = sp; b.h++; s.ht[q]++; s.hit = (s.hit || 0) + 1; s.hq = q;
             return;
@@ -80,7 +81,7 @@
     s.bl.forEach((b, k) => {
       for (let i = 0; i < 2 && s.phase === 'play'; i++) stepBall(s, b, k, dt / 2);
       // long rallies keep speeding up so nothing lasts forever
-      b.sp = Math.min(VMAX, b.sp + dt * 1.2); const m = Math.hypot(b.vx, b.vy) || 1; b.vx *= b.sp / m; b.vy *= b.sp / m;
+      b.sp = Math.min(VMAX, b.sp + (s.up === false ? 0 : dt * 1.2)); const m = Math.hypot(b.vx, b.vy) || 1; b.vx *= b.sp / m; b.vy *= b.sp / m;
       // never let the ball crawl along a wall: keep some motion across the arena
       if (Math.abs(b.vx) < b.sp * .12) b.vx += (b.vx < 0 ? -1 : 1) * b.sp * .05;
       if (Math.abs(b.vy) < b.sp * .12) b.vy += (b.vy < 0 ? -1 : 1) * b.sp * .05;
@@ -153,6 +154,7 @@
   ];
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
+    const O = ctx.opts || {};
     const k = kit.frame(el); k.root.classList.add('g-pong-four');
     const pads = document.createElement('div'); pads.className = 'pf-pads'; k.root.append(pads);
     let s = null, prev = null, got = 0, raf = 0, parts = [], reported = false, built = 0;
@@ -230,11 +232,11 @@
       });
       for (const b of s.bl) {
         const mv = s.sv > 0 || s.phase !== 'play' ? 0 : age, X = (b.x + b.vx * mv) * u, Y = (b.y + b.vy * mv) * u;
-        if (s.sv > 0 && s.phase === 'play') {
+        if (O.aim !== false && s.sv > 0 && s.phase === 'play') {
           const m = Math.hypot(b.vx, b.vy); g.strokeStyle = '#6f6b63'; g.lineWidth = 2; g.setLineDash([5, 5]); g.beginPath(); g.moveTo(X, Y); g.lineTo(X + b.vx / m * u * 16, Y + b.vy / m * u * 16); g.stroke(); g.setLineDash([]);
         }
         g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(X, Y, u * R, 0, 7); g.fill();
-        const f = (b.sp - V0) / (VMAX - V0); g.fillStyle = '#e3b23c'; g.fillRect(X - u * R * .45, Y - u * R * .45, u * R * .9 * (.4 + f * .6), u * R * .9 * (.4 + f * .6));
+        const f = (b.sp - (s.v0 || V0)) / (VMAX - (s.v0 || V0)); g.fillStyle = '#e3b23c'; g.fillRect(X - u * R * .45, Y - u * R * .45, u * R * .9 * (.4 + f * .6), u * R * .9 * (.4 + f * .6));
       }
       parts = parts.filter(p => now - p.t < 380);
       for (const p of parts) { const t = (now - p.t) / 380; g.fillStyle = p.c; g.globalAlpha = 1 - t; for (let i = 0; i < 6; i++) { const a = i * 1.047 + p.a, d = u * (1 + t * 6), q = u * 1.3 * (1 - t); g.fillRect(p.x * u + Math.cos(a) * d - q / 2, p.y * u + Math.sin(a) * d - q / 2, q, q); } g.globalAlpha = 1; }
@@ -285,6 +287,9 @@
     options: [
       { id: 'lives', label: 'Lives', type: 'select', choices: [{ v: 3, label: '3' }, { v: 5, label: '5' }, { v: 7, label: '7' }], default: 3 },
       { id: 'balls', label: 'Balls', type: 'select', choices: [{ v: 1, label: 'One' }, { v: 2, label: 'Two' }], default: 1 },
+      { id: 'speed', label: 'Ball speed', hint: 'How fast the ball starts', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
+      { id: 'speedup', label: 'Ball speeds up', hint: 'Every hit makes the ball faster. Off keeps one steady speed', type: 'toggle', default: true },
+      { id: 'aim', label: 'Show serve direction', hint: 'A dashed line shows where the ball is about to go', type: 'toggle', default: true },
       { id: 'size', label: 'Paddle size', type: 'select', choices: [{ v: 16, label: 'Small' }, { v: 20, label: 'Normal' }, { v: 26, label: 'Large' }], default: 20 }
     ],
     init, action, tick, ai, result, cover, mount

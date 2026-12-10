@@ -219,17 +219,20 @@ function generate(seed, par) {
     const made = randomRegions(n, k, rnd);
     if (!made) continue;
     const reg = made.reg;
-    let cnt = solutions(toPz(n, k, reg), 12).length;
-    for (let it = 0; it < 500 && cnt !== 1; it++) {
-      const x = (rnd() * n * n) | 0;
-      if (made.stars.has(x)) continue;
-      const ns = nb4(n, x).filter(j => reg[j] !== reg[x]);
-      if (!ns.length || !connectedWithout(n, reg, x)) continue;
-      const g = reg[ns[(rnd() * ns.length) | 0]], old = reg[x];
+    let cnt = 2;
+    // find another answer and reshape a color so that answer breaks, while the first one stays valid
+    for (let it = 0; it < 120 && cnt !== 1; it++) {
+      const sols = solutions(toPz(n, k, reg), 2);
+      if (sols.length === 1) { cnt = 1; break; }
+      const other = sols.find(sl => sl.some(x => !made.stars.has(x)));
+      const moves = [];
+      for (const x of other) {
+        if (made.stars.has(x) || !connectedWithout(n, reg, x)) continue;
+        for (const j of nb4(n, x)) if (reg[j] !== reg[x]) moves.push([x, reg[j]]);
+      }
+      if (!moves.length) break;
+      const [x, g] = moves[(rnd() * moves.length) | 0];
       reg[x] = g;
-      const c2 = solutions(toPz(n, k, reg), 12).length;
-      if (c2 > cnt && rnd() < .85) { reg[x] = old; continue; }
-      cnt = c2;
     }
     if (cnt !== 1) continue;
     const pz = toPz(n, k, reg), lg = logicSolve(pz, par.cap);
@@ -244,7 +247,7 @@ function generate(seed, par) {
 const PER = 20, PACKS = ['1 star, small', '1 star, large', '2 stars, 8 x 8', '2 stars, 9 x 9', '2 stars, 10 x 10', '2 stars, hard'];
 const PARAMS = [
   { n: 6, k: 1, cap: 2, minTop: 1, samples: 3 }, { n: 8, k: 1, cap: 4, minTop: 2, samples: 3 }, { n: 8, k: 2, cap: 5, minTop: 5, samples: 6 },
-  { n: 9, k: 2, cap: 6, minTop: 5, samples: 6 }, { n: 10, k: 2, cap: 6, minTop: 5, samples: 5 }, { n: 10, k: 2, cap: 6, minTop: 6, samples: 8, hard: true }
+  { n: 9, k: 2, cap: 6, minTop: 5, samples: 6 }, { n: 10, k: 2, cap: 6, minTop: 5, samples: 3 }, { n: 10, k: 2, cap: 6, minTop: 6, samples: 4, hard: true }
 ];
 const params = level => { const p = Math.floor((level - 1) / PER), pos = (level - 1) % PER; return Object.assign({}, PARAMS[p], p === 0 ? { n: pos < 8 ? 5 : 6 } : p === 1 ? { n: pos < 10 ? 7 : 8 } : {}); };
 const generateLevel = (level, salt) => { const r = generate(level * 2713 + 41 + (salt | 0) * 70001, params(level)); return { n: r.pz.n, k: r.pz.k, r: r.pz.r, t: r.score }; };

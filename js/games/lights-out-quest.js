@@ -102,7 +102,7 @@ function mount(el, ctx) {
   const wrap = mk('div', 'lo-wrap'), board = mk('div', 'lo-board'); wrap.append(board);
   const tools = mk('div', 'lo-tools');
   const tb = (k, l, f) => { const b = mk('button', 'tl'); b.innerHTML = svg(k) + '<span>' + l + '</span>'; b.onclick = () => { ctx.sfx('tap'); f(); }; tools.append(b); return b; };
-  const bUndo = tb('undo', 'Undo', undo); tb('redo', 'Restart', () => start(lv.spec.level, true)); tb('hint', 'Hint', hint);
+  const bUndo = tb('undo', 'Undo', undo); tb('redo', 'Restart', () => start(lv.spec.level, true)); const bHintT = tb('hint', 'Hint', hint); if (ctx.opts && ctx.opts.hints === false) bHintT.style.display = 'none';
   game.append(top, stats, wrap, tools);
   const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'lights', title: 'How to play', steps: ['Pressing a button flips it and the buttons above, below, left and right of it.', 'Turn all 25 lights off.', 'Par is the fewest presses possible. Hint shows a press that gets you closer.'] }); };
   bBack.onclick = leave; bHelp.onclick = () => { mkHow(); how.show(); };
@@ -164,6 +164,7 @@ function mount(el, ctx) {
 const SPEC = {
   id: 'lights-out-quest', title: 'Lights Out', tagline: 'Turn off all 25 lights', cat: 'puzzle', kind: 'solo',
   how: 'Pressing a button flips it and its four neighbors. Turn all 25 lights off, in as few presses as you can. 100 picture puzzles.',
+  options: [{ id: 'hints', label: 'Show the Hint button', hint: 'Turn off to play without any help.', type: 'toggle', default: true }],
   colors: ['#c62418', '#2a0b09'], players: { min: 1, max: 1 }, modes: [],
   cover() {
     const lit = '0010001110110110111000100'; let t = '';

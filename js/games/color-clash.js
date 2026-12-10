@@ -358,6 +358,7 @@
 
   function mount(el, ctx) {
     Arcade.css(CSS);
+    var OPT = ctx.opts || {}, showHints = OPT.hints !== false, markLast = OPT.last === true;
     var root = document.createElement('div');
     root.className = 'g-color-clash';
     el.appendChild(root);
@@ -388,7 +389,7 @@
     // one plain sentence about the last thing that happened
     function note(s) {
       var L = s.last, t = '', short = '';
-      if (!L || L.k === 'deal') return;
+      if (!L || L.k === 'deal' || !markLast) return;
       if (L.k === 'play') {
         short = 'played ' + cardName(L.c, L.col); t = who(L.p) + ' ' + short;
         if (L.tq) t += '. ' + draws(L.t, L.tq);
@@ -448,8 +449,8 @@
         var x0 = (W - step * (inRow - 1) - cw) / 2;
         var c = h[i], e = document.createElement('div');
         var ok = myTurn && legal(s, h, c) && (s.drawn < 0 || s.drawn === i);
-        var base = 'translateY(' + (ok ? -14 : 0) + 'px)';
-        e.className = 'hc' + (ok ? ' ok' : (myTurn ? ' dim' : ''));
+        var base = 'translateY(' + (ok && showHints ? -14 : 0) + 'px)';
+        e.className = 'hc' + (showHints ? (ok ? ' ok' : (myTurn ? ' dim' : '')) : '');
         e.style.cssText = 'left:' + (x0 + col * step) + 'px;top:' + (20 + row * 90) + 'px;width:' + cw + 'px;height:' + ch + 'px;transform:' + base + ';z-index:' + k;
         e.innerHTML = face(c);
         e.onclick = function () {
@@ -616,6 +617,8 @@ const REPORT = {
     colors: ['#d72600', '#145c3a'], kind: 'turn', anyFirst: true, cat: 'cards', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
     options: [{ id: 'stack', label: 'Stack draw cards', hint: '+2 on +2 and +4 on +4 only, any color. No crossing types.', type: 'toggle', default: false },
       { id: 'until', label: 'Draw until you can play', type: 'toggle', default: false },
+      { id: 'hints', label: 'Show playable cards', hint: 'Lift cards you can play and dim the rest', type: 'toggle', default: true },
+      { id: 'last', label: 'Mark the last move', hint: 'Show a line and tag about what the last player did', type: 'toggle', default: false },
       { id: 'hand', label: 'Starting cards', type: 'select', choices: [{ v: 5, label: '5 cards' }, { v: 7, label: '7 cards' }, { v: 10, label: '10 cards' }], default: 7 }],
     cover: cover, init: init, action: action, ai: ai, redact: redact, result: result, mount: matchReport(mount, result, REPORT)
   });

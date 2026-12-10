@@ -19,8 +19,9 @@
 
   /* ---------- rules ---------- */
   function rng(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-  const speedAt = k => 128 + Math.min(62, k * 1.3);
-  const gapAt = k => Math.max(118, 160 - k * .7);
+  const TUNE = { sp: 1, gap: 0 };            // set from the menu options in mount(); neutral by default so the tests see the normal game
+  const speedAt = k => (128 + Math.min(62, k * 1.3)) * TUNE.sp;
+  const gapAt = k => Math.max(118, 160 - k * .7) + TUNE.gap;
   const setsAt = k => SETS.filter(s => s.from <= k).length;      // how many sets are open at obstacle k
 
   function create(seed){
@@ -172,6 +173,9 @@
   /* ---------- the game ---------- */
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
+    const o = ctx.opts || {};
+    TUNE.sp = { slow: .85, normal: 1, fast: 1.15 }[o.speed] || 1; TUNE.gap = { wide: 24, normal: 0, tight: -12 }[o.gap] || 0;
+    if (o.sound === false) ctx = Object.assign({}, ctx, { sfx(){} });
     const k = kit.frame(el); k.root.classList.add('g-flap-gap');
     let s = create((Math.random() * 4e9) >>> 0), raf = 0, last = performance.now(), acc = 0, rep = null, reported = false;
     const extra = { marks: [] };
@@ -219,7 +223,7 @@
     }
     hud();
     raf = requestAnimationFrame(frame);
-    return { destroy(){ cancelAnimationFrame(raf); unkeys(); how.close(); if (rep) rep.close(); cv.destroy(); k.destroy(); } };
+    return { destroy(){ TUNE.sp = 1; TUNE.gap = 0; cancelAnimationFrame(raf); unkeys(); how.close(); if (rep) rep.close(); cv.destroy(); k.destroy(); } };
   }
 
   function cover(){
@@ -235,6 +239,11 @@
     id: 'flap-gap', title: 'Gap Hop', tagline: 'Tap to hop through the gaps.', cat: 'arcade', look: 'paper',
     how: 'Tap or press space to hop. Fly through the gaps and score a point for each one. Six sets of obstacles open up as your score climbs.',
     colors: ['#4d8a5c', '#24432d'], kind: 'solo', modes: [],
+    options: [
+      { id: 'gap', label: 'Gap size', hint: 'Wide forgives, tight is for experts', type: 'select', choices: [{ v: 'wide', label: 'Wide' }, { v: 'normal', label: 'Normal' }, { v: 'tight', label: 'Tight' }], default: 'normal' },
+      { id: 'speed', label: 'Speed', hint: 'How fast the pillars scroll', type: 'select', choices: [{ v: 'slow', label: 'Relaxed' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
+      { id: 'sound', label: 'Sound', hint: 'Hop and score sounds', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { VW, FLOOR, PX, HALF, SETS, create, step, hop, pilot, parts, hits, setsAt, speedAt, gapAt, SPACE, DT }
   });

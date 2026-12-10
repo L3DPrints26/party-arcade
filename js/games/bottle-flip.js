@@ -657,7 +657,7 @@ function mount(el, ctx) {
   const sfx = n => ctx.sfx(n);
   const save = ctx.save;
   const root = mk('div', 'g-bottle-flip'); el.appendChild(root);
-  const set = Object.assign({ checkpoint: false, sharp: true }, save.get('set', {}));
+  const O = ctx.opts || {}, set = { checkpoint: O.checkpoint === true, sharp: O.sharp !== false };
   const coinsHave = () => Math.max(0, save.get('coins', 0) | 0);
   const owned = () => { const o = save.get('owned', ['spring']); return Array.isArray(o) ? o : ['spring']; };
   const lookNow = () => LOOKS.find(l => l.id === save.get('look', 'spring') && owned().includes(l.id)) || LOOKS[0];
@@ -691,7 +691,7 @@ function mount(el, ctx) {
     shop.textContent = '';
     const c = mk('div'); c.innerHTML = '<span class="coin"></span>'; c.append(coinsHave() + ' coins'); c.style.fontWeight = '700';
     const row = mk('div'); row.style.cssText = 'display:flex;gap:8px';
-    row.append(button('btn sm', 'Help', () => how.show()), button('btn sm', 'Settings', settings), button('btn sm primary', 'Bottles', bottles));
+    row.append(button('btn sm', 'Help', () => how.show()), button('btn sm primary', 'Bottles', bottles));
     shop.append(c, row);
   }
   function bottles() {
@@ -713,23 +713,6 @@ function mount(el, ctx) {
       card.append(h, p, grid, button('btn primary block', 'Done', closePanel));
     });
   }
-  function settings() {
-    openPanel(card => {
-      card.appendChild(mk('h3', null, 'Settings'));
-      const row = (name, note, key, on, off) => {
-        const r = mk('div', 'setrow'), t = mk('div', null, name); t.appendChild(mk('small', null, note));
-        const b = button('btn sm' + (set[key] ? ' primary' : ''), set[key] ? on : off, () => {
-          set[key] = !set[key]; save.set('set', set); b.textContent = set[key] ? on : off; b.classList.toggle('primary', set[key]); sfx('tap');
-          if (key === 'sharp') { autoLow = false; resize(); }
-        });
-        r.append(t, b); card.appendChild(r);
-      };
-      row('After a fall', 'Where you try again', 'checkpoint', 'Last spot', 'Start');
-      row('Graphics', 'Use Smooth on slow phones', 'sharp', 'Sharp', 'Smooth');
-      const d = mk('div', 'btns'); d.appendChild(button('btn primary', 'Done', closePanel)); card.appendChild(d);
-    });
-  }
-
   /* ---------- play screen ---------- */
   function buildPlay() {
     canvas = mk('canvas'); canvas.setAttribute('aria-label', 'Tap to jump');
@@ -738,7 +721,7 @@ function mount(el, ctx) {
     const ib = (icon, label, fn) => { const b = button('hb', null, fn); b.innerHTML = icon; b.setAttribute('aria-label', label); return b; };
     const prog = mk('div', 'prog'), row = mk('div', 'row'), track = mk('div', 'track'); hudL = mk('span'); hudC = mk('span');
     fill = mk('div', 'fill'); track.appendChild(fill); row.append(hudL, hudC); prog.append(row, track);
-    hud.append(ib(IC.map, 'Levels', () => { sfx('tap'); showMap(); }), prog, ib(IC.redo, 'Restart level', () => { sfx('tap'); start(level.L); }), ib(IC.gear, 'Settings', () => { sfx('tap'); settings(); }));
+    hud.append(ib(IC.map, 'Levels', () => { sfx('tap'); showMap(); }), prog, ib(IC.redo, 'Restart level', () => { sfx('tap'); start(level.L); }));
     root.append(canvas, hud, msg);
     if (!ren) { msg.textContent = 'This browser cannot show 3D graphics.'; msg.classList.remove('off'); return; }
     ren.setLook(lookNow());
@@ -759,7 +742,7 @@ function mount(el, ctx) {
     spawn();
     trace = [0]; jumps = 0; began = Date.now();
     cam.x = st.x; cam.y = st.y;
-    hint = L <= 3; say(hint ? 'Tap to jump. Tap again in the air.' : level.title);
+    hint = L <= 3 && O.tips !== false; say(hint ? 'Tap to jump. Tap again in the air.' : level.title);
     resize(); wake();
     return true;
   }
@@ -974,6 +957,11 @@ Arcade.register({
   kind: 'solo',
   players: { min: 1, max: 1 },
   modes: [],
+  options: [
+    { id: 'checkpoint', label: 'Restart from last spot', hint: 'After a fall, try again from the last platform instead of the start', type: 'toggle', default: false },
+    { id: 'tips', label: 'Show tips on first levels', hint: 'Short tap reminders on levels 1 to 3', type: 'toggle', default: true },
+    { id: 'sharp', label: 'Sharp graphics', hint: 'Turn off on slow phones for smoother play', type: 'toggle', default: true }
+  ],
   cover,
   mount,
   // pure logic, used by tests/bottle-flip.test.js

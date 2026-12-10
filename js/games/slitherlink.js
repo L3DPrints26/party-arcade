@@ -296,7 +296,7 @@ function mountShell(el, ctx, G) {
   const root = mk('g-' + id), mapPane = mk('pane'), playPane = mk('pane');
   root.append(mapPane, playPane); el.append(root); playPane.hidden = true;
   const kit = K.frame(playPane);
-  const S = { ctx, G, pz: null, st: null, hint: null, done: false, doneT: 0, pops: new Map(), level: 0, which: null, col: K.colors, w: 0, h: 0 };
+  const O = ctx.opts || {}, S = { ctx, G, O, pz: null, st: null, hint: null, done: false, doneT: 0, pops: new Map(), level: 0, which: null, col: K.colors, w: 0, h: 0 };
   let history = [], seconds = 0, hints = 0, raf = 0, alive = true, report = null, timer = 0, help = null, maker = 0;
   const ls = A.ui.levelSelect(mapPane, { count: G.count, pack: G.per, packs: G.packs, save: ctx.save, title: G.title, onPick: l => start(l) });
   const dailyRow = mk('pz-daily');
@@ -317,14 +317,14 @@ function mountShell(el, ctx, G) {
   const clock = setInterval(() => { if (S.pz && S.which != null && !S.done && !document.hidden) { seconds++; stats(); if (seconds % 5 === 0) persist(); } }, 1000);
   function stats() {
     if (!S.pz || !S.st) return;
-    kit.stats([S.which === 'daily' ? ['Puzzle', 'Daily'] : ['Level', S.level]].concat(G.stats(S.pz, S.st), [['Time', fmtTime(seconds)]]));
+    kit.stats([S.which === 'daily' ? ['Puzzle', 'Daily'] : ['Level', S.level]].concat(G.stats(S.pz, S.st), O.timer === false ? [] : [['Time', fmtTime(seconds)]]));
   }
   const persist = () => { if (S.pz && S.which != null && !S.done) ctx.save.set('play', { id: S.which, sig: hashStr(JSON.stringify(S.pz)), st: S.st, seconds, hints }); };
   function buttons() {
     if (S.done) return;
     kit.buttons([
-      { label: 'Undo', disabled: !history.length, onClick: undo },
-      { label: 'Hint', onClick: giveHint }
+      ...(O.undo === false ? [] : [{ label: 'Undo', disabled: !history.length, onClick: undo }]),
+      ...(O.hints === false ? [] : [{ label: 'Hint', onClick: giveHint }])
     ].concat(G.buttons ? G.buttons(S, () => { buttons(); kick(); }) : [], [
       { label: 'Clear', disabled: JSON.stringify(S.st) === JSON.stringify(G.fresh(S.pz)), onClick: () => { snap(); S.st = G.fresh(S.pz); changed(); } },
       { label: 'Levels', onClick: leave }
@@ -352,13 +352,13 @@ function mountShell(el, ctx, G) {
   }
   function leave() { persist(); closeReport(); clearTimeout(maker); S.which = null; playPane.hidden = true; mapPane.hidden = false; ls.refresh(); paintDaily(); }
   function snap() { history.push(JSON.stringify(S.st)); if (history.length > 300) history.shift(); }
-  function undo() { if (S.done || !history.length) return; S.st = JSON.parse(history.pop()); changed(true); }
+  function undo() { if (S.done || !history.length || O.undo === false) return; S.st = JSON.parse(history.pop()); changed(true); }
   function changed(noCheck) {
     S.hint = null; kit.note(''); stats(); buttons(); persist(); kick();
     if (!noCheck || true) { if (G.solved(S.pz, S.st)) finish(); }
   }
   function giveHint() {
-    if (S.done || !S.pz) return;
+    if (S.done || !S.pz || O.hints === false) return;
     const h = G.hint(S.pz, S.st);
     if (!h) return;
     S.hint = h; hints++; S.hintT = performance.now();
@@ -440,8 +440,8 @@ const GAME = {
     const vx = v => x0 + (v % G.W) * s, vy = v => y0 + ((v / G.W) | 0) * s;
     // glance at the numbers that are already broken
     const bad = new Set(), badV = new Set();
-    for (let k = 0; k < n * n; k++) if (pz.clue[k] >= 0) { const es = G.cedges[k], l = es.filter(x => st.e[x] === 1).length, c = es.filter(x => st.e[x] === 2).length; if (l > pz.clue[k] || 4 - c < pz.clue[k]) bad.add(k); }
-    for (let v = 0; v < G.V; v++) if (degree(G, st.e, v) > 2) badV.add(v);
+    for (let k = 0; k < n * n; k++) if (S.O.mistakes !== false && pz.clue[k] >= 0) { const es = G.cedges[k], l = es.filter(x => st.e[x] === 1).length, c = es.filter(x => st.e[x] === 2).length; if (l > pz.clue[k] || 4 - c < pz.clue[k]) bad.add(k); }
+    for (let v = 0; v < G.V; v++) if (S.O.mistakes !== false && degree(G, st.e, v) > 2) badV.add(v);
     const hintCells = S.hint ? new Set(S.hint.cells) : new Set();
     // the finished loop is filled in
     if (S.done) {
@@ -457,7 +457,7 @@ const GAME = {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let k = 0; k < n * n; k++) if (pz.clue[k] >= 0) {
       const sat = G.cedges[k].filter(x => st.e[x] === 1).length === pz.clue[k];
-      g.fillStyle = bad.has(k) ? col.red : sat ? 'rgba(26,26,26,.38)' : col.ink; g.font = `600 ${Math.round(s * .5)}px Georgia,serif`;
+      g.fillStyle = bad.has(k) ? col.red : S.O.dim !== false && sat ? 'rgba(26,26,26,.38)' : col.ink; g.font = `600 ${Math.round(s * .5)}px Georgia,serif`;
       g.fillText(pz.clue[k], x0 + (k % n) * s + s / 2, y0 + ((k / n) | 0) * s + s * .54);
     }
     // dots
@@ -517,6 +517,12 @@ const SPEC = {
   id: 'slitherlink', title: 'Slitherlink', tagline: 'One loop. Every number counts its sides.', cat: 'puzzle', kind: 'solo',
   how: 'Draw a single closed loop along the grid. Each number says how many sides of its cell the loop touches. 120 levels and a daily puzzle.',
   colors: ['#2f8c88', '#124542'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'mistakes', label: 'Show mistakes', hint: 'Mark clashes in red as you go. Turn off for a harder solve', type: 'toggle', default: true },    { id: 'dim', label: 'Fade finished clues', hint: 'Grey out a number once it has all its lines', type: 'toggle', default: true },
+    { id: 'hints', label: 'Hint button', hint: 'Show a Hint button that points at a safe next step. Using hints costs a star', type: 'toggle', default: true },
+    { id: 'undo', label: 'Undo button', hint: 'Allow taking back moves', type: 'toggle', default: true },
+    { id: 'timer', label: 'Show timer', hint: 'Show the clock while you solve', type: 'toggle', default: true }
+  ],
   cover() {
     const clue = [['', 2, '', 1], [3, '', 2, ''], ['', 2, 3, ''], [2, '', '', 2]];
     let t = '';

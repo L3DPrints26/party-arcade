@@ -124,7 +124,7 @@ function cornerTools(root, ctx, defs, changed) {
   const undo = btn(box, 'Undo');
   undo.className = 'pa-undo'; undo.style.display = 'none';
   undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
-  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  defs.forEach(d => { v[d.id] = ctx.opts && ctx.opts[d.id] !== undefined ? ctx.opts[d.id] : (ctx.save ? ctx.save.get(d.id, d.def) : d.def); });
   if (defs.length) {
     const gear = btn(box, '', 'Settings');
     gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
@@ -322,6 +322,7 @@ const G = {
   id: 'reversi', title: 'Reversi', tagline: 'Outflank and flip the board.',
   how: 'Place a disc so it traps a line of enemy discs between your new disc and another of yours. The trapped discs flip to your color. If you have no legal move you pass. The player with more discs at the end wins.',
   colors: ['#16a34a', '#064e2b'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
+  options: [{ id: 'hints', label: 'Show the moves you can make', type: 'toggle', default: true }],
   cover, mount,
   init(players) {
     const b = Array(64).fill(-1);

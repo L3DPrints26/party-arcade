@@ -170,8 +170,8 @@ const GAME = {
     // signs sit in the gaps
     c.q.forEach(([a, b], i) => {
       const ar = (a / n) | 0, ac = a % n, br = (b / n) | 0, bc = b % n;
-      const cx = x0 + ((ac + bc) / 2 + .5) * s, cy = y0 + ((ar + br) / 2 + .5) * s, d = s * .1, e = s * .08, dx = bc - ac, dy = br - ar;
-      g.strokeStyle = bad.q.has(i) ? col.red : col.ink; g.lineWidth = 2.4; g.lineJoin = 'round'; g.lineCap = 'round';
+      const cx = x0 + ((ac + bc) / 2 + .5) * s, cy = y0 + ((ar + br) / 2 + .5) * s, d = s * .12, e = s * .09, dx = bc - ac, dy = br - ar;
+      g.strokeStyle = bad.q.has(i) ? col.red : col.ink; g.lineWidth = 3; g.lineJoin = 'round'; g.lineCap = 'round';
       g.beginPath();
       // the open end of the chevron faces the bigger square b
       if (dx) { const t = dx; g.moveTo(cx + t * e, cy - d * 1.5); g.lineTo(cx - t * e, cy); g.lineTo(cx + t * e, cy + d * 1.5); }

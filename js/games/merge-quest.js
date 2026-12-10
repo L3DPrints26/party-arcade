@@ -196,6 +196,7 @@ const CSS = `
 const goalText = q => q.type === 'tile' ? 'Reach the ' + q.v + ' tile' : q.type === 'score' ? 'Score ' + q.score + ' points' : q.type === 'make' ? 'Merge ' + q.count + ' tiles into ' + q.v : q.type === 'clear' ? 'Break every stone and thaw every frozen tile' : 'Endless: keep merging';
 
 function mount(el, ctx) {
+  const O = ctx.opts || {};
   const A = window.Arcade, save = ctx.save;
   const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const root = mk('div', 'g-merge-quest'); el.append(root);
@@ -214,9 +215,8 @@ function mount(el, ctx) {
   // classic controls: board size, new game, undo on/off
   const classic = mk('div', 'mq-classic'), seg = mk('div', 'seg'), bNew = mk('button', 'btn sm', 'New'), bOpt = mk('button', 'btn sm ghost');
   const szB = CLASSIC_SIZES.map(n => { const b = mk('button', '', n + 'x' + n); b.onclick = () => { ctx.sfx('tap'); if (!g || g.n !== n) { keep(); startEndless(n); } }; seg.append(b); return b; });
-  classic.append(seg, bNew, bOpt);
+  classic.append(seg, bNew);
   bNew.onclick = () => { ctx.sfx('tap'); startEndless(g.n, true); };
-  bOpt.onclick = () => { ctx.sfx('tap'); save.set('opt.undo', !save.get('opt.undo', true)); renderHud(); };
   toClassic.onclick = () => startEndless(save.get('classic.size', 4));
   // the classic board is saved per size so leaving never loses it
   function keep() {
@@ -280,7 +280,7 @@ function mount(el, ctx) {
     if (endless) {
       scN.textContent = g.score; scB.textContent = Math.max(g.score, save.get('endless.best', {})[g.n] || 0);
       szB.forEach((b, i) => b.classList.toggle('on', CLASSIC_SIZES[i] === g.n));
-      const on = save.get('opt.undo', true); bOpt.textContent = on ? 'Undo: on' : 'Undo: off'; bU.style.display = on ? '' : 'none';
+      const on = O.undo !== false; bU.style.display = on ? '' : 'none';
     } else bU.style.display = '';
     goal.style.display = endless ? 'none' : ''; scores.style.display = hint.style.display = endless ? '' : 'none';
     tT.textContent = endless ? 'Merge to 2048' : 'Level ' + g.spec.level; tS.textContent = endless ? 'Equal tiles combine' : g.n + ' by ' + g.n + (q.type !== 'endless' ? '  ·  score ' + g.score : '');
@@ -357,6 +357,7 @@ function mount(el, ctx) {
   function startLevel(l, fresh) { begin(levelSpec(l), false, fresh); }
   function startEndless(n, fresh) { begin(endlessSpec(n), true, !!fresh); }
   function leave() { keep(); root.classList.remove('playing'); g = null; endless = false; game.querySelectorAll('.mq-over,.rp').forEach(o => o.remove()); ls.refresh(); }
+  if (CLASSIC_SIZES.includes(+O.size)) save.set('classic.size', +O.size);
   startEndless(CLASSIC_SIZES.includes(save.get('classic.size', 4)) ? save.get('classic.size', 4) : 4);
   return { destroy() { keep(); alive = false; removeEventListener('keydown', onKey); ro && ro.disconnect(); how && how.close(); ls && ls.destroy(); root.remove(); } };
 }
@@ -365,6 +366,10 @@ const SPEC = {
   id: 'merge-quest', title: 'Merge Quest', tagline: 'Classic merging, plus 100 challenges', cat: 'puzzle', kind: 'solo',
   how: 'Swipe to slide tiles. Equal tiles merge and double. Classic play runs until the board locks, on 3x3 to 6x6. In Challenges each level sets a goal and a move limit: reach a tile, hit a score, make a number of merges or clear obstacles. Stone, ice and portals join in as you go.',
   colors: ['#eab308', '#3d2a04'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'size', label: 'Classic board', hint: 'Starting board for classic play. Smaller is harder.', type: 'select', choices: [{ v: 3, label: '3 x 3' }, { v: 4, label: '4 x 4' }, { v: 5, label: '5 x 5' }, { v: 6, label: '6 x 6' }], default: 4 },
+    { id: 'undo', label: 'Undo button', hint: 'Turn off for a stricter game.', type: 'toggle', default: true }
+  ],
   cover() {
     const tiles = [[0, 0, 2], [1, 0, 4], [2, 0, 8], [3, 0, 16], [0, 1, 128], [1, 1, 64], [2, 1, 32], [3, 1, 4], [0, 2, 256], [1, 2, 2], [3, 2, 64], [0, 3, 512], [2, 3, 8], [3, 3, 1024]];
     let t = ''; const s = 92, g = 12, ox = 256 - (4 * s + 3 * g) / 2;

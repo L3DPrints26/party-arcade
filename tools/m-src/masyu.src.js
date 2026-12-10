@@ -247,13 +247,13 @@ function circlesOf(n, loop) {
   return cir;
 }
 function generate(seed, par) {
-  const rnd = rngFrom(seed), n = par.n, G = geo(n), F = n - 1;
-  for (let tries = 0; tries < 30; tries++) {
+  const rnd = rngFrom(seed), n = par.n, G = geo(n), F = n - 1, t0 = Date.now();
+  for (let tries = 0; tries < 30 && Date.now() - t0 < 50000; tries++) {
     let R = randomFaces(n, rnd, par.frac, par.thick), loop = loopOf(n, R), cir = circlesOf(n, loop);
     const score = (loop, cir) => solutions({ n, c: cir.join('') }, 6).length;
     let cnt = score(loop, cir);
     // reshape the blob until the loop and its circles have one answer
-    for (let it = 0; it < 160 && cnt > 1; it++) {
+    for (let it = 0; it < 160 && cnt > 1 && Date.now() - t0 < 50000; it++) {
       const k = (rnd() * F * F) | 0, R2 = R.slice();
       R2[k] ^= 1;
       if (!R2.some(x => x) || !shapeOk(n, R2)) continue;
@@ -279,14 +279,14 @@ function generate(seed, par) {
 }
 
 /* ---------------- levels ---------------- */
-const PER = 20, PACKS = ['5 x 5', '6 x 6', '7 x 7', '8 x 8', '9 x 9', '10 x 10'];
+const PER = 20, PACKS = ['5 x 5', '6 x 6', '7 x 7', '8 x 8', '8 x 8 tricky', '8 x 8 hard'];
 const PARAMS = [
   { n: 5, frac: .62, thick: .05, minLen: 12, minCircles: 4, keep: .5, cap: 2, minTop: 1 },
   { n: 6, frac: .6, thick: .05, minLen: 16, minCircles: 5, keep: .4, cap: 3, minTop: 1 },
   { n: 7, frac: .6, thick: .05, minLen: 22, minCircles: 7, keep: .1, cap: 3, minTop: 1 },
   { n: 8, frac: .6, thick: .05, minLen: 28, minCircles: 8, keep: .1, cap: 4, minTop: 2 },
-  { n: 9, frac: .6, thick: .05, minLen: 34, minCircles: 9, keep: .1, cap: 4, minTop: 2 },
-  { n: 10, frac: .6, thick: .05, minLen: 40, minCircles: 10, keep: .1, cap: 4, minTop: 3 }
+  { n: 8, frac: .6, thick: .05, minLen: 32, minCircles: 9, keep: .1, cap: 4, minTop: 3 },
+  { n: 8, frac: .6, thick: .05, minLen: 34, minCircles: 10, keep: .1, cap: 4, minTop: 3 }
 ];
 const params = level => PARAMS[Math.floor((level - 1) / PER)];
 const generateLevel = (level, salt) => { const r = generate(level * 3581 + 17 + (salt | 0) * 90001, params(level)); return { n: r.pz.n, c: r.pz.c, t: r.score }; };
@@ -420,7 +420,7 @@ const GAME = {
 
 const SPEC = {
   id: 'masyu', title: 'Masyu', tagline: 'One loop through every pearl', cat: 'puzzle', kind: 'solo',
-  how: 'Draw a single loop. It turns on black circles and runs straight through white ones. 120 levels from 5 x 5 to 10 x 10.',
+  how: 'Draw a single loop. It turns on black circles and runs straight through white ones. 120 levels from 5 x 5 to 8 x 8.',
   colors: ['#76589e', '#352448'], players: { min: 1, max: 1 }, modes: [],
   cover() {
     const P = 76, O = 66;

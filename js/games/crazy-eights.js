@@ -21,7 +21,7 @@
     const under = [];
     while (rank(top) === 7) { under.push(top); top = deck.pop(); }       // an eight on the first card is buried
     deck.unshift(...under);
-    return { np, names: players.slice(0, np).map(q => String(q.name || 'Player').replace(/^Bot /, 'Bot ')), hands, deck, disc: [top], suit: suit(top), turn: 0, dir: 1, drawn: 0, passes: 0, last: null, over: false, win: null, why: '',
+    return { np, names: players.slice(0, np).map(q => String(q.name || 'Player').replace(/^Bot /, 'Bot ')), hands, deck, disc: [top], suit: suit(top), turn: opts.first === 'random' ? Math.floor(Math.random() * np) : 0, dir: 1, drawn: 0, passes: 0, last: null, over: false, win: null, why: '',
       draw: ['until', 'three', 'one'].includes(opts.draw) ? opts.draw : 'until', special: !!opts.special, voids: Array.from({ length: np }, () => [false, false, false, false]), moves: 0, seq: 0 };
   }
   const playable = (s, c) => rank(c) === 7 || suit(c) === s.suit || rank(c) === rank(s.disc[s.disc.length - 1]);
@@ -181,6 +181,7 @@
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-crazy-eights'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
+    const O = ctx.opts || {}, HINT = O.hints !== false, MARK = O.mark === true;
     const k = K.frame(wrap), mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const opps = mk('div', 'ce-opps'), mid = mk('div', 'ce-mid'), hand = mk('div', 'ce-hand');
     k.stage.append(opps, mid, hand);
@@ -209,7 +210,7 @@
       const stock = mk('div', 'ce-pile'), sc = cardEl(null, 'back');
       sc.classList.add('ce-stock');
       const canTake = mine() && !legalCards(s, s.turn).length && canDraw(s) && s.drawn < limit(s);
-      if (canTake) sc.classList.add('can');
+      if (canTake && HINT) sc.classList.add('can');
       sc.onclick = () => { if (canTake) ctx.send({ k: 'draw' }); else ctx.sfx('bad'); };
       stock.append(sc, mk('div', '', 'Draw pile ' + (s.deck.length + Math.max(0, s.disc.length - 1))));
       const top = s.disc[s.disc.length - 1], pile = mk('div', 'ce-pile'), tc = cardEl(top);
@@ -231,7 +232,7 @@
       sorted.forEach(c => {
         const d = cardEl(c);
         const ok = my && playable(s, c);
-        d.classList.add(ok ? 'ok' : 'no');
+        d.classList.add(!my ? 'no' : HINT ? (ok ? 'ok' : 'no') : 'ok');
         if (pick === c) d.classList.add('sel');
         d.onclick = () => {
           if (!my) return;
@@ -275,6 +276,7 @@
       if (l && l.k === 'play') prev = ctx.name(l.p) + ' played ' + cardName(l.c) + (rank(l.c) === 7 ? ' and chose ' + SUITS[l.suit] : '') + (l.extra === 'skip' ? ', next player skipped' : l.extra === 'reverse' ? ', direction reversed' : l.extra === 'draw2' ? ', next player draws two' : '');
       else if (l && l.k === 'draw') prev = ctx.name(l.p) + ' drew ' + (l.n === 1 ? 'a card' : l.n + ' cards') + (l.pass ? ' and passes' : '');
       else if (l && l.k === 'pass') prev = ctx.name(l.p) + ' passed';
+      if (!MARK) prev = '';
       k.note(prev && mine() ? head + '. ' + prev : prev ? prev : head);
     }
     ctx.onState((next, prev) => {
@@ -298,6 +300,9 @@
     options: [
       { id: 'draw', label: 'When you cannot play', hint: 'Draw until you can play, draw up to three, or draw just one', type: 'select', choices: [{ v: 'until', label: 'Draw until you can play' }, { v: 'three', label: 'Draw up to three' }, { v: 'one', label: 'Draw one' }], default: 'until' },
       { id: 'deal', label: 'Cards dealt', hint: 'Standard is seven for two players, five for more', type: 'select', choices: [{ v: 'auto', label: 'Standard' }, { v: '7', label: 'Seven each' }, { v: '5', label: 'Five each' }], default: 'auto' },
+      { id: 'hints', label: 'Show playable cards', hint: 'Lift cards you can play and glow the draw pile when you must draw', type: 'toggle', default: true },
+      { id: 'mark', label: 'Mark the last move', hint: 'Say in the message bar what the last player just played or drew', type: 'toggle', default: false },
+      { id: 'first', label: 'Who goes first', hint: 'The first seat always starts, or pick a random seat', type: 'select', choices: [{ v: 'seat1', label: 'First seat' }, { v: 'random', label: 'Random' }], default: 'seat1' },
       { id: 'special', label: 'Action cards', hint: 'Queen skips, Ace reverses, Two makes the next player draw two', type: 'toggle', default: false }
     ],
     cover(){

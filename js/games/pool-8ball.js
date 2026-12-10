@@ -539,6 +539,10 @@ function mount(host, ctx) {
       const p = toScreen(b[0], b[1]);
       g.drawImage(sprites[i].cv, p[0] - br, p[1] - br, br * 2, br * 2);
     }
+    if (S.marks && !sim && !S.over && !queue.length && !S.breaking && ctx.isMine(S.turn)) {
+      g.strokeStyle = 'rgba(255,215,106,.85)'; g.lineWidth = 1.6;
+      for (const n of legalTargets(S, S.turn)) { const b = list[n]; if (!b) continue; const p = toScreen(b[0], b[1]); g.beginPath(); g.arc(p[0], p[1], br * 1.45, 0, 7); g.stroke(); }
+    }
     sinking = sinking.filter(k => performance.now() - k.t < 220);
     for (const k of sinking) {
       const f = (performance.now() - k.t) / 220, P = POCKETS[k.q];
@@ -793,13 +797,14 @@ const G = {
   colors: ['#0f8a66', '#052e22'], kind: 'turn', anyFirst: true, cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'], pace: 600,
   options: [
     { id: 'guide', label: 'Aim guide', type: 'select', choices: [{ v: 'long', label: 'Long' }, { v: 'short', label: 'Short' }, { v: 'off', label: 'Off' }], default: 'short' },
+    { id: 'marks', label: 'Ring the balls you can hit', hint: 'Shows which balls are legal targets on your turn.', type: 'toggle', default: false },
     { id: 'call', label: 'Call the 8-ball pocket', hint: 'Standard rule. Sinking the 8 anywhere else loses.', type: 'toggle', default: true }
   ],
   cover, mount,
   sim: createSim, table: { W, H, R, HEAD },
   init(players, opts) {
     return { balls: rack(Math.random), turn: 0, grp: [null, null], breaking: true, hand: 'kitchen', over: false, win: -1, why: '', note: '', n: 0, shot: null, until: 0,
-      callRule: !opts || opts.call !== false, guide: (opts && opts.guide) || 'short', shots: [0, 0], fouls: [0, 0], pots: [0, 0], best: [0, 0], streak: 0, line: [[7, 7]], t0: Date.now(), t1: 0,
+      callRule: !opts || opts.call !== false, guide: (opts && opts.guide) || 'short', marks: !!(opts && opts.marks), shots: [0, 0], fouls: [0, 0], pots: [0, 0], best: [0, 0], streak: 0, line: [[7, 7]], t0: Date.now(), t1: 0,
       nm: players.slice(0, 2).map(p => String(p.name || 'Player')) };
   },
   action(s, p, a) {

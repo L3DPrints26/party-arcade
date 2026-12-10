@@ -99,7 +99,7 @@ const CSS = `
 const ease = t => 1 - Math.pow(1 - t, 3);
 
 function mount(el, ctx) {
-  const A = window.Arcade, K = A.kit, col = K.colors;
+  const A = window.Arcade, K = A.kit, col = K.colors, O = ctx.opts || {};
   const mk = (cls) => { const e = document.createElement('div'); e.className = cls; el.append(e); return e; };
   const root = mk('g-water-sort'), mapPane = document.createElement('div'), playPane = document.createElement('div');
   mapPane.className = playPane.className = 'pane'; root.append(mapPane, playPane); playPane.hidden = true;
@@ -112,14 +112,12 @@ function mount(el, ctx) {
   function ui() {
     kit.stats([['Level', level], ['Pours', pours]]);
     const stuck = !done && !moves(tubes).length;
-    kit.note(stuck ? (extra ? 'No moves left. Undo or restart.' : 'No moves left. Undo or add a tube.') : '');
+    kit.note(stuck ? (extra ? 'No moves left. Undo or restart.' : (O.extra === false ? 'No moves left. Undo or restart.' : 'No moves left. Undo or add a tube.')) : '');
     if (done) return;
     kit.buttons([
       { label: 'Levels', onClick: leave },
-      { label: 'Undo', disabled: !history.length, onClick: undo },
-      { label: 'Add tube', disabled: extra, onClick: addTube },
-      { label: 'Restart', onClick: () => start(level, true) }
-    ]);
+      { label: 'Undo', disabled: !history.length, onClick: undo }
+    ].concat(O.extra === false && !extra ? [] : [{ label: 'Add tube', disabled: extra, onClick: addTube }], [{ label: 'Restart', onClick: () => start(level, true) }]));
   }
   function closeReport() { clearTimeout(timer); if (report) { report.close(); report = null; } kit.root.style.bottom = ''; }
   function start(l, fresh) {
@@ -240,6 +238,7 @@ function mount(el, ctx) {
     tubes.forEach((t, i) => {
       const s = slots[i];
       let x = s.x, y = s.y, partial = null;
+      if (O.targets !== false && sel >= 0 && sel !== i && !anim && canPour(tubes, sel, i)) { g.fillStyle = col.ink; g.beginPath(); g.arc(x + s.w / 2, s.y + s.h + 10, 3.5, 0, 7); g.fill(); }
       if (cursor === i) { g.fillStyle = col.ink; g.fillRect(x + s.w * .2, s.y + s.h + 7, s.w * .6, 3); }
       if (anim && i === anim.a) return;               // drawn last, on top of the others
       if (sel === i) y -= s.w * .45 * ease(Math.min(1, (now - selT) / 100));
@@ -307,6 +306,10 @@ const SPEC = {
     });
     return `<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="#faf8f3"/>${t}</svg>`;
   },
+  options: [
+    { id: 'targets', label: 'Show where I can pour', hint: 'Marks tubes that can take the color you picked up.', type: 'toggle', default: true },
+    { id: 'extra', label: 'Extra tube button', hint: 'Lets you add one empty tube when you are stuck. Using it costs a star.', type: 'toggle', default: true }
+  ],
   mount
 };
 SPEC.logic = { CAP, COUNT, PLAN, SEEDS, colorsOf, build, makeLevel, topRun, isDone, solved, canPour, pour, moves, solve, rngFrom };

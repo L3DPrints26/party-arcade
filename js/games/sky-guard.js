@@ -11,7 +11,8 @@
   /* ---------- rules ---------- */
   function create(o){
     o = o || {};
-    const s = { seed: (o.seed || 1) | 0, tick: 0, wave: 0, score: 0, over: false, cities: CITY_X.map(x => ({ x, alive: true })), bats: BAT_X.map(x => ({ x, ammo: 10, alive: true, cool: 0 })), mis: [], inter: [], blasts: [], planes: [], ev: [], left: 0, spawnT: 0, phase: 'bonus', bonusT: 40, mult: 1, nextCity: 10000, hist: [], shots: 0, kills: 0, lastBonus: null };
+    const AM = [10, 15, 20].includes(o.ammo | 0) ? o.ammo | 0 : 10;
+    const s = { am: AM, spd: [.8, 1, 1.25][o.speed | 0] || 1, noPlanes: o.planes === false, seed: (o.seed || 1) | 0, tick: 0, wave: 0, score: 0, over: false, cities: CITY_X.map(x => ({ x, alive: true })), bats: BAT_X.map(x => ({ x, ammo: AM, alive: true, cool: 0 })), mis: [], inter: [], blasts: [], planes: [], ev: [], left: 0, spawnT: 0, phase: 'bonus', bonusT: 40, mult: 1, nextCity: 10000, hist: [], shots: 0, kills: 0, lastBonus: null };
     if (o.wave) s.wave = o.wave - 1;
     return s;
   }
@@ -26,16 +27,16 @@
   function startWave(s){
     s.wave++; s.phase = 'play'; s.mult = mult(s.wave);
     s.left = Math.min(30, 8 + 2 * s.wave); s.spawnT = 50;
-    for (const b of s.bats) { if (b.alive) b.ammo = 10; }
+    for (const b of s.bats) { if (b.alive) b.ammo = s.am || 10; }
     s.bats.forEach(b => { b.cool = 0; });
     while (s.score >= s.nextCity) { s.nextCity += 10000; const d = s.cities.find(c => !c.alive); if (d) { d.alive = true; s.ev.push({ t: 'city' }); } }
-    s.bats.forEach((b, i) => { if (!b.alive && s.wave % 3 === 0) { b.alive = true; b.ammo = 10; } });
+    s.bats.forEach((b, i) => { if (!b.alive && s.wave % 3 === 0) { b.alive = true; b.ammo = s.am || 10; } });
     s.ev.push({ t: 'wave', w: s.wave });
   }
   function launch(s, from, tx, ty, kind){
     const tg = targets(s); if (!tg.length) return;
     const t = tg[Math.floor(rand(s) * tg.length)];
-    const fast = kind === 'f', v = speedOf(s.wave) * (fast ? 1.9 : 1) * (.9 + rand(s) * .2);
+    const fast = kind === 'f', v = speedOf(s.wave) * (s.spd || 1) * (fast ? 1.9 : 1) * (.9 + rand(s) * .2);
     const dx = t.x - from.x, dy = GY - from.y, d = Math.hypot(dx, dy);
     s.mis.push({ x: from.x, y: from.y, px: from.x, py: from.y, x0: from.x, y0: from.y, vx: dx / d * v, vy: dy / d * v, v, tk: t.k, ti: t.i, tx: t.x, kind: kind || 'n', split: kind === 's' ? 130 + rand(s) * 120 : 0, dodge: 0 });
   }
@@ -47,7 +48,7 @@
     else if (w >= 4 && rand(s) < Math.min(.2, .03 * w)) kind = 'e';
     launch(s, { x: 12 + rand(s) * (W - 24), y: 0 }, 0, 0, kind);
     s.left--;
-    if (w >= 3 && !s.planes.length && rand(s) < .045 + w * .004) { const l = rand(s) < .5; s.planes.push({ x: l ? -20 : W + 20, px: l ? -20 : W + 20, y: 70 + rand(s) * 90, vx: (l ? 1 : -1) * 1.0, cd: 50, drops: 2 + (w > 8 ? 1 : 0) }); s.ev.push({ t: 'plane' }); }
+    if (!s.noPlanes && w >= 3 && !s.planes.length && rand(s) < .045 + w * .004) { const l = rand(s) < .5; s.planes.push({ x: l ? -20 : W + 20, px: l ? -20 : W + 20, y: 70 + rand(s) * 90, vx: (l ? 1 : -1) * 1.0, cd: 50, drops: 2 + (w > 8 ? 1 : 0) }); s.ev.push({ t: 'plane' }); }
   }
   // returns true when a battery fired
   function fire(s, x, y, bi){
@@ -153,11 +154,12 @@
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
     const k = kit.frame(el); k.root.classList.add('g-sky-guard');
-    let s = create({ seed: (Date.now() & 0xffff) | 1 }), raf = 0, last = performance.now(), acc = 0, paused = false, rep = null, best = ctx.best.get() || 0, shown = '', al = 0, word = null, marks = [], bits = [];
+    const O = ctx.opts || {}, mk = () => create({ wave: O.wave ? +O.wave : 0, ammo: O.ammo, speed: O.speed, planes: O.planes, seed: (Date.now() & 0xffff) | 1 });
+    let s = mk(), raf = 0, last = performance.now(), acc = 0, paused = false, rep = null, best = ctx.best.get() || 0, shown = '', al = 0, word = null, marks = [], bits = [];
     const cur = { x: W / 2, y: 260, show: false }, queue = [], keys = {}; let autoCool = 0;
     const hud = () => { const ammo = s.bats.reduce((n, b) => n + (b.alive ? b.ammo : 0), 0), key = [s.score, s.wave, ammo, s.cities.filter(c => c.alive).length].join(); if (key === shown) return; shown = key; k.stats([['Score', s.score], ['Best', Math.max(best, s.score)], ['Wave', s.wave], ['Cities', s.cities.filter(c => c.alive).length], ['Ammo', ammo]]); };
     function buttons(){ k.buttons([{ label: paused ? 'Resume' : 'Pause', onClick: () => { paused = !paused; buttons(); } }]); }
-    function restart(){ if (rep) rep.close(); rep = null; s = create({ seed: (Date.now() & 0xffff) | 1 }); bits = []; marks = []; queue.length = 0; paused = false; shown = ''; word = null; buttons(); hud(); }
+    function restart(){ if (rep) rep.close(); rep = null; s = mk(); bits = []; marks = []; queue.length = 0; paused = false; shown = ''; word = null; buttons(); hud(); }
     function events(){
       for (const e of s.ev) {
         if (e.t === 'fire') ctx.sfx('whoosh');
@@ -198,7 +200,7 @@
           for (let i = 0; i < b.ammo; i++) { g.fillStyle = i < b.ammo ? '#fff' : '#555'; g.fillRect(b.x - 10 + (i % 5) * 4.5, GY - 11 + Math.floor(i / 5) * 5, 3, 3.5); }
         } else { g.strokeStyle = '#8b867b'; g.lineWidth = 2; g.beginPath(); g.moveTo(b.x - 18, GY); g.lineTo(b.x - 6, GY - 5); g.lineTo(b.x + 6, GY - 3); g.lineTo(b.x + 18, GY); g.stroke(); }
       });
-      for (const m of marks) { g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(m.x - 4, m.y - 4); g.lineTo(m.x + 4, m.y + 4); g.moveTo(m.x + 4, m.y - 4); g.lineTo(m.x - 4, m.y + 4); g.stroke(); }
+      if (O.marks !== false) for (const m of marks) { g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.moveTo(m.x - 4, m.y - 4); g.lineTo(m.x + 4, m.y + 4); g.moveTo(m.x + 4, m.y - 4); g.lineTo(m.x - 4, m.y + 4); g.stroke(); }
       for (const b of s.blasts) { const r = blastR(b); g.beginPath(); g.arc(b.x, b.y, Math.max(0, r), 0, 6.283); g.fillStyle = b.own ? (b.max > 30 ? '#f1d98a' : '#f3c8bd') : '#f3c8bd'; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); }
       for (const m of s.mis) {
         const x = L(m.px, m.x), y = L(m.py, m.y);
@@ -268,6 +270,13 @@
     id: 'sky-guard', title: 'Sky Guard', tagline: 'Six cities. Stop every missile.', cat: 'arcade',
     how: 'Missiles fall toward your six cities. Tap where you want a blast and the nearest battery fires there. Anything inside the blast explodes. Interceptors are limited, so lead your shots and save a few for the next wave.',
     colors: ['#c4503e', '#4a1d16'], kind: 'solo', modes: [],
+    options: [
+      { id: 'speed', label: 'Missile speed', hint: 'How fast the missiles fall', type: 'select', choices: [{ v: 0, label: 'Slow' }, { v: 1, label: 'Normal' }, { v: 2, label: 'Fast' }], default: 1 },
+      { id: 'ammo', label: 'Interceptors per battery', hint: 'More shots to spend each wave', type: 'select', choices: [{ v: 10, label: '10' }, { v: 15, label: '15' }, { v: 20, label: '20' }], default: 10 },
+      { id: 'wave', label: 'Start at wave', hint: 'Skip ahead to harder waves', type: 'select', choices: [{ v: 1, label: 'Wave 1' }, { v: 4, label: 'Wave 4' }, { v: 8, label: 'Wave 8' }], default: 1 },
+      { id: 'planes', label: 'Bomber planes', hint: 'Planes that drop extra missiles from wave 3', type: 'toggle', default: true },
+      { id: 'marks', label: 'Show tap marks', hint: 'Draw a small X where you tapped', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { W, H, GY, ISPEED, create, step, fire, bot, startWave, blastR, targets }
   });

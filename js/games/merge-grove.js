@@ -161,6 +161,8 @@
 
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
+    const O = ctx.opts || {}, showHintBtn = O.hint !== false, showReady = O.ready !== false;
+    if (O.sound === false) ctx = Object.assign({}, ctx, { sfx(){} });
     let k = null, cv = null, s = null, sel = -1, raf = 0, last = 0, anims = [], rep = null, sheet = null, orderEl = null, crateEl = null, drag = null, hl = null, key = '';
     const how = A.ui.howTo(el, { title: 'Merge Grove', key: 'merge-grove', steps: ['Tap a crate to get a small piece. Join two equal pieces by dragging one onto the other, or tap one then the other.', 'Equal pieces make the next size up. Stones break when you merge next to them.', 'Tap an order at the top to hand it a matching piece. Finish every order to clear the level.', 'No timer. Fewer crates opened means more stars.'] });
 
@@ -249,7 +251,7 @@
       orderEl.textContent = '';
       s.orders.forEach((o, i) => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'mg-o' + (o.got >= o.n ? ' done' : '');
-        const ready = o.got < o.n && s.board.some(p => isPiece(p) && p.c === o.c && p.t === o.t); if (ready) b.classList.add('ready');
+        const ready = o.got < o.n && s.board.some(p => isPiece(p) && p.c === o.c && p.t === o.t); if (ready && showReady) b.classList.add('ready');
         b.append(icon(o.c, o.t, 34));
         const tx = document.createElement('span'); const nm = document.createElement('b'); nm.textContent = o.got + '/' + o.n;
         const sm = document.createElement('small'); sm.textContent = CHAINS[o.c].tiers[o.t - 1];
@@ -261,7 +263,7 @@
         b.append(icon(c, 1, 34)); const tx = document.createElement('span'); tx.textContent = CHAINS[c].name; b.append(tx);
         b.onclick = () => crate(c); crateEl.append(b);
       }
-      k.buttons([{ label: 'Hint', onClick: showHint }, { label: 'Restart', onClick: () => play(s.lv, true) }, { label: 'Levels', onClick: menu }]);
+      k.buttons([{ label: 'Hint', onClick: showHint }, { label: 'Restart', onClick: () => play(s.lv, true) }, { label: 'Levels', onClick: menu }].filter(b => showHintBtn || b.label !== 'Hint'));
     }
     function showHint(){
       const h = hint(s);
@@ -353,6 +355,11 @@
     id: 'merge-grove', title: 'Merge Grove', tagline: 'Join pieces. Fill the orders.', cat: 'puzzle',
     how: 'Open crates to get small pieces and join two equal ones to make the next size. Hand the finished pieces to the orders at the top. No timer: take as long as you like. Fewer crates means more stars.',
     colors: ['#4d8a5c', '#1f3a27'], kind: 'solo', modes: [],
+    options: [
+      { id: 'hint', label: 'Hint button', hint: 'Shows a Hint button that points at a merge, crate or order', type: 'toggle', default: true },
+      { id: 'ready', label: 'Glow ready orders', hint: 'Orders glow when you already hold the piece they need', type: 'toggle', default: true },
+      { id: 'sound', label: 'Sound', hint: 'Crate and merge sounds', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { W, H, COUNT, MAXT, CHAINS, levelDef, create, spawn, merge, move, deliver, canMerge, hint, apply, stars, stuck, deficit }
   });

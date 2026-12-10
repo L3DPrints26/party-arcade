@@ -26,14 +26,15 @@
   function setTurn(s){ s.turn = s.phase === 'clue' ? s.spy[s.turnTeam] : guessers(s, s.turnTeam)[0]; }
   function init(players, opts){
     opts = opts || {};
-    const n = players.length, start = Math.floor(Math.random() * 2);
+    const n = players.length, start = opts.first === 'red' ? 0 : opts.first === 'blue' ? 1 : Math.floor(Math.random() * 2);
+    const big = [7, 8, 9].includes(+opts.count) ? +opts.count : 9;      // words the starting team has; the other team has one fewer
     const idx = shuffle(WORDS.map((_, i) => i)).slice(0, 25);
     const key = [];
-    for (let i = 0; i < 9; i++) key.push('rb'[start]);
-    for (let i = 0; i < 8; i++) key.push('rb'[1 - start]);
-    for (let i = 0; i < 7; i++) key.push('n');
+    for (let i = 0; i < big; i++) key.push('rb'[start]);
+    for (let i = 0; i < big - 1; i++) key.push('rb'[1 - start]);
+    for (let i = 0; i < 25 - 2 * big; i++) key.push("n");
     key.push(opts.assassin === false ? 'n' : 'k');
-    const s = { n, local: players.every(p => /^l\d$/.test(p.id)), words: idx, key: shuffle(key).join(''), rev: '0'.repeat(25), left: [start === 0 ? 9 : 8, start === 1 ? 9 : 8], start,
+    const s = { n, local: players.every(p => /^l\d$/.test(p.id)), words: idx, key: shuffle(key).join(''), rev: '0'.repeat(25), left: [start === 0 ? big : big - 1, start === 1 ? big : big - 1], start, big, extra: opts.extra !== false,
       turnTeam: start, phase: 'clue', clue: null, guesses: 0, made: 0, turn: 0, winner: -1, why: '', log: [], turns: [0, 0], seq: 0 };
     roles(s, players);
     setTurn(s);
@@ -61,7 +62,7 @@
     if (a.k === 'clue') {
       if (s.phase !== 'clue' || p !== s.spy[s.turnTeam]) return null;
       if (checkClue(s, a.w, a.n)) return null;
-      s.clue = { w: String(a.w).trim().toLowerCase(), n: a.n }; s.phase = 'guess'; s.guesses = a.n + 1; s.made = 0; s.turns[s.turnTeam]++;
+      s.clue = { w: String(a.w).trim().toLowerCase(), n: a.n }; s.phase = 'guess'; s.guesses = a.n + (s.extra === false ? 0 : 1); s.made = 0; s.turns[s.turnTeam]++;
       s.log = s.log.concat([{ t: s.turnTeam, w: s.clue.w, n: a.n, h: [] }]).slice(-6);
       setTurn(s); s.seq++;
       return s;
@@ -92,7 +93,7 @@
     return null;
   }
   function redact(s, p){
-    const o = { n: s.n, local: s.local, words: s.words, rev: s.rev, left: s.left, start: s.start, turnTeam: s.turnTeam, phase: s.phase, clue: s.clue, guesses: s.guesses, made: s.made,
+    const o = { n: s.n, local: s.local, words: s.words, rev: s.rev, left: s.left, start: s.start, big: s.big, turnTeam: s.turnTeam, phase: s.phase, clue: s.clue, guesses: s.guesses, made: s.made,
       turn: s.turn, winner: s.winner, why: s.why, log: s.log, turns: s.turns, spy: s.spy, seq: s.seq };
     const sees = isSpy(s, p) || s.phase === 'over';
     o.key = s.key.split('').map((c, i) => sees || s.rev[i] === '1' ? c : '?').join('');
@@ -101,7 +102,7 @@
   function result(s){
     if (s.phase !== 'over') return null;
     const w = s.winner, first = [...Array(s.n).keys()].find(i => teamOf(i) === w);
-    return { winner: first, draw: false, text: TEAM[w] + ' team wins' + (s.why === 'assassin' ? ' (the other team turned over the black word)' : ''), scores: [...Array(s.n).keys()].map(i => (teamOf(i) === s.start ? 9 : 8) - s.left[teamOf(i)]) };
+    return { winner: first, draw: false, text: TEAM[w] + ' team wins' + (s.why === 'assassin' ? ' (the other team turned over the black word)' : ''), scores: [...Array(s.n).keys()].map(i => (teamOf(i) === s.start ? s.big : s.big - 1) - s.left[teamOf(i)]) };
   }
 
   /* ---------- view ---------- */
@@ -249,7 +250,7 @@
     }
     function finish(){
       reported = true;
-      const total = t => (t === s.start ? 9 : 8);
+      const total = t => (t === s.start ? s.big : s.big - 1);
       const mineWon = ctx.me >= 0 ? meTeam() === s.winner : null;
       if (mineWon) ctx.save.set('turns', Math.min(ctx.save.get('turns', 99), s.turns[s.winner]));
       ctx.sfx(mineWon === false ? 'lose' : 'win');
@@ -286,6 +287,9 @@
     how: 'Two teams share a grid of 25 words. Each team has a spymaster who sees which words are theirs and gives a one word clue plus a number. Teammates tap words that fit. Turn over all your words first, and never the black one.',
     colors: ['#76589e', '#2a1a45'],
     options: [
+      { id: 'first', label: 'Who goes first', hint: 'The team that goes first has one more word to find', type: 'select', choices: [{ v: 'random', label: 'Random' }, { v: 'red', label: 'Red' }, { v: 'blue', label: 'Blue' }], default: 'random' },
+      { id: 'count', label: 'Words per team', hint: 'Fewer words makes a shorter game (starting team count)', type: 'select', choices: [{ v: 7, label: '7' }, { v: 8, label: '8' }, { v: 9, label: '9' }], default: 9 },
+      { id: 'extra', label: 'Bonus guess', hint: 'Guessers get one more guess than the clue number', type: 'toggle', default: true },
       { id: 'assassin', label: 'Black word', hint: 'Turning it over loses the game', type: 'toggle', default: true }
     ],
     cover(){

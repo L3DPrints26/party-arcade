@@ -713,6 +713,7 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
     const s = { n, local: players.every(p => /^l\d$/.test(p.id)) || n === 1, qn: count, qi: 0, time: Math.max(5, Math.min(40, +opts.time || 15)), cat,
       diff: String(opts.diff == null ? 'ramp' : opts.diff), list: [], q: null, who: -1, ready: true, ans: Array(n).fill(-1), pend: Array(n).fill(0), gain: Array(n).fill(0), ok: Array(n).fill(false),
       turn: 0, scores: Array(n).fill(0), streak: Array(n).fill(0), top: Array(n).fill(0), right: Array(n).fill(0), hist: players.map(() => [0]), end: 0, phase: 'ask', seq: 0, bycat: CATS.map(() => [0, 0]) };
+    s.speedB = opts.speed !== false; s.streakB = opts.streak !== false; s.penalty = !!opts.penalty;
     s.list = deck(count, cat, s.diff);
     setQuestion(s);
     return s;
@@ -724,7 +725,7 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
       s.ok[p] = hit;
       if (hit) { s.streak[p]++; s.right[p]++; s.top[p] = Math.max(s.top[p], s.streak[p]); }
       else s.streak[p] = 0;
-      s.gain[p] = hit ? 100 + s.pend[p] + 25 * Math.min(MAX_STREAK_BONUS, s.streak[p] - 1) : 0;
+      s.gain[p] = hit ? 100 + (s.speedB === false ? 0 : s.pend[p]) + (s.streakB === false ? 0 : 25 * Math.min(MAX_STREAK_BONUS, s.streak[p] - 1)) : s.penalty && s.ans[p] >= 0 ? -Math.min(50, s.scores[p]) : 0;
       s.scores[p] += s.gain[p];
       s.hist[p].push(s.scores[p]);
       if (s.n === 1) { s.bycat[s.q.cat][1]++; if (hit) s.bycat[s.q.cat][0]++; }
@@ -888,7 +889,7 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
         else if (s.ans[p] !== -1 && !(local() && p === s.who)) cls += ' done';
         const c = mk('div', cls);
         c.append(mk('span', '', nameOf(p)), mk('b', '', String(s.scores[p])));
-        if (open && s.gain[p]) c.append(mk('em', '', '+' + s.gain[p]));
+        if (open && s.gain[p]) c.append(mk('em', '', (s.gain[p] > 0 ? '+' : '') + s.gain[p]));
         strip.append(c);
       }
     }
@@ -1006,6 +1007,9 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
       { id: 'count', label: 'Questions', type: 'select', choices: [{ v: 10, label: '10' }, { v: 15, label: '15' }, { v: 20, label: '20' }, { v: 30, label: '30' }], default: 10 },
       { id: 'cat', label: 'Category', type: 'select', choices: [{ v: 'all', label: 'Everything' }].concat(CATS.map((c, i) => ({ v: i, label: c }))), default: 'all' },
       { id: 'diff', label: 'Difficulty', type: 'select', choices: [{ v: 'ramp', label: 'Easy to hard' }, { v: 0, label: 'Easy' }, { v: 1, label: 'Medium' }, { v: 2, label: 'Hard' }, { v: 'mixed', label: 'All mixed' }], default: 'ramp' },
+      { id: 'speed', label: 'Speed bonus', hint: 'Faster right answers score extra', type: 'toggle', default: true },
+      { id: 'streak', label: 'Streak bonus', hint: 'Right answers in a row score extra', type: 'toggle', default: true },
+      { id: 'penalty', label: 'Wrong answers cost points', hint: 'Lose 50 for a wrong answer (not for running out of time)', type: 'toggle', default: false },
       { id: 'time', label: 'Time per question', type: 'select', choices: [{ v: 10, label: '10 sec' }, { v: 15, label: '15 sec' }, { v: 20, label: '20 sec' }, { v: 30, label: '30 sec' }], default: 15 }
     ],
     cover(){

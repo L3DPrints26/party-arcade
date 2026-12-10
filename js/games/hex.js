@@ -202,7 +202,7 @@
     const i0 = G.init, a0 = G.action;
     G.init = function(players, opts){
       const s = i0.call(this, players, opts);
-      if (players.length === 2 && players.filter(q => q.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+      if (!(opts && opts.undo === false) && players.length === 2 && players.filter(q => q.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
       return s;
     };
     G.action = function(s, p, a){
@@ -222,6 +222,7 @@
   /* ---------- view ---------- */
   A.css(`.g-hex .kit-stage{padding:6px}.g-hex .kit-note{min-height:22px}`);
   function mount(el, ctx){
+    const O = ctx.opts || {};
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-hex'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
     const k = K.frame(wrap);
@@ -261,9 +262,9 @@
           if (path.has(i)) { g.strokeStyle = '#faf8f3'; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, rad * .55, 0, 7); g.stroke(); }
         }
       }
-      if (s.last) { const [x, y] = ctr(gm, s.last.at); g.fillStyle = '#faf8f3'; g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.4; g.beginPath(); g.arc(x, y, r * .2, 0, 7); g.fill(); g.stroke(); }
+      if (O.lastmark === true && s.last) { const [x, y] = ctr(gm, s.last.at); g.fillStyle = '#faf8f3'; g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.4; g.beginPath(); g.arc(x, y, r * .2, 0, 7); g.fill(); g.stroke(); }
       const aim = sel >= 0 ? sel : hover;
-      if (aim >= 0 && mine() && s.b.charCodeAt(aim) === 48) { const [x, y] = ctr(gm, aim); g.globalAlpha = .5; g.fillStyle = COL[s.turn]; g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, r * .62, 0, 7); g.fill(); g.stroke(); g.globalAlpha = 1; }
+      if (O.hints !== false && aim >= 0 && mine() && s.b.charCodeAt(aim) === 48) { const [x, y] = ctr(gm, aim); g.globalAlpha = .5; g.fillStyle = COL[s.turn]; g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, r * .62, 0, 7); g.fill(); g.stroke(); g.globalAlpha = 1; }
     }
     function loop(){ anims = anims.filter(a => !a.done); c.redraw(); raf = anims.length ? requestAnimationFrame(loop) : 0; }
     const kick = () => { if (!raf) raf = requestAnimationFrame(loop); };
@@ -322,6 +323,9 @@
     colors: ['#c4503e', '#3b6ea8'],
     options: [
       { id: 'swap', label: 'Swap rule', hint: 'After Red\'s first move, Blue may swap sides. Keeps the first move fair', type: 'toggle', default: true },
+      { id: 'hints', label: 'Placement preview', hint: 'Show a ghost stone where you are about to play', type: 'toggle', default: true },
+      { id: 'lastmark', label: 'Mark the last move', hint: 'Put a dot on the stone just placed', type: 'toggle', default: false },
+      { id: 'undo', label: 'Allow undo vs computer', hint: 'Take back moves when playing the computer', type: 'toggle', default: true },
       { id: 'size', label: 'Board', hint: '11 x 11 is the standard size', type: 'select', choices: [{ v: 7, label: '7 x 7' }, { v: 9, label: '9 x 9' }, { v: 11, label: '11 x 11' }, { v: 13, label: '13 x 13' }], default: 11 }
     ],
     cover(){

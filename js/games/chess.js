@@ -364,7 +364,7 @@ function withUndo(G) {
   const init = G.init, action = G.action;
   G.init = function (players, opts) {
     const s = init.call(this, players, opts);
-    if (players.length === 2 && players.filter(p => !p.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+    if ((!opts || opts.undo !== false) && players.length === 2 && players.filter(p => !p.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
     return s;
   };
   G.action = function (s, p, a) {
@@ -384,6 +384,7 @@ const mk = (tag, cls, txt, parent) => { const e = document.createElement(tag); i
 const mmss = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 function mount(host, ctx) {
+  const O = ctx.opts || {}, showHints = O.hints !== false, markLast = O.last === true;
   const root = mk('div', 'g-chess', null, host);
   root.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute"><defs>' + GRADS + '</defs></svg>');
   const flip = ctx.me === 1;
@@ -426,10 +427,10 @@ function mount(host, ctx) {
     const chk = inCheck(P, P.side) ? (P.side > 0 ? P.kw : P.kb) : -1;
     sqs.forEach((q, i) => {
       q.classList.toggle('sel', i === sel);
-      q.classList.toggle('last', !!S.last && (S.last.f === i || S.last.t === i));
+      q.classList.toggle('last', markLast && !!S.last && (S.last.f === i || S.last.t === i));
       q.classList.toggle('chk', i === chk);
-      q.classList.toggle('dot', T2.includes(i) && !S.b[i]);
-      q.classList.toggle('ring', T2.includes(i) && !!S.b[i]);
+      q.classList.toggle('dot', showHints && T2.includes(i) && !S.b[i]);
+      q.classList.toggle('ring', showHints && T2.includes(i) && !!S.b[i]);
     });
   }
   function tryMove(f, t) {
@@ -597,6 +598,11 @@ const G = {
   id: 'chess', title: 'Chess', tagline: 'The full game. Five bot levels.',
   how: 'Standard chess rules, including castling, en passant and promotion. Tap or drag a piece to move it. Checkmate the king to win; stalemate, threefold repetition and the 50-move rule are draws.',
   colors: ['#8b5a33', '#2a180c'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'], pace: 700,
+  options: [
+    { id: 'hints', label: 'Show legal moves', hint: 'Dots on the squares a picked piece can go to', type: 'toggle', default: true },
+    { id: 'last', label: 'Mark the last move', hint: 'Highlight the two squares of the previous move', type: 'toggle', default: false },
+    { id: 'undo', label: 'Allow undo vs computer', hint: 'Take back your last move', type: 'toggle', default: true }
+  ],
   cover, mount,
   engine: { fromFEN, perft, legal, posOf, make, think, sanOf, keyOf },
   init(players) {

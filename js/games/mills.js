@@ -66,7 +66,7 @@
   function init(players, opts){
     opts = opts || {};
     const men = [3, 6, 9, 12].includes(+opts.men) ? +opts.men : 9, L = layout(men);
-    return { men, fly: opts.fly !== false, b: '0'.repeat(L.n), hand: [men, men], on: [0, 0], turn: 0, pend: false, last: null, over: false, win: null, draw: false, why: '', rep: {}, idle: 0, seq: 0 };
+    return { men, fly: opts.fly !== false, b: '0'.repeat(L.n), hand: [men, men], on: [0, 0], turn: opts.first === 'random' ? Math.floor(Math.random() * 2) : opts.first === 'black' ? 1 : 0, pend: false, last: null, over: false, win: null, draw: false, why: '', rep: {}, idle: 0, seq: 0 };
   }
   const pos = s => ({ b: Int8Array.from(s.b, ch => +ch), hand: s.hand.slice(), on: s.on.slice(), t: s.turn });
   const str = b => Array.prototype.join.call(b, '');
@@ -218,7 +218,7 @@
     const i0 = G.init, a0 = G.action;
     G.init = function(players, opts){
       const s = i0.call(this, players, opts);
-      if (players.length === 2 && players.filter(q => q.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+      if (players.length === 2 && players.filter(q => q.bot).length === 1 && !(opts && opts.undo === false)) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
       return s;
     };
     G.action = function(s, p, a){
@@ -240,7 +240,7 @@
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-mills'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
-    const k = K.frame(wrap);
+    const k = K.frame(wrap), O = ctx.opts || {}, HINT = O.hints !== false, MARK = O.mark === true;
     let s = null, sel = -1, anims = [], raf = 0, shake = 0;
     const mine = () => !!s && !s.over && ctx.isMine(s.turn) && !(ctx.players[s.turn] && ctx.players[s.turn].bot);
     const geo = (w, h) => { const m = Math.min(w, h), pad = m * .09, u = (m - pad * 2) / 6, ox = (w - m) / 2 + pad, oy = (h - m) / 2 + pad; return { u, ox, oy, m, X: x => ox + x * u, Y: y => oy + y * u }; };
@@ -255,15 +255,15 @@
       L.edges.forEach(([a, b]) => { g.moveTo(gm.X(L.pts[a][0]), gm.Y(L.pts[a][1])); g.lineTo(gm.X(L.pts[b][0]), gm.Y(L.pts[b][1])); });
       g.stroke();
       const lg = mine() ? legal(s) : { steps: {}, remove: [] };
-      const targets = new Set(sel >= 0 && lg.steps && lg.steps[sel] ? lg.steps[sel] : lg.steps && lg.steps[-1] && sel < 0 ? lg.steps[-1] : []);
-      const rem = new Set(lg.remove || []), movable = new Set(lg.steps ? Object.keys(lg.steps).map(Number).filter(i => i >= 0) : []);
-      if (s.last && s.last.mill && !s.over) { g.strokeStyle = '#c4503e'; g.lineWidth = 4; g.beginPath(); s.last.mill.forEach((i, j) => j ? g.lineTo(gm.X(L.pts[i][0]), gm.Y(L.pts[i][1])) : g.moveTo(gm.X(L.pts[i][0]), gm.Y(L.pts[i][1]))); g.stroke(); }
+      const targets = new Set(!HINT ? [] : sel >= 0 && lg.steps && lg.steps[sel] ? lg.steps[sel] : lg.steps && lg.steps[-1] && sel < 0 ? lg.steps[-1] : []);
+      const rem = new Set(HINT ? lg.remove || [] : []), movable = new Set(HINT && lg.steps ? Object.keys(lg.steps).map(Number).filter(i => i >= 0) : []);
+      if (MARK && s.last && s.last.mill && !s.over) { g.strokeStyle = '#c4503e'; g.lineWidth = 4; g.beginPath(); s.last.mill.forEach((i, j) => j ? g.lineTo(gm.X(L.pts[i][0]), gm.Y(L.pts[i][1])) : g.moveTo(gm.X(L.pts[i][0]), gm.Y(L.pts[i][1]))); g.stroke(); }
       for (let i = 0; i < L.n; i++) {
         const x = gm.X(L.pts[i][0]), y = gm.Y(L.pts[i][1]), v = s.b.charCodeAt(i) - 48;
         if (!v) {
           g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(x, y, r * .22, 0, 7); g.fill();
           if (targets.has(i)) { g.strokeStyle = '#4d8a5c'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r * .62, 0, 7); g.stroke(); g.fillStyle = 'rgba(77,138,92,.28)'; g.fill(); }
-          if (s.last && s.last.from === i) { g.strokeStyle = '#c4503e'; g.lineWidth = 2; g.setLineDash([4, 4]); g.beginPath(); g.arc(x, y, r * .8, 0, 7); g.stroke(); g.setLineDash([]); }
+          if (MARK && s.last && s.last.from === i) { g.strokeStyle = '#c4503e'; g.lineWidth = 2; g.setLineDash([4, 4]); g.beginPath(); g.arc(x, y, r * .8, 0, 7); g.stroke(); g.setLineDash([]); }
           continue;
         }
         let rad = r, y2 = y;
@@ -273,7 +273,7 @@
         g.fillStyle = v === 1 ? '#faf8f3' : '#1a1a1a'; g.strokeStyle = '#1a1a1a'; g.lineWidth = 2;
         g.beginPath(); g.arc(x, y2, rad, 0, 7); g.fill(); g.stroke();
         if (v === 2) { g.strokeStyle = '#faf8f3'; g.lineWidth = 1; g.beginPath(); g.arc(x, y2, rad * .62, 0, 7); g.stroke(); } else { g.strokeStyle = '#1a1a1a'; g.lineWidth = 1; g.beginPath(); g.arc(x, y2, rad * .62, 0, 7); g.stroke(); }
-        if (s.last && s.last.to === i) { g.fillStyle = '#c4503e'; g.beginPath(); g.arc(x, y2, rad * .2, 0, 7); g.fill(); }
+        if (MARK && s.last && s.last.to === i) { g.fillStyle = '#c4503e'; g.beginPath(); g.arc(x, y2, rad * .2, 0, 7); g.fill(); }
         if (sel === i) { g.strokeStyle = '#4d8a5c'; g.lineWidth = 3; g.beginPath(); g.arc(x, y2, rad * 1.25, 0, 7); g.stroke(); }
         else if (rem.has(i)) { g.strokeStyle = '#c4503e'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, rad * 1.25, 0, 7); g.stroke(); }
         else if (movable.has(i) && sel < 0) { g.strokeStyle = '#4d8a5c'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, rad * 1.22, 0, 7); g.stroke(); }
@@ -342,7 +342,11 @@
     colors: ['#a8794a', '#3a2412'],
     options: [
       { id: 'men', label: 'Men each', hint: 'Nine is the classic game. Three is quick and has no removing', type: 'select', choices: [{ v: 3, label: '3 men' }, { v: 6, label: '6 men' }, { v: 9, label: '9 men' }, { v: 12, label: '12 men' }], default: 9 },
-      { id: 'fly', label: 'Flying', hint: 'With three men left you may jump to any empty point', type: 'toggle', default: true }
+      { id: 'fly', label: 'Flying', hint: 'With three men left you may jump to any empty point', type: 'toggle', default: true },
+      { id: 'hints', label: 'Show legal moves', hint: 'Green rings on men you can move and points they can reach, red rings on men you may take', type: 'toggle', default: true },
+      { id: 'mark', label: 'Mark the last move', hint: 'Show where the last man moved and the last mill', type: 'toggle', default: false },
+      { id: 'first', label: 'Who starts', hint: 'White starts the classic game', type: 'select', choices: [{ v: 'white', label: 'White' }, { v: 'black', label: 'Black' }, { v: 'random', label: 'Random' }], default: 'white' },
+      { id: 'undo', label: 'Allow undo', hint: 'Take back moves when playing the computer', type: 'toggle', default: true }
     ],
     cover(){
       const L = layout(9), X = x => 66 + x * 63.3, Y = y => 66 + y * 63.3;

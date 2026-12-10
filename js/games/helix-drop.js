@@ -145,6 +145,7 @@
     }
   }
   function draw(g, s, v){
+    const guide = v.guide !== false;
     g.fillStyle = PAPER; g.fillRect(0, 0, VW, VH);
     // the pole
     g.fillStyle = '#ece7da'; g.fillRect(CX - 38, 0, 76, VH); g.strokeStyle = '#d9d4c8'; g.lineWidth = 1.5; g.strokeRect(CX - 38, -4, 76, VH + 8);
@@ -165,7 +166,7 @@
     g.fillStyle = s.heavy ? '#faf8f3' : INK; g.beginPath(); g.arc(-3, -3, 2.2, 0, 7); g.fill();
     g.restore();
     // a little tick under the ball marks the landing line
-    if (!s.over) { g.strokeStyle = 'rgba(26,26,26,.28)'; g.lineWidth = 1; g.setLineDash([3, 4]); g.beginPath(); g.moveTo(CX, by + BR + 2); g.lineTo(CX, ringY(s.next) - camY); g.stroke(); g.setLineDash([]); }
+    if (!s.over && guide) { g.strokeStyle = 'rgba(26,26,26,.28)'; g.lineWidth = 1; g.setLineDash([3, 4]); g.beginPath(); g.moveTo(CX, by + BR + 2); g.lineTo(CX, ringY(s.next) - camY); g.stroke(); g.setLineDash([]); }
     // header: progress along the tower
     g.textAlign = 'center'; g.textBaseline = 'middle';
     if (s.mode === 'level') {
@@ -182,9 +183,12 @@
   /* ---------- the game ---------- */
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
+    const o = ctx.opts || {};
+    const sens = { low: .65, normal: 1, high: 1.4 }[o.sens] || 1;
+    if (o.sound === false) ctx = Object.assign({}, ctx, { sfx(){} });
     const k = kit.frame(el); k.root.classList.add('g-helix-drop'); k.root.style.display = 'none';
     let s = create(1), endT = 0, raf = 0, last = performance.now(), acc = 0, rep = null, held = 0, reported = false, sel = 1, menu = null, camT = 0;
-    const v = { cam: 0, shards: [], word: null };
+    const v = { cam: 0, shards: [], word: null, guide: o.guide !== false };
     if (typeof window !== 'undefined') { window.__pl = window.__pl || {}; window.__pl['helix-drop'] = () => s; }   // read-only hook for the visual checks
     const how = A.ui.howTo(el, { title: 'Spiral Drop', key: 'helix-drop', steps: ['Drag left or right (or use the arrow keys) to turn the tower.', 'The ball bounces. Line a gap up under it and it drops to the next ring.', 'Never land on a dark segment. Fall through three rings in a row and the ball smashes the next one, even a dark one.'] });
     const best = () => ctx.save.get('endless', 0) || 0;
@@ -207,7 +211,7 @@
     const cv = kit.canvas(k.stage, (g, w, h) => { g.save(); g.scale(w / VW, h / VH); draw(g, s, v); g.restore(); }, VW / VH);
     // drag to turn: one pointer, 1 px of drag turns the tower by a fixed amount
     let drag = null;
-    const RPP = .0135;
+    const RPP = .0135 * sens;
     cv.el.addEventListener('pointerdown', e => {
       e.preventDefault(); try { cv.el.setPointerCapture(e.pointerId); } catch (x) {}
       if (s.over && s.t > 30 && !s.won) { start(s.mode, s.n); return; }
@@ -253,7 +257,7 @@
       acc += dt; let n = 0;
       while (acc >= DT && n++ < 6) {
         acc -= DT;
-        const was = s.passed, ev = step(s, held);
+        const was = s.passed, ev = step(s, held * sens);
         for (const e of ev) {
           if (e === 'bounce') ctx.sfx('tap'); else if (e === 'pass') ctx.sfx('pop'); else if (e === 'heavy') { ctx.sfx('good'); v.word = { text: 'Smash ready', t: 0 }; }
           else if (e === 'smash') { ctx.sfx('place'); v.word = { text: 'Smashed', t: 0 }; for (let q = 0; q < 14; q++) v.shards.push({ x: CX + (q - 7) * 14, y: ringY(s.next - 1), vx: (q - 7) * 14, vy: -160 - (q % 3) * 70, a: q, t: 0, c: q % 2 ? s.color : INK }); }
@@ -286,6 +290,11 @@
     id: 'helix-drop', title: 'Spiral Drop', tagline: 'Turn the tower. Drop through the gaps.', cat: 'arcade', look: 'paper',
     how: 'Drag left and right to turn the tower. The ball bounces down: line a gap up under it and never land on a dark segment. Fifty levels, then an endless tower.',
     colors: ['#3b6ea8', '#1d3a5c'], kind: 'solo', modes: [],
+    options: [
+      { id: 'guide', label: 'Landing guide', hint: 'A dotted line shows where the ball will land', type: 'toggle', default: true },
+      { id: 'sens', label: 'Turn speed', hint: 'How far the tower turns when you drag or hold a key', type: 'select', choices: [{ v: 'low', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'high', label: 'Fast' }], default: 'normal' },
+      { id: 'sound', label: 'Sound', hint: 'Bounce and smash sounds', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { N, SEC, LEVELS, create, createEndless, step, turn, under, ring, ringY, params, levelRings, keyPilot, fingerPilot, stars, wrap, DT, KEYROT, BOUNCE, GRAV, SP, BR }
   });

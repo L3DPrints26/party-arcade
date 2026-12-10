@@ -32,8 +32,8 @@
   function create(o){
     o = o || {};
     const n = o.players === 2 ? 2 : 1;
-    const s = { seed: (o.seed || 1) | 0, tick: 0, n, wave: 0, score: 0, over: false, ships: [], foes: [], total: 0, fox: 0, foy: 0, pfox: 0, pfoy: 0, dir: 1, enter: 0, bullets: [], eb: [], shields: makeShields(), boss: null, courier: null, courT: 700, drops: [], ev: [], next: 40, shotT: 60, hist: [], kills: 0, bosses: 0 };
-    for (let i = 0; i < n; i++) s.ships.push({ id: i, x: n === 2 ? (i ? W * .66 : W * .34) : W / 2, px: 0, cd: 0, lives: 3, alive: true, inv: 90, wait: 0, pw: null, pt: 0 });
+    const s = { seed: (o.seed || 1) | 0, tick: 0, n, wave: 0, score: 0, over: false, ships: [], foes: [], total: 0, fox: 0, foy: 0, pfox: 0, pfoy: 0, dir: 1, enter: 0, bullets: [], eb: [], shields: o.shields === false ? [] : makeShields(), noSh: o.shields === false, noPow: o.powerups === false, boss: null, courier: null, courT: 700, drops: [], ev: [], next: 40, shotT: 60, hist: [], kills: 0, bosses: 0 };
+    for (let i = 0; i < n; i++) s.ships.push({ id: i, x: n === 2 ? (i ? W * .66 : W * .34) : W / 2, px: 0, cd: 0, lives: Math.max(1, Math.min(6, o.lives | 0 || 3)), alive: true, inv: 90, wait: 0, pw: null, pt: 0 });
     for (const sh of s.ships) sh.px = sh.x;
     if (o.wave) s.wave = o.wave - 1;
     return s;
@@ -48,18 +48,19 @@
     } else {
       s.foes = layout(s.wave); s.total = s.foes.length; s.foy = s.pfoy = -150; s.enter = 70;
     }
-    if (s.wave % 3 === 1 || s.wave % 5 === 0) s.shields = makeShields();
+    if (!s.noSh && (s.wave % 3 === 1 || s.wave % 5 === 0)) s.shields = makeShields();
     s.ev.push({ t: 'wave', w: s.wave });
   }
   const alive = s => s.foes.filter(f => f.alive);
   function addScore(s, v){ s.score += v; }
   function givePower(s, sh, kind){
     if (kind === 'mend') sh.lives = Math.min(5, sh.lives + 1);
-    else if (kind === 'wall') s.shields = makeShields();
+    else if (kind === 'wall') s.shields = s.noSh ? [] : makeShields();
     else { sh.pw = kind; sh.pt = 720; }
     s.ev.push({ t: 'power', kind });
   }
   function dropPower(s, x, y, force){
+    if (s.noPow) return;
     const kinds = ['spread', 'rapid', 'pierce', 'spread', 'rapid', 'pierce', 'mend', 'wall'];
     s.drops.push({ x, y, py: y, kind: kinds[Math.floor(rand(s) * kinds.length)], force });
   }
@@ -155,7 +156,7 @@
       if (B.t > 80 && --B.cd <= 0) { B.cd = Math.max(34, 78 - Math.floor((1 - B.hp / B.max) * 34)); bossFire(s, B); }
     }
     // courier saucer
-    if (s.wave >= 2 && !s.boss && !s.courier && live.length && --s.courT <= 0) { s.courier = { x: -20, px: -20, y: 36, v: 1.4 }; s.courT = 900; s.ev.push({ t: 'courier' }); }
+    if (!s.noPow && s.wave >= 2 && !s.boss && !s.courier && live.length && --s.courT <= 0) { s.courier = { x: -20, px: -20, y: 36, v: 1.4 }; s.courT = 900; s.ev.push({ t: 'courier' }); }
     if (s.courier) { const c = s.courier; c.px = c.x; c.x += c.v; if (c.x > W + 24) s.courier = null; }
     // player bullets
     for (let bi = s.bullets.length - 1; bi >= 0; bi--) {
@@ -216,11 +217,12 @@
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
     const k = kit.frame(el); k.root.classList.add('g-star-defender');
-    let s = create({ players: ctx.save.get('co', 1), seed: (Date.now() & 0xffff) | 1 }), raf = 0, last = performance.now(), acc = 0, paused = false, rep = null, bits = [], best = ctx.best.get() || 0, touch = false, shown = -1, word = null, al = 0;
+    const O = ctx.opts || {}, mk = () => create({ players: O.players ? +O.players : ctx.save.get('co', 1), lives: O.lives, wave: O.wave ? +O.wave : 0, shields: O.shields, powerups: O.powerups, seed: (Date.now() & 0xffff) | 1 });
+    let s = mk(), raf = 0, last = performance.now(), acc = 0, paused = false, rep = null, bits = [], best = ctx.best.get() || 0, touch = false, shown = -1, word = null, al = 0;
     const keys = {}; let tx = null, firing = false;
     const hud = () => k.stats([['Score', s.score], ['Best', Math.max(best, s.score)], ['Wave', s.wave], ['Lives', s.ships.map(q => q.lives).join(' + ')]]);
-    function buttons(){ k.buttons([{ label: paused ? 'Resume' : 'Pause', onClick: () => { paused = !paused; buttons(); } }, { label: s.n === 2 ? 'Co-op' : 'Solo', on: s.n === 2, onClick: () => { ctx.save.set('co', s.n === 2 ? 1 : 2); restart(); } }]); }
-    function restart(){ if (rep) rep.close(); rep = null; s = create({ players: ctx.save.get('co', 1), seed: (Date.now() & 0xffff) | 1 }); bits = []; paused = false; shown = -1; word = null; buttons(); hud(); }
+    function buttons(){ k.buttons([{ label: paused ? 'Resume' : 'Pause', onClick: () => { paused = !paused; buttons(); } }]); }
+    function restart(){ if (rep) rep.close(); rep = null; s = mk(); bits = []; paused = false; shown = -1; word = null; buttons(); hud(); }
     const inputs = () => s.ships.map((sh, i) => i === 0
       ? { l: keys.ArrowLeft || (s.n === 1 && keys.a), r: keys.ArrowRight || (s.n === 1 && keys.d), f: keys[' '] || keys.ArrowUp || (s.n === 1 && (keys.w || keys.f)) || firing, tx: touch && tx != null ? tx : null }
       : { l: keys.a, r: keys.d, f: keys.w || keys.f });
@@ -324,8 +326,15 @@
   if (typeof window !== 'undefined' && window.Arcade) { if (window.Arcade.css) window.Arcade.css(CSS); if (window.Arcade.kit) window.Arcade.kit.paper.add('star-defender'); }
   Arcade.register({
     id: 'star-defender', title: 'Star Defender', tagline: 'Hold the line. Beat the boss.', cat: 'arcade',
-    how: 'Slide left and right and shoot the marching formation before it reaches your line. Hide behind the green shields. Catch falling power-ups. Every fifth wave brings a boss. Switch to co-op to share a keyboard.',
+    how: 'Slide left and right and shoot the marching formation before it reaches your line. Hide behind the green shields. Catch falling power-ups. Every fifth wave brings a boss. Pick co-op in Options to share a keyboard.',
     colors: ['#76589e', '#2a1d3d'], kind: 'solo', modes: [],
+    options: [
+      { id: 'players', label: 'Players', hint: 'Co-op shares one keyboard and adds boss health', type: 'select', choices: [{ v: 1, label: 'Solo' }, { v: 2, label: 'Co-op' }], default: 1 },
+      { id: 'lives', label: 'Lives per ship', hint: 'More lives, easier run', type: 'select', choices: [{ v: 1, label: '1' }, { v: 3, label: '3' }, { v: 5, label: '5' }], default: 3 },
+      { id: 'wave', label: 'Start at wave', hint: 'Skip ahead to harder waves. Every fifth wave is a boss', type: 'select', choices: [{ v: 1, label: 'Wave 1' }, { v: 4, label: 'Wave 4' }, { v: 6, label: 'Wave 6' }, { v: 10, label: 'Wave 10 (boss)' }], default: 1 },
+      { id: 'shields', label: 'Shields', hint: 'Cover that blocks shots. Turn off for a harder game', type: 'toggle', default: true },
+      { id: 'powerups', label: 'Power-ups', hint: 'Falling pickups and the bonus courier ship', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { W, H, SY, create, step, bot, nextWave, layout, makeShields, givePower, POWER }
   });

@@ -328,20 +328,21 @@
 }`;
 
   function mount(el, ctx){
+    const O = ctx.opts || {};
     const A = window.Arcade, K = A.kit;
     let map = null, view = null;
     const prog = ctx.save.get('prog', {}) || {};
 
     function openMap(){
       if (view) { view.destroy(); view = null; }
-      if (!map) map = A.ui.levelSelect(el, { count: TRACKS.length, save: ctx.save, title: 'Beat Dash', packs: ['Tracks'], onPick: n => play(n, false) });
+      if (!map) map = A.ui.levelSelect(el, { count: TRACKS.length, save: ctx.save, title: 'Beat Dash', packs: ['Tracks'], onPick: n => play(n, O.practice === true) });
       else { map.el.style.display = ''; map.refresh(); }
     }
 
     function play(num, practice){
       if (view) { view.destroy(); view = null; }
       map.el.style.display = 'none';
-      const lv = build(num - 1), song = player(lv);
+      const lv = build(num - 1), song = O.music === false ? { play(){ return null; }, stop(){}, frame(){ return null; } } : player(lv);
       const k = K.frame(el); k.root.classList.add('g-beat-dash');
       const rec = prog[num] || (prog[num] = { b: 0, p: 0, a: 0 });
       let s = start(), raf = 0, held = false, tapped = false, clock0 = 0, wait = 0, paused = false, done = false, rep = null, tries = 0, cpBeat = LEAD;
@@ -480,6 +481,10 @@
     id: 'beat-dash', title: 'Beat Dash', tagline: 'One button. Jump on the beat.', cat: 'arcade',
     how: 'Your square runs by itself. Tap to jump on the beat and hold to fly in the flying parts. One touch of a spike restarts the track; practice mode adds checkpoints.',
     colors: ['#2f6f8c', '#17181c'], kind: 'solo', players: { min: 1, max: 1 }, modes: [],
+    options: [
+      { id: 'practice', label: 'Start in practice mode', hint: 'Checkpoints drop as you go. Cleared runs do not give full stars', type: 'toggle', default: false },
+      { id: 'music', label: 'Music', hint: 'Play the track. Off keeps the same timing, silent', type: 'toggle', default: true }
+    ],
     cover, mount, sim
   });
 })();

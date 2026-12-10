@@ -122,7 +122,7 @@ const ease = t => 1 - Math.pow(1 - t, 3);
 function mount(el, ctx) {
   const A = window.Arcade, K = A.kit, col = K.colors;
   const root = document.createElement('div'); root.className = 'g-block-fit'; el.append(root);
-  const kit = K.frame(root);
+  const kit = K.frame(root), O = ctx.opts || {};
   let s = load() || newGame(), best = Number(ctx.best.get()) || 0;
   let drag = null, back = null, pops = [], clears = [], floats = [], dealt = 0, raf = 0, alive = true, report = null, overTimer = 0, armed = 0, kb = null;
   let G = { x: 0, y: 0, cell: 40, trayY: 0, slotW: 100 };
@@ -172,7 +172,7 @@ function mount(el, ctx) {
   // where the held piece is drawn: lifted well clear of the finger
   function heldPos(d) {
     const p = PIECES[s.tray[d.slot]];
-    const lift = d.touch ? G.cell * 1.5 : G.cell * .35;
+    const lift = d.touch ? (O.lift === false ? G.cell * .35 : G.cell * 1.5) : G.cell * .35;
     return { x: d.x - p.w * G.cell / 2, y: d.y - lift - p.h * G.cell + (d.touch ? 0 : p.h * G.cell / 2) };
   }
   function target() {
@@ -191,7 +191,7 @@ function mount(el, ctx) {
     g.strokeStyle = col.line; g.lineWidth = 1; g.beginPath();
     for (let i = 1; i < N; i++) { g.moveTo(x + i * cell + .5, y); g.lineTo(x + i * cell + .5, y + bw); g.moveTo(x, y + i * cell + .5); g.lineTo(x + bw, y + i * cell + .5); }
     g.stroke();
-    const t = target();
+    const t = O.guide === false ? null : target();
     let hot = null, hotColor = null;
     if (t) { const pi = s.tray[t.slot], f = fullLines(s.b, pi, t.r, t.c); hotColor = PAL[PIECES[pi].color]; hot = k => f.rows.includes((k / N) | 0) || f.cols.includes(k % N); }
     for (let k = 0; k < CELLS; k++) {
@@ -345,6 +345,10 @@ const SPEC = {
     rows.forEach((row, r) => [...row].forEach((ch, c) => { t += `<rect x="${64 + c * 64}" y="${64 + r * 64}" width="58" height="58" rx="6" fill="${C[ch] || '#fff'}" stroke="${C[ch] ? 'none' : '#d9d4c8'}"/>`; }));
     return `<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="#faf8f3"/>${t}</svg>`;
   },
+  options: [
+    { id: 'guide', label: 'Show landing spot', hint: 'Preview where the piece lands and which lines clear', type: 'toggle', default: true },
+    { id: 'lift', label: 'Lift piece above finger', hint: 'On touch screens, so your finger does not cover it', type: 'toggle', default: true }
+  ],
   mount
 };
 SPEC.logic = { N, PIECES, fits, fitsAnywhere, fullLines, stamp, canPlaceAll, deal, newGame, place };

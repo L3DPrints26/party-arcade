@@ -77,26 +77,29 @@ def gravity_flip(c):
     box(6.0, 12, .2, matte('#faf8f3'), (0, 0, .1), bv=0)
     # spikes point inward from both walls
     for y, z, side in [(-3.6, 4.4, -1), (1.0, 1.8, -1), (3.4, 4.6, 1), (-.6, 2.4, 1), (-4.5, 1.2, 1)]:
-        prism([(0, .55), (0, -.55), (side * -1.0, 0)], .1, plastic('#c4503e'), (side * 3.0, y, z), (90, 0, 90), bv=.015)
+        prism([(0, .6), (0, -.6), (side * -1.1, 0)], .9, plastic('#c4503e'), (side * 3.0, y, z), (90, 0, 0), bv=.02)
     box(1.1, 1.1, 1.1, plastic('#e3b23c'), (1.4, -1.6, 2.7), (20, 18, 28), bv=.06)
     for k in range(4): box(.9 - k * .1, .9 - k * .1, .9 - k * .1, matte('#d9d4c8'), (1.9 + k * .35, -1.6 - k * .85, 2.2 - k * .3), (20, 18, 28), bv=.04)
     c.focus = [V((-4.6, -6.2, 0)), V((4.6, -6.2, 0)), V((-4.6, 6.2, 6.4)), V((4.6, 6.2, 6.4))]
 
 def zig_zag(c):
-    c.el = 44; c.az = 30; c.bg = PAPER_BG; c.fill = .88
-    floor(matte('#e9e4d6'))
+    c.el = 44; c.az = 30; c.bg = PAPER_BG; c.fill = .8
+    floor(matte('#cfc9ba'))
     W = 2.4
-    segs = [(0, 0, 8, 0), (8, 0, 8, 7), (8, 7, 1, 7), (1, 7, 1, 13)]
-    for x0, y0, x1, y1 in segs:
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        lx = abs(x1 - x0) + W if x1 != x0 else W
-        ly = abs(y1 - y0) + W if y1 != y0 else W
-        box(lx, ly, .5, matte('#ffffff'), (cx, cy, .25), bv=.05)
-        box(lx + .06, ly + .06, .12, matte(INK), (cx, cy, .06), bv=0)
-    sphere(.62, plastic(INK), (5.2, 0, 1.12), seg=48)
-    sphere(.26, matte('#faf8f3'), (5.0, -.4, 1.5), seg=24)
-    box(.62, .62, .62, plastic('#d67d2c'), (8, 3.6, 1.0), (45, 35, 0), bv=.04)
-    box(.62, .62, .62, plastic('#d67d2c'), (4.5, 7, 1.0), (45, 35, 0), bv=.04)
+    pts = [(0, 0), (8, 0), (8, 7), (1, 7), (1, 13)]
+    pieces = []                                  # (centre x, centre y, size x, size y): corner squares and the straights between them, never overlapping
+    for i, (x, y) in enumerate(pts):
+        pieces.append((x, y, W, W))
+        if i:
+            px, py = pts[i - 1]
+            L = abs(x - px) + abs(y - py) - W
+            if L > .01: pieces.append(((x + px) / 2, (y + py) / 2, L if y == py else W, L if x == px else W))
+    for cx, cy, sx, sy in pieces: box(sx + .2, sy + .2, .56, matte(INK), (cx, cy, .28), bv=.03)
+    for cx, cy, sx, sy in pieces: box(sx, sy, .2, matte('#faf8f3'), (cx, cy, .5), bv=.0)
+    sphere(.62, plastic(INK), (5.2, 0, 1.22), seg=48)
+    sphere(.26, matte('#faf8f3'), (5.0, -.4, 1.62), seg=24)
+    box(.62, .62, .62, plastic('#d67d2c'), (8, 3.6, 1.2), (45, 35, 0), bv=.04)
+    box(.62, .62, .62, plastic('#d67d2c'), (4.5, 7, 1.2), (45, 35, 0), bv=.04)
     c.focus = [V((-1.4, -1.6, 0)), V((9.4, -1.6, 0)), V((9.4, 8.4, 1.5)), V((-.2, 14.4, 1.5)), V((2.4, 14.4, 0))]
 
 def brick_builder(c):

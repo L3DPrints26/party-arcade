@@ -28,7 +28,7 @@
   }
   function init(players, opts){
     const np = Math.max(2, Math.min(4, players.length)), { n, starts } = setup(np, opts);
-    return { np, n, b: '0'.repeat(n * n), starts, used: Array.from({ length: np }, () => Array(PIECES.length).fill(0)), out: Array(np).fill(false), mono: Array(np).fill(false), turn: 0, last: null, over: false, scores: null, seq: 0 };
+    return { np, n, b: '0'.repeat(n * n), starts, used: Array.from({ length: np }, () => Array(PIECES.length).fill(0)), out: Array(np).fill(false), mono: Array(np).fill(false), turn: (opts && opts.first === 'random') ? Math.floor(Math.random() * np) : 0, last: null, over: false, scores: null, seq: 0 };
   }
   const colorOf = (np, p) => np === 2 ? (p ? 2 : 0) : p;
   const left = (s, p) => PIECES.reduce((a, pc, i) => a + (s.used[p][i] ? 0 : pc.size), 0);
@@ -189,7 +189,7 @@
     const i0 = G.init, a0 = G.action;
     G.init = function(players, opts){
       const s = i0.call(this, players, opts);
-      if (players.length === 2 && players.filter(q => q.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+      if (players.length === 2 && players.filter(q => q.bot).length === 1 && !(opts && opts.undo === false)) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
       return s;
     };
     G.action = function(s, p, a){
@@ -218,7 +218,7 @@
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-block-claim'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
-    const k = K.frame(wrap);
+    const k = K.frame(wrap), O = ctx.opts || {};
     const boardBox = document.createElement('div'); boardBox.className = 'bc-board';
     const tray = document.createElement('div'); tray.className = 'bc-tray';
     k.stage.append(boardBox, tray);
@@ -258,13 +258,13 @@
       }
       // board frame
       g.strokeStyle = '#1a1a1a'; g.lineWidth = 2; g.strokeRect(ox + 1, oy + 1, m - 2, m - 2);
-      if (s.last && !s.over) {
+      if (O.mark === true && s.last && !s.over) {
         // mark the last piece with a white dot in each square
         s.last.cells.forEach(([x, y]) => { g.fillStyle = '#faf8f3'; g.beginPath(); g.arc(ox + (x + .5) * u, oy + (y + .5) * u, u * .13, 0, 7); g.fill(); });
       }
       if (mine()) {
         // free corners the next piece may touch
-        (anchorsCache || []).forEach(([x, y]) => { g.fillStyle = col(s.turn); g.globalAlpha = .55; g.beginPath(); g.arc(ox + (x + .5) * u, oy + (y + .5) * u, u * .16, 0, 7); g.fill(); g.globalAlpha = 1; });
+        (O.hints === false ? [] : anchorsCache || []).forEach(([x, y]) => { g.fillStyle = col(s.turn); g.globalAlpha = .55; g.beginPath(); g.arc(ox + (x + .5) * u, oy + (y + .5) * u, u * .16, 0, 7); g.fill(); g.globalAlpha = 1; });
         if (ghost && cur != null) {
           const cells = cellsOf(cur.pc, cur.f, ghost.x, ghost.y);
           g.globalAlpha = .62; g.fillStyle = ok ? col(s.turn) : '#c4503e';
@@ -376,7 +376,13 @@
     players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
     how: 'Each player has 21 shapes. Your first shape must cover your start square. After that, every new shape must touch one of your own shapes at a corner, never along an edge. It may touch other colors anywhere. When nobody can move, the fewest squares left wins. Placing all shapes scores a bonus.',
     colors: ['#3b6ea8', '#1a2c44'],
-    options: [{ id: 'board', label: 'Board', hint: 'Two players use a small 14 x 14 board. Classic is 20 x 20 for any number', type: 'select', choices: [{ v: 'auto', label: 'Fit the players' }, { v: 'classic', label: 'Classic 20 x 20' }], default: 'auto' }],
+    options: [
+      { id: 'board', label: 'Board', hint: 'Two players use a small 14 x 14 board. Classic is 20 x 20 for any number', type: 'select', choices: [{ v: 'auto', label: 'Fit the players' }, { v: 'classic', label: 'Classic 20 x 20' }], default: 'auto' },
+      { id: 'hints', label: 'Show legal corners', hint: 'Dots on the free corners where your next shape may touch', type: 'toggle', default: true },
+      { id: 'mark', label: 'Mark the last move', hint: 'Put white dots on the shape that was placed last', type: 'toggle', default: false },
+      { id: 'first', label: 'Who goes first', hint: 'Seat one always starts, or pick a random seat', type: 'select', choices: [{ v: 'seat1', label: 'First seat' }, { v: 'random', label: 'Random' }], default: 'seat1' },
+      { id: 'undo', label: 'Allow undo', hint: 'Take back moves when playing the computer', type: 'toggle', default: true }
+    ],
     cover(){
       const u = 30, ox = 46, oy = 46;
       const sq = (x, y, c) => `<rect x="${ox + x * u}" y="${oy + y * u}" width="${u}" height="${u}" fill="${c}" stroke="#1a1a1a" stroke-width="3"/>`;

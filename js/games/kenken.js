@@ -315,7 +315,7 @@ function mountShell(el, ctx, G) {
   const root = mk('g-' + id), mapPane = mk('pane'), playPane = mk('pane');
   root.append(mapPane, playPane); el.append(root); playPane.hidden = true;
   const kit = K.frame(playPane);
-  const S = { ctx, G, pz: null, st: null, hint: null, done: false, doneT: 0, pops: new Map(), level: 0, which: null, col: K.colors, w: 0, h: 0 };
+  const O = ctx.opts || {}, S = { ctx, G, O, pz: null, st: null, hint: null, done: false, doneT: 0, pops: new Map(), level: 0, which: null, col: K.colors, w: 0, h: 0 };
   let history = [], seconds = 0, hints = 0, raf = 0, alive = true, report = null, timer = 0, help = null, maker = 0;
   const ls = A.ui.levelSelect(mapPane, { count: G.count, pack: G.per, packs: G.packs, save: ctx.save, title: G.title, onPick: l => start(l) });
   const dailyRow = mk('pz-daily');
@@ -336,14 +336,14 @@ function mountShell(el, ctx, G) {
   const clock = setInterval(() => { if (S.pz && S.which != null && !S.done && !document.hidden) { seconds++; stats(); if (seconds % 5 === 0) persist(); } }, 1000);
   function stats() {
     if (!S.pz || !S.st) return;
-    kit.stats([S.which === 'daily' ? ['Puzzle', 'Daily'] : ['Level', S.level]].concat(G.stats(S.pz, S.st), [['Time', fmtTime(seconds)]]));
+    kit.stats([S.which === 'daily' ? ['Puzzle', 'Daily'] : ['Level', S.level]].concat(G.stats(S.pz, S.st), O.timer === false ? [] : [['Time', fmtTime(seconds)]]));
   }
   const persist = () => { if (S.pz && S.which != null && !S.done) ctx.save.set('play', { id: S.which, sig: hashStr(JSON.stringify(S.pz)), st: S.st, seconds, hints }); };
   function buttons() {
     if (S.done) return;
     kit.buttons([
-      { label: 'Undo', disabled: !history.length, onClick: undo },
-      { label: 'Hint', onClick: giveHint }
+      ...(O.undo === false ? [] : [{ label: 'Undo', disabled: !history.length, onClick: undo }]),
+      ...(O.hints === false ? [] : [{ label: 'Hint', onClick: giveHint }])
     ].concat(G.buttons ? G.buttons(S, () => { buttons(); kick(); }) : [], [
       { label: 'Clear', disabled: JSON.stringify(S.st) === JSON.stringify(G.fresh(S.pz)), onClick: () => { snap(); S.st = G.fresh(S.pz); changed(); } },
       { label: 'Levels', onClick: leave }
@@ -371,13 +371,13 @@ function mountShell(el, ctx, G) {
   }
   function leave() { persist(); closeReport(); clearTimeout(maker); S.which = null; playPane.hidden = true; mapPane.hidden = false; ls.refresh(); paintDaily(); }
   function snap() { history.push(JSON.stringify(S.st)); if (history.length > 300) history.shift(); }
-  function undo() { if (S.done || !history.length) return; S.st = JSON.parse(history.pop()); changed(true); }
+  function undo() { if (S.done || !history.length || O.undo === false) return; S.st = JSON.parse(history.pop()); changed(true); }
   function changed(noCheck) {
     S.hint = null; kit.note(''); stats(); buttons(); persist(); kick();
     if (!noCheck || true) { if (G.solved(S.pz, S.st)) finish(); }
   }
   function giveHint() {
-    if (S.done || !S.pz) return;
+    if (S.done || !S.pz || O.hints === false) return;
     const h = G.hint(S.pz, S.st);
     if (!h) return;
     S.hint = h; hints++; S.hintT = performance.now();
@@ -462,7 +462,7 @@ const GAME = {
     const size = Math.floor(Math.min(w - 6, h - padH - gap - 4, 64 * n)), s = size / n, total = size + gap + padH;
     const x0 = Math.round((w - size) / 2), y0 = Math.round((h - total) / 2);
     S.geo = { x0, y0, s, size, padY: y0 + size + gap, padH };
-    const bad = conflicts(pz, st.v), own = new Array(n * n);
+    const bad = S.O.mistakes === false ? { cells: new Set(), cages: new Set() } : conflicts(pz, st.v), own = new Array(n * n);
     pz.cages.forEach((cg, i) => cg.c.forEach(k => { own[k] = i; }));
     const given = givenOf(pz), now = performance.now();
     g.fillStyle = '#fff'; g.fillRect(x0, y0, size, size);
@@ -570,6 +570,12 @@ const SPEC = {
   id: 'kenken', title: 'KenKen', tagline: 'Fill the grid. Make the cage sums.', cat: 'puzzle', kind: 'solo',
   how: 'Fill the grid with 1 to n, once per row and column. Every outlined cage must make its target with the sign shown. Grids from 3 x 3 to 7 x 7, 120 levels and a daily puzzle.',
   colors: ['#d67d2c', '#6e3d0f'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'mistakes', label: 'Show mistakes', hint: 'Mark clashes in red as you go. Turn off for a harder solve', type: 'toggle', default: true },
+    { id: 'hints', label: 'Hint button', hint: 'Show a Hint button that points at a safe next step. Using hints costs a star', type: 'toggle', default: true },
+    { id: 'undo', label: 'Undo button', hint: 'Allow taking back moves', type: 'toggle', default: true },
+    { id: 'timer', label: 'Show timer', hint: 'Show the clock while you solve', type: 'toggle', default: true }
+  ],
   cover() {
     const cages = ['0011', '0211', '3244', '3555'];
     const label = { '0,0': '6+', '0,2': '3−', '0,3': '4×', '1,1': '2', '2,0': '5+', '2,2': '1', '2,3': '2÷', '3,1': '7+' };

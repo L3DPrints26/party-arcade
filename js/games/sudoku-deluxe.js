@@ -262,7 +262,7 @@ const svg = k => '<svg viewBox="0 0 24 24">' + IC[k] + '</svg>';
 function mount(el, ctx) {
   const A = window.Arcade, save = ctx.save;
   const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
-  const opt = k => save.get('opt.' + k, true);
+  const opt = k => ctx.opts && ctx.opts[k] != null ? !!ctx.opts[k] : save.get('opt.' + k, true);
   const SETTINGS = [['mistakes', 'Check mistakes'], ['peers', 'Highlight rows'], ['autonotes', 'Auto-clear notes'], ['timer', 'Show timer']];
   const root = mk('div', 'g-sudoku-deluxe'); el.append(root);
   const game = mk('div', 'sd-game'), home = mk('div', 'sd-home'); root.append(home, game);
@@ -280,9 +280,6 @@ function mount(el, ctx) {
     const key = dateKey(), d = save.get('daily.' + key, null), st = save.get('daily.streak', { n: 0, last: 0 });
     const day = btn('hb', 'Daily puzzle', TIERS[DAILY_TIER[new Date().getDay()]] + (d ? ', solved in ' + fmt(d.time) : '') + (st.n ? ', streak ' + st.n : ''));
     day.onclick = () => startDaily(); box.append(day);
-    const set = mk('div', 'sd-set');
-    SETTINGS.forEach(([k, l]) => { const b = mk('button', 'hb', l + ': ' + (opt(k) ? 'on' : 'off')); b.onclick = () => { save.set('opt.' + k, !opt(k)); ctx.sfx('tap'); b.textContent = l + ': ' + (opt(k) ? 'on' : 'off'); }; set.append(b); });
-    box.append(set);
   }
 
   /* ---- game screen DOM ---- */
@@ -305,7 +302,7 @@ function mount(el, ctx) {
   const padB = [];
   for (let d = 1; d <= 9; d++) { const b = mk('button', 'pd'); b.append(document.createTextNode(String(d)), mk('small', '', '9')); b.onclick = () => enter(d); pad.append(b); padB.push(b); }
   bBack.onclick = () => { leave(); }; bHelp.onclick = () => { mkHow(); how.show(); };
-  const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'sudoku', title: 'How to play', steps: ['Fill every row, column and 3 by 3 box with the digits 1 to 9, each exactly once.', 'Tap a cell, then a number. Turn on Notes to pencil in small candidates.', 'Stuck? Hint explains the next logical technique and can apply it for you.', 'Wrong digits turn red and count as mistakes. You can turn that off on the first screen.'] }); };
+  const mkHow = () => { if (!how) how = A.ui.howTo(game, { key: 'sudoku', title: 'How to play', steps: ['Fill every row, column and 3 by 3 box with the digits 1 to 9, each exactly once.', 'Tap a cell, then a number. Turn on Notes to pencil in small candidates.', 'Stuck? Hint explains the next logical technique and can apply it for you.', 'Wrong digits turn red and count as mistakes. You can turn that off in the options before you start.'] }); };
 
   function layout() {
     const wide = size.w > size.h * 1.15 && size.w > 640;
@@ -478,6 +475,12 @@ const SPEC = {
     g.forEach((row, r) => [...row].forEach((d, c) => { if (d !== '.') o += `<path transform="translate(${54 + c * 48} ${50 + r * 48})" d="${D[+d]}" fill="none" stroke="#111827" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`; }));
     return o + '</svg>';
   },
+  options: [
+    { id: 'mistakes', label: 'Check mistakes', hint: 'Turns clashing digits red and counts them.', type: 'toggle', default: true },
+    { id: 'peers', label: 'Highlight rows', hint: 'Shades the row, column and box of the chosen cell.', type: 'toggle', default: true },
+    { id: 'autonotes', label: 'Auto-clear notes', hint: 'Removes pencil marks when you place a digit.', type: 'toggle', default: true },
+    { id: 'timer', label: 'Show timer', type: 'toggle', default: true }
+  ],
   mount
 };
 SPEC.logic = { rng, findStep, applyStep, rate, countSolutions, genPuzzle, genLevel, genDaily, levelInfo, newState, TIER_RANK, TIERS, explain, DAILY_TIER, dateKey, PAR };

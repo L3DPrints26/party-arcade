@@ -3,7 +3,7 @@
 (function(){
   'use strict';
   const COLORS = ['#c4503e', '#3b6ea8', '#4d8a5c', '#e3b23c'], INK = '#1a1a1a';
-  const SIZES = { '5x6': [5, 6], '6x9': [6, 9] };
+  const SIZES = { '4x5': [4, 5], '5x6': [5, 6], '6x9': [6, 9], '8x12': [8, 12] };
   const geoms = {};
   function geom(w, h){
     const key = w + 'x' + h; if (geoms[key]) return geoms[key];
@@ -21,7 +21,7 @@
 
   function init(players, opts){
     const sz = SIZES[opts && opts.size] || SIZES['5x6'], g = geom(sz[0], sz[1]), np = Math.max(2, Math.min(4, players.length));
-    return { w: sz[0], h: sz[1], np, o: new Array(g.cap.length).fill(-1), n: new Array(g.cap.length).fill(0), turn: 0, moved: new Array(np).fill(false),
+    return { w: sz[0], h: sz[1], np, o: new Array(g.cap.length).fill(-1), n: new Array(g.cap.length).fill(0), turn: opts && opts.first === 'random' ? Math.floor(Math.random() * np) : 0, moved: new Array(np).fill(false),
       alive: new Array(np).fill(true), moves: 0, last: null, hist: [new Array(np).fill(0)] };
   }
 
@@ -153,6 +153,7 @@
     const k = kit.frame(el); k.root.classList.add('g-chain-reaction');
     const chips = document.createElement('div'); chips.className = 'cr-chips';
     k.root.insertBefore(chips, k.stage);
+    const O = ctx.opts || {}, markLast = !!O.mark, showNear = O.critical !== false, spd = { fast: .6, normal: 1, slow: 1.6 }[O.speed] || 1;
     const size = SIZES[ctx.opts && ctx.opts.size] || SIZES['5x6'], W = size[0], H = size[1], g = geom(W, H);
     const how = A.ui.howTo(el, { title: 'Chain Reaction', key: 'chain-reaction', steps: ['Tap an empty cell or one of your own to add an orb of your color.', 'A cell bursts when its orbs equal its neighbors: 2 in a corner, 3 on an edge, 4 inside.', 'A burst sends one orb to each neighbor and turns them to your color. Bursts can chain.', 'You are out when you lose every orb after your first move. Last player left wins.'] });
     let cur = null, disp = null, anim = null, queue = [], raf = 0, dead = false, shake = null, rep = null, hover = -1, doneShown = false;
@@ -191,7 +192,7 @@
         const burst = anim && anim.ex.indexOf(i) >= 0;
         if (burst) cnt = Math.max(0, n - g.cap[i] * 1);
         if (o >= 0 || burst) {
-          const r = u * .14, near = cnt === g.cap[i] - 1 && !burst;
+          const r = u * .14, near = showNear && cnt === g.cap[i] - 1 && !burst;
           const pts = spots(Math.max(1, cnt || 1), u);
           if (cnt) for (let q = 0; q < Math.min(4, cnt); q++) orbAt(gc, x + u / 2 + pts[q][0] + ox, y + u / 2 + pts[q][1], r, COLORS[o], 1);
           if (near) { gc.strokeStyle = COLORS[o]; gc.lineWidth = 2; gc.setLineDash([3, 3]); gc.strokeRect(x + 4, y + 4, u - 8, u - 8); gc.setLineDash([]); }
@@ -214,7 +215,7 @@
       if (hover >= 0 && cur && !cur.over && !anim && ctx.isMine(cur.turn) && legal(cur, cur.turn, hover)) {
         gc.strokeStyle = COLORS[cur.turn]; gc.lineWidth = 3; gc.strokeRect((hover % W) * u + 2, Math.floor(hover / W) * u + 2, u - 4, u - 4);
       }
-      if (cur && cur.last && !anim) { const c = cur.last.c; gc.fillStyle = INK; gc.fillRect((c % W) * u + 3, Math.floor(c / W) * u + 3, 7, 7); }
+      if (markLast && cur && cur.last && !anim) { const c = cur.last.c; gc.fillStyle = INK; gc.fillRect((c % W) * u + 3, Math.floor(c / W) * u + 3, 7, 7); }
     }
     function info(){
       if (!cur) return;
@@ -249,7 +250,7 @@
     function next(){
       const q = queue.shift();
       if (q.snap) { disp = null; anim = null; cv.redraw(); info(); return; }
-      anim = { ex: q.w.ex, w: q.w, t: 0, d: Math.max(.14, .24 - queue.length * .008), p: q.p };
+      anim = { ex: q.w.ex, w: q.w, t: 0, d: Math.max(.14, .24 - queue.length * .008) * spd, p: q.p };
       ctx.sfx('pop'); info();
     }
     ctx.onState((s, prev) => {
@@ -299,7 +300,13 @@
     id: 'chain-reaction', title: 'Chain Reaction', tagline: 'Burst cells. Convert the board.', cat: 'classic',
     how: 'Add an orb to an empty cell or one of yours. A cell bursts when its orbs equal its neighbors (2 in corners, 3 on edges, 4 inside), spreading to the next cells and taking them over. Wipe out everyone else.',
     colors: ['#c4503e', '#1a1a1a'], kind: 'turn', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
-    options: [{ id: 'size', label: 'Board', hint: 'Small is quick, large is a long fight', type: 'select', choices: [{ v: '5x6', label: '5 x 6' }, { v: '6x9', label: '6 x 9' }], default: '5x6' }],
+    options: [
+      { id: 'size', label: 'Board', hint: 'Small is quick, large is a long fight', type: 'select', choices: [{ v: '4x5', label: 'Tiny 4 x 5' }, { v: '5x6', label: '5 x 6' }, { v: '6x9', label: '6 x 9' }, { v: '8x12', label: 'Huge 8 x 12' }], default: '5x6' },
+      { id: 'first', label: 'Who goes first', hint: 'Seat colors stay the same either way', type: 'select', choices: [{ v: 'seat1', label: 'Seat 1' }, { v: 'random', label: 'Random' }], default: 'seat1' },
+      { id: 'critical', label: 'Show cells about to burst', hint: 'A dashed box on cells one orb from bursting', type: 'toggle', default: true },
+      { id: 'speed', label: 'Burst speed', hint: 'How fast chain reactions play out', type: 'select', choices: [{ v: 'fast', label: 'Fast' }, { v: 'normal', label: 'Normal' }, { v: 'slow', label: 'Slow' }], default: 'normal' },
+      { id: 'mark', label: 'Mark the last move', hint: 'Put a small dot on the cell played last', type: 'toggle', default: false }
+    ],
     init, action, ai, result, cover, mount,
     sim: { geom, settle, counts, legal, replay, evaluate, LEVELS, SIZES }
   });

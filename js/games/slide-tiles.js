@@ -214,22 +214,20 @@ function mount(el, ctx) {
   const root = mk('g-slide-tiles'), mapPane = document.createElement('div'), playPane = document.createElement('div');
   mapPane.className = playPane.className = 'pane'; root.append(mapPane, playPane); playPane.hidden = true;
   const kit = K.frame(playPane);
-  let level = 0, n = 3, b = [], par = 0, moves = 0, hist = [], hints = 0, undos = 0, pic = !!ctx.save.get('pic', false), picture = null;
+  const O = ctx.opts || {};
+  let level = 0, n = 3, b = [], par = 0, moves = 0, hist = [], hints = 0, undos = 0, pic = O.style ? O.style === 'picture' : !!ctx.save.get('pic', false), picture = null;
   let anim = null, hl = null, shake = null, raf = 0, alive = true, done = false, report = null, timer = 0, began = 0, down = null, help = null;
   const ls = A.ui.levelSelect(mapPane, { count: COUNT, pack: 25, packs: PACKS, save: ctx.save, title: 'Slide Tiles', onPick: l => start(l) });
 
   function persist() { if (level && !done) ctx.save.set('play', { level, b, par, moves, hist, hints, undos }); }
   function ui() {
-    kit.stats([['Level', level], ['Moves', moves], ['Par', par]]);
+    kit.stats([['Level', level], ['Moves', moves]].concat(O.par === false ? [] : [['Par', par]]));
     kit.note(done ? '' : (hints ? 'Hint used' : ''));
     if (done) return;
-    kit.buttons([
-      { label: 'Levels', onClick: leave },
-      { label: 'Undo', disabled: !hist.length, onClick: undo },
-      { label: 'Hint', onClick: hint1 },
-      { label: 'Restart', onClick: () => start(level, true) },
-      { label: pic ? 'Numbers' : 'Picture', onClick: () => { pic = !pic; ctx.save.set('pic', pic); ui(); kick(); } }
-    ]);
+    kit.buttons([{ label: 'Levels', onClick: leave }]
+      .concat(O.undo === false ? [] : [{ label: 'Undo', disabled: !hist.length, onClick: undo }])
+      .concat(O.hints === false ? [] : [{ label: 'Hint', onClick: hint1 }])
+      .concat([{ label: 'Restart', onClick: () => start(level, true) }]));
   }
   function closeReport() { clearTimeout(timer); if (report) { report.close(); report = null; } kit.root.style.bottom = ''; }
   function start(l, fresh) {
@@ -298,7 +296,7 @@ function mount(el, ctx) {
       if (pic) {
         const sx = ((t - 1) % n) * 64, sy = (((t - 1) / n) | 0) * 64;
         g.drawImage(picture, sx, sy, 64, 64, x, y, s, s);
-      } else { g.fillStyle = home ? '#e3dcc8' : '#fff'; g.fillRect(x, y, s, s); }
+      } else { g.fillStyle = home && O.home !== false ? '#e3dcc8' : '#fff'; g.fillRect(x, y, s, s); }
       g.restore();
       g.strokeStyle = col.ink; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x, y, s, s, Math.min(8, s * .12)); g.stroke();
       if (hl && hl.i === p && now - hl.t < 2600) { g.lineWidth = 4; g.strokeStyle = col.red; g.beginPath(); g.roundRect(x + 2, y + 2, s - 4, s - 4, Math.min(6, s * .1)); g.stroke(); }
@@ -336,7 +334,7 @@ function mount(el, ctx) {
     const z = b.indexOf(0), r = (z / n) | 0, c = z % n;
     if (k === 'ArrowLeft' && c < n - 1) tap(z + 1); else if (k === 'ArrowRight' && c > 0) tap(z - 1);
     else if (k === 'ArrowUp' && r < n - 1) tap(z + n); else if (k === 'ArrowDown' && r > 0) tap(z - n);
-    else if (k === 'u' || k === 'z') undo(); else if (k === 'h') hint1(); else if (k === 'r') start(level, true);
+    else if ((k === 'u' || k === 'z') && O.undo !== false) undo(); else if (k === 'h' && O.hints !== false) hint1(); else if (k === 'r') start(level, true);
   });
   return { destroy() { alive = false; cancelAnimationFrame(raf); clearTimeout(timer); unkey(); cv.destroy(); help && help.close(); ls.destroy(); root.remove(); } };
 }
@@ -345,6 +343,13 @@ const SPEC = {
   id: 'slide-tiles', title: 'Slide Tiles', tagline: 'Slide the tiles back into order', cat: 'puzzle', kind: 'solo', look: 'paper',
   how: 'Tap a tile beside the blank to slide it in, or swipe it. Put the numbers in order, or rebuild the picture. Boards from 3 by 3 to 6 by 6, 125 levels, each graded by a solver.',
   colors: ['#3b6ea8', '#1d3a5c'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'style', label: 'Tile style', hint: 'Plain numbers, or a drawing cut into pieces', type: 'select', choices: [{ v: 'numbers', label: 'Numbers' }, { v: 'picture', label: 'Picture' }], default: 'numbers' },
+    { id: 'home', label: 'Shade tiles in place', hint: 'Tiles already in the right spot get a darker color', type: 'toggle', default: true },
+    { id: 'hints', label: 'Hint button', hint: 'Shows the next move. Using it caps the stars at 2', type: 'toggle', default: true },
+    { id: 'undo', label: 'Undo button', hint: 'Take back moves', type: 'toggle', default: true },
+    { id: 'par', label: 'Show par moves', hint: 'The move count needed for three stars', type: 'toggle', default: true }
+  ],
   cover() {
     let t = '';
     const v = [[1, 2, 3], [4, 5, 6], [7, 0, 8]], fill = ['#c4503e', '#e3b23c', '#3b6ea8', '#4d8a5c', '#76589e', '#d67d2c', '#2f8c88', '#faf8f3'];

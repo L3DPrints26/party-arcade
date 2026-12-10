@@ -233,7 +233,8 @@ function mount(host, ctx) {
   const msg = mk('div', 'msg', '', playw);
   const tools = mk('div', 'tools', null, playw);
   const bUndo = mk('button', 'btn sm', 'Undo', tools), bHint = mk('button', 'btn sm', 'Hint', tools), bRe = mk('button', 'btn sm', 'Restart', tools), bHelp = mk('button', 'btn sm ghost', 'Help', tools), bFill = mk('button', 'btn sm ghost', '', tools);
-  let lastCol = -1, pid = null, needFill = ctx.save.get('opt.fill', true) !== false, dead = false, lv = null, paths = [], cur = -1, stroking = false, off = [0, 0], lastPhys = null, moves = 0, hintUsed = false, solved = false, hist = [], snapStr = '', winT = 0, dirty = true, S = 40, OX = 0, OY = 0, raf = 0, dpr = 1, W = 0, H = 0;
+  bFill.style.display = 'none'; if (ctx.opts && ctx.opts.hints === false) bHint.style.display = 'none';
+  let lastCol = -1, pid = null, needFill = (ctx.opts && ctx.opts.fill != null) ? ctx.opts.fill !== false : ctx.save.get('opt.fill', true) !== false, dead = false, lv = null, paths = [], cur = -1, stroking = false, off = [0, 0], lastPhys = null, moves = 0, hintUsed = false, solved = false, hist = [], snapStr = '', winT = 0, dirty = true, S = 40, OX = 0, OY = 0, raf = 0, dpr = 1, W = 0, H = 0;
   const sfx = n => { try { ctx.sfx(n); } catch (e) {} };
 
   const ls = Arcade.ui.levelSelect(mapw, { count: COUNT, pack: PACK, packs: PACKS, preview, save: prog, title: 'Link Flow', onPick: startLevel });
@@ -503,6 +504,9 @@ const G = {
   id: 'link-flow', title: 'Link Flow', tagline: 'Join the pairs. Fill every square.',
   how: 'Drag from a dot to the matching dot to draw a pipe. Connect every color without crossing and cover the whole board. 120 one-answer puzzles from 5x5 to 9x9.',
   colors: ['#2147ff', '#000000'], kind: 'solo', cat: 'puzzle', players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'fill', label: 'Cover every square', hint: 'Off lets you win as soon as every pair is joined.', type: 'toggle', default: true },
+    { id: 'hints', label: 'Show the Hint button', hint: 'Turn off to play without any help.', type: 'toggle', default: true }],
   cover, mount, core: { gen, check, preview, COUNT, PAL, LEVELS }
 };
 Arcade.register(G);

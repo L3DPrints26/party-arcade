@@ -5,8 +5,9 @@
   const HUES = ['#c4503e', '#d67d2c', '#e3b23c', '#4d8a5c', '#2f8c88', '#3b6ea8', '#76589e'];
 
   /* ---------- rules ---------- */
-  function create(){
-    const s = { stack: [{ x: 0, z: 0, w: SIZE, d: SIZE }], cur: null, over: false, streak: 0, bestStreak: 0, perfects: 0 };
+  function create(o){
+    o = o || {};
+    const s = { sp: { slow: .8, fast: 1.25 }[o.speed] || 1, tol: { easy: 6, hard: 2 }[o.window] || TOL, stack: [{ x: 0, z: 0, w: SIZE, d: SIZE }], cur: null, over: false, streak: 0, bestStreak: 0, perfects: 0 };
     spawn(s);
     return s;
   }
@@ -16,7 +17,7 @@
     s.cur = { x: top.x, z: top.z, w: top.w, d: top.d, axis, v: 1 };
     s.cur[axis] = top[axis] - SWING;
   }
-  const speed = s => 118 + Math.min(150, height(s) * 3.2);
+  const speed = s => (118 + Math.min(150, height(s) * 3.2)) * (s.sp || 1);
   function step(s, dt){
     if (s.over) return;
     const c = s.cur, a = c.axis, mid = s.stack[s.stack.length - 1][a];
@@ -30,7 +31,7 @@
     const c = s.cur, top = s.stack[s.stack.length - 1], a = c.axis, len = a === 'x' ? 'w' : 'd';
     const off = c[a] - top[a];
     const b = { x: c.x, z: c.z, w: c.w, d: c.d };
-    if (Math.abs(off) <= TOL) {
+    if (Math.abs(off) <= (s.tol || TOL)) {
       b.x = top.x; b.z = top.z;
       s.streak++; s.perfects++; s.bestStreak = Math.max(s.bestStreak, s.streak);
       let grew = false;
@@ -78,9 +79,10 @@
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
     const k = kit.frame(el); k.root.classList.add('g-stack-tower');
-    let s = create(), raf = 0, last = performance.now(), camY = 0, falling = [], rings = [], word = null, rep = null, best = ctx.best.get() || 0, flash = 0, zoom = 0, history = [SIZE];
+    const O = ctx.opts || {};
+    let s = create(O), raf = 0, last = performance.now(), camY = 0, falling = [], rings = [], word = null, rep = null, best = ctx.best.get() || 0, flash = 0, zoom = 0, history = [SIZE];
     const hud = () => k.stats([['Height', height(s)], ['Best', Math.max(best, height(s))], ['Streak', s.streak]]);
-    function restart(){ if (rep) rep.close(); rep = null; s = create(); camY = 0; falling = []; rings = []; word = null; zoom = 0; history = [SIZE]; hud(); }
+    function restart(){ if (rep) rep.close(); rep = null; s = create(O); camY = 0; falling = []; rings = []; word = null; zoom = 0; history = [SIZE]; hud(); }
     function tap(){
       if (s.over) return;
       const level = s.stack.length, r = drop(s);
@@ -167,6 +169,10 @@
     id: 'stack-tower', title: 'Stack Up', tagline: 'One tap. Line them up.', cat: 'arcade',
     how: 'Tap to drop the sliding block on the tower. Whatever hangs over is cut off. Land four perfect drops in a row to start winning width back.',
     colors: ['#d67d2c', '#6b3a10'], kind: 'solo', modes: [],
+    options: [
+      { id: 'speed', label: 'Block speed', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
+      { id: 'window', label: 'Perfect drop window', hint: 'How close counts as perfect.', type: 'select', choices: [{ v: 'easy', label: 'Wide' }, { v: 'normal', label: 'Normal' }, { v: 'hard', label: 'Tight' }], default: 'normal' }
+    ],
     cover, mount,
     sim: { SIZE, TOL, create, step, drop, height }
   });

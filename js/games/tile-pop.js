@@ -52,7 +52,7 @@
     }
     return top;
   }
-  function make(level, bare){
+  function make(level, bare, o){
     level = Math.max(1, Math.min(LEVELS, level | 0 || 1));
     const p = params(level), s = { level, seed: level * 104729 + 7, cols: [], nid: 1, score: 0, combo: 0, moves: 0, undo: [], done: false, won: false, stars: 0, target: 0, t2: 0, t3: 0, best: 0, n: p.n, w: p.cols, h: p.rows, ev: [], cleared: false };
     const off = level % 6, tmp = [];
@@ -63,7 +63,7 @@
     s.cols = tmp.map(col => col.map(c => ({ c, id: s.nid++ })));
     if (!bare) {
       s.best = solve(level);
-      s.target = Math.max(10, Math.floor(s.best * p.f));
+      s.target = Math.max(10, Math.floor(s.best * p.f * ([.85, 1, 1.15][(o && o.goal | 0)] || 1)));
       s.t3 = Math.max(s.target + 1, Math.min(Math.round(s.target * 1.45), Math.round(s.best * 1.03)));
       s.t2 = Math.max(s.target, Math.min(Math.round(s.target * 1.2), Math.round((s.target + s.t3) / 2)));
     }
@@ -117,6 +117,7 @@
 
   function mount(el, ctx){
     const A = window.Arcade, K = A.kit;
+    const O = ctx.opts || {}, mk = l => make(l, false, { goal: O.goal == null ? 1 : +O.goal });
     let map = null, view = null;
     const open = () => { if (view) { view.destroy(); view = null; } if (!map) map = A.ui.levelSelect(el, { count: LEVELS, save: ctx.save, cols: 5, title: 'Tile Pop', onPick: play }); else { map.el.style.display = ''; map.refresh(); } };
     function play(level){
@@ -124,7 +125,7 @@
       map.el.style.display = 'none';
       const k = K.frame(el); k.root.classList.add('g-tile-pop');
       const how = A.ui.howTo(el, { title: 'Tile Pop', key: 'tile-pop', steps: ['Tap a group of two or more matching tiles that touch. Tap it again to clear it.', 'Big groups score far more: a group of n is worth (n - 2) squared. Groups of four or more chain into a combo.', 'Tiles fall and empty columns slide together. Reach the goal score before no moves are left. Undo is free.'] });
-      let s = make(level), raf = 0, last = performance.now(), acc = 0, rep = null, vis = new Map(), bits = [], sel = null, cur = [0, 0], shake = null, word = null, ended = false, hintG = null, shown = '', hover = null;
+      let s = mk(level), raf = 0, last = performance.now(), acc = 0, rep = null, vis = new Map(), bits = [], sel = null, cur = [0, 0], shake = null, word = null, ended = false, hintG = null, shown = '', hover = null;
       const geo = () => { const cell = Math.floor(Math.min((W - 16) / s.w, (H - 150) / s.h)); return { cell, x0: (W - s.w * cell) / 2, y0: H - 34 - cell * .0, bottom: H - 44 }; };
       const posOf = (x, y) => { const q = geo(); return [q.x0 + (x + .5) * q.cell, q.bottom - (y + .5) * q.cell]; };
       const syncVis = (snap) => {
@@ -134,9 +135,10 @@
       };
       syncVis(true); s.cols.forEach((col, x) => col.forEach((t, y) => { const v = vis.get(t.id); v.y = y + 9 + x * .6 + y * .25; }));
       const hud = () => { const key = [s.score, left(s), s.level, s.target].join(); if (key === shown) return; shown = key; k.stats([['Level', s.level], ['Score', s.score], ['Goal', s.target], ['Left', left(s)]]); };
-      const buttons = () => k.buttons([{ label: 'Undo', disabled: !s.undo.length, onClick: doUndo }, { label: 'Hint', onClick: () => { const m = choose(s, 1); hintG = m ? { g: group(s, m[0], m[1]), t: 90 } : null; } }, s.score >= s.target && !s.done ? { label: 'Finish', primary: true, onClick: () => { end(s); events(); } } : { label: 'Restart', onClick: () => restart() }, { label: 'Levels', onClick: open }]);
-      function restart(l){ if (rep) rep.close(); rep = null; s = make(l || s.level); vis = new Map(); syncVis(true); s.cols.forEach((col, x) => col.forEach((t, y) => { const v = vis.get(t.id); v.y = y + 9 + x * .6 + y * .25; })); bits = []; sel = null; ended = false; hintG = null; word = null; shown = ''; hud(); buttons(); }
-      function doUndo(){ if (ended) { if (rep) rep.close(); rep = null; ended = false; } if (undo(s)) { ctx.sfx('flip'); vis = new Map(); syncVis(true); sel = null; hud(); buttons(); } }
+      const hintNow = () => { if (O.hints === false) return; const m = choose(s, 1); hintG = m ? { g: group(s, m[0], m[1]), t: 90 } : null; };
+      const buttons = () => k.buttons([...(O.undo === false ? [] : [{ label: 'Undo', disabled: !s.undo.length, onClick: doUndo }]), ...(O.hints === false ? [] : [{ label: 'Hint', onClick: hintNow }]), s.score >= s.target && !s.done ? { label: 'Finish', primary: true, onClick: () => { end(s); events(); } } : { label: 'Restart', onClick: () => restart() }, { label: 'Levels', onClick: open }]);
+      function restart(l){ if (rep) rep.close(); rep = null; s = mk(l || s.level); vis = new Map(); syncVis(true); s.cols.forEach((col, x) => col.forEach((t, y) => { const v = vis.get(t.id); v.y = y + 9 + x * .6 + y * .25; })); bits = []; sel = null; ended = false; hintG = null; word = null; shown = ''; hud(); buttons(); }
+      function doUndo(){ if (O.undo === false) return; if (ended) { if (rep) rep.close(); rep = null; ended = false; } if (undo(s)) { ctx.sfx('flip'); vis = new Map(); syncVis(true); sel = null; hud(); buttons(); } }
       function tryMove(x, y){
         const ev = move(s, x, y);
         if (!ev) { ctx.sfx('bad'); shake = { x, y, t: 0 }; return; }
@@ -163,7 +165,7 @@
           rep = A.ui.report(el, { title: 'Level ' + s.level + ' cleared', sub: '★'.repeat(s.stars) + '  ' + s.score + ' points, goal ' + s.target, stats: [['Score', s.score], ['Goal', s.target], ['Moves', s.moves], ['Tiles left', left(s)]], buttons: [s.level < LEVELS ? { label: 'Next level', primary: true, onClick: () => restart(s.level + 1) } : null, { label: 'Undo', onClick: doUndo }, { label: 'Levels', onClick: open }].filter(Boolean) });
         } else {
           ctx.sfx('lose');
-          rep = A.ui.report(el, { title: 'No moves left', sub: s.score + ' of ' + s.target + ' points', stats: [['Score', s.score], ['Goal', s.target], ['Tiles left', left(s)]], buttons: [{ label: 'Undo', primary: true, onClick: doUndo }, { label: 'Restart', onClick: () => restart() }, { label: 'Levels', onClick: open }] });
+          rep = A.ui.report(el, { title: 'No moves left', sub: s.score + ' of ' + s.target + ' points', stats: [['Score', s.score], ['Goal', s.target], ['Tiles left', left(s)]], buttons: [...(O.undo === false ? [] : [{ label: 'Undo', primary: true, onClick: doUndo }]), { label: 'Restart', primary: O.undo === false, onClick: () => restart() }, { label: 'Levels', onClick: open }] });
         }
       }
       const cv = K.canvas(k.stage, (g, w, h) => {
@@ -184,8 +186,8 @@
         for (const b of bits) { const [px, py] = posOf(b.x, b.y), e = b.t / 9; g.globalAlpha = 1 - e; tile(g, b.c, px, py, q.cell, 1 - e, 0); g.globalAlpha = 1; for (let i = 0; i < 4; i++) { const a = i * 1.57 + .8, d = q.cell * (.3 + e * .7); g.fillStyle = INK; g.fillRect(px + Math.cos(a) * d - 2, py + Math.sin(a) * d - 2, 4 * (1 - e), 4 * (1 - e)); } }
         g.textAlign = 'center'; g.textBaseline = 'middle';
         const grp = sel ? sel.g : hover ? hover.g : null;
-        if (grp && grp.length >= 2) { g.fillStyle = INK; g.font = '700 16px system-ui, sans-serif'; g.fillText(grp.length + ' tiles = ' + points(s, grp.length) + (sel ? '   tap again to clear' : ''), W / 2, 26); }
-        else if (!s.moves && !s.done) { g.fillStyle = '#6f6b63'; g.font = '14px system-ui, sans-serif'; g.fillText('Goal ' + s.target + ' points. Tap a group, tap again to clear.', W / 2, 26); }
+        if (O.preview !== false && grp && grp.length >= 2) { g.fillStyle = INK; g.font = '700 16px system-ui, sans-serif'; g.fillText(grp.length + ' tiles = ' + points(s, grp.length) + (sel ? '   tap again to clear' : ''), W / 2, 26); }
+        else if (!(O.preview !== false && grp && grp.length >= 2) && !s.moves && !s.done) { g.fillStyle = '#6f6b63'; g.font = '14px system-ui, sans-serif'; g.fillText('Goal ' + s.target + ' points. Tap a group, tap again to clear.', W / 2, 26); }
         if (word) { g.globalAlpha = Math.max(0, 1 - word.t / 1.2); g.fillStyle = INK; g.font = '700 20px Georgia, serif'; g.fillText(word.text, W / 2, 62 - word.t * 12); g.globalAlpha = 1; }
         g.restore();
       }, W / H);
@@ -195,7 +197,7 @@
         const c = cellAt(e); if (!c) { sel = null; return; }
         const g = group(s, c[0], c[1]);
         if (g.length < 2) { ctx.sfx('bad'); shake = { x: c[0], y: c[1], t: 0 }; sel = null; return; }
-        if (e.pointerType === 'mouse' || (sel && sel.g.some(p => p[0] === c[0] && p[1] === c[1]))) tryMove(c[0], c[1]);
+        if (e.pointerType === 'mouse' || O.confirm === false || (sel && sel.g.some(p => p[0] === c[0] && p[1] === c[1]))) tryMove(c[0], c[1]);
         else { sel = { g }; ctx.sfx('tap'); }
       });
       cv.el.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || s.done) return; const c = cellAt(e); const g = c ? group(s, c[0], c[1]) : []; hover = g.length >= 2 ? { g } : null; });
@@ -203,7 +205,7 @@
       const unkeys = K.keys((key, down) => {
         if (!down || s.done) { if (down && key === 'u') doUndo(); return; }
         if (key === 'u') return doUndo();
-        if (key === 'h') { const m = choose(s, 1); hintG = m ? { g: group(s, m[0], m[1]), t: 90 } : null; return; }
+        if (key === 'h') { hintNow(); return; }
         const dx = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0, dy = key === 'ArrowUp' ? 1 : key === 'ArrowDown' ? -1 : 0;
         if (dx || dy) { cur[0] = Math.max(0, Math.min(s.cols.length - 1, cur[0] + dx)); cur[1] = Math.max(0, Math.min(s.cols[cur[0]].length - 1, cur[1] + dy)); cur[1] = Math.min(cur[1], s.cols[cur[0]].length - 1); const g = group(s, cur[0], cur[1]); sel = g.length >= 2 ? { g } : null; }
         if (key === ' ' || key === 'Enter') { if (s.cols[cur[0]] && s.cols[cur[0]][cur[1]]) tryMove(cur[0], cur[1]); cur[0] = Math.min(cur[0], s.cols.length - 1); cur[1] = Math.min(cur[1], Math.max(0, (s.cols[cur[0]] || []).length - 1)); }
@@ -247,6 +249,13 @@
     id: 'tile-pop', title: 'Tile Pop', tagline: '120 boards. Clear big groups.', cat: 'puzzle',
     how: 'Tap a group of two or more matching tiles, then tap it again to clear it. Columns fall and slide together. A group of n tiles scores (n - 2) squared, and groups of four or more build a combo. Reach the goal score before the moves run out. Undo is free.',
     colors: ['#d67d2c', '#6b3a10'], kind: 'solo', modes: [],
+    options: [
+      { id: 'goal', label: 'Goal score', hint: 'How many points each level asks for', type: 'select', choices: [{ v: 0, label: 'Easier' }, { v: 1, label: 'Normal' }, { v: 2, label: 'Harder' }], default: 1 },
+      { id: 'preview', label: 'Show group score', hint: 'Show how many tiles and points a group is worth before you clear it', type: 'toggle', default: true },
+      { id: 'confirm', label: 'Tap twice to clear', hint: 'First tap picks a group, second tap clears it. Off clears with one tap', type: 'toggle', default: true },
+      { id: 'hints', label: 'Hint button', hint: 'Flash a group to try', type: 'toggle', default: true },
+      { id: 'undo', label: 'Undo', hint: 'Allow taking back moves', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { W, H, LEVELS, make, move, undo, end, group, allGroups, choose, solve, hasMoves, left, points, params }
   });

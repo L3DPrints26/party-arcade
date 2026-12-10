@@ -41,7 +41,7 @@ function ctxOf(pz) {
       const near = L.cells[0];
       const text = L.v === 1 ? 'A clue of 1 means the first building hides everything else, so it is the tallest, ' + n + '.'
         : L.v === n ? 'A clue of ' + n + ' means every building is seen, so they rise 1, 2, 3 and so on from the ' + side + '.'
-        : 'Looking from the ' + side + ', the clue ' + L.v + ' only works with certain orders. None of them allows ' + list(digits(elim[0][1])) + ' in the marked square.';
+        : 'Looking from the ' + side + ', a clue of ' + L.v + ' only works with some orders of heights. Checking them rules out ' + list(digits(elim[0][1])) + ' in one square of this line.';
       return { lvl: easy ? 1 : 3, text, because: L.cells.filter(k => !elim.some(e => e[0] === k)).concat([]), cells: elim.map(e => e[0]), elim, line: L.i };
     }
     return null;
@@ -141,7 +141,7 @@ function params(level) {
   const pack = Math.floor((level - 1) / PER), pos = (level - 1) % PER, b = BUDGET[pack];
   return Object.assign({ budget: Math.round(b[0] + (b[1] - b[0]) * pos / (PER - 1)) }, PARAMS[pack]);
 }
-const generateLevel = (level, salt) => { const r = generate(level * 4813 + 29 + (salt | 0) * 100003, params(level)); return { n: r.pz.n, c: r.pz.c, t: r.score }; };
+const generateLevel = (level, salt) => { const p = params(level), r = generate(level * 4813 + 29 + (salt | 0) * 100003, salt > 15 ? Object.assign({}, p, { cap: 7, budget: p.budget + 4 }) : p); return { n: r.pz.n, c: r.pz.c, t: r.score }; };
 const unpack = d => ({ n: d.n, c: d.c, tier: d.t });
 /*DATA*/
 const COUNT = DATA.length || PER * PACKS.length;

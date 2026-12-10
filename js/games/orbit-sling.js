@@ -66,7 +66,7 @@
   function step(s){
     let ev = '';
     if (s.phase === 'orbit') {
-      const a = s.anchors[s.cur]; s.ang += s.dir * a.w * DT; place(s);
+      const a = s.anchors[s.cur]; s.ang += s.dir * a.w * DT * (s.spin || 1); place(s);
     } else if (s.phase === 'fly') {
       s.x += s.vx; s.y += s.vy; s.fly += V * DT;
       for (let i = 0; i < s.anchors.length; i++) {
@@ -223,10 +223,12 @@
   }
 
   function mount(el, ctx){
+    const O = ctx.opts || {}, SPIN = { slow: .8, fast: 1.2 }[O.spin] || 1;
+    if (O.sound === false) ctx = Object.assign({}, ctx, { sfx(){} });
     const A = window.Arcade, kit = A.kit;
     const k = kit.frame(el); k.root.classList.add('g-orbit-sling'); k.root.style.display = 'none';
     let s = create(1), raf = 0, last = performance.now(), acc = 0, rep = null, reported = false, endT = 0, menu = null, attempts = 1;
-    const v = { trail: [], bits: [], pops: [], cam: 0, deadT: 0, name: '', hideAim: false };
+    const v = { trail: [], bits: [], pops: [], cam: 0, deadT: 0, name: '', hideAim: O.aim === false };
     if (typeof window !== 'undefined') { window.__pl = window.__pl || {}; window.__pl['orbit-sling'] = () => s; }   // read-only hook for the visual checks
     const how = A.ui.howTo(el, { title: 'Orbit Sling', key: 'orbit-sling', steps: ['Your shape circles an anchor. Tap or press space to let go. It flies straight, the way it was moving.', 'Fly into the next ring and it starts circling there. Reach the green goal.', 'Dark spiked circles end the flight, and so does flying too far. Clear a level on the first try for three stars.'] });
     const best = () => ctx.save.get('endless', 0) || 0;
@@ -235,6 +237,7 @@
       if (rep) rep.close(); rep = null; reported = false; endT = 0;
       if (endless) { s = createEndless((Math.random() * 4e9) >>> 0); s.attempts = 1; attempts = 1; v.name = ''; }
       else { s = create(n); s.attempts = attempts; v.name = levelDef(n).name; }
+      s.spin = SPIN;
       v.trail = []; v.bits = []; v.pops = []; v.cam = s.endless ? -(s.y - 360) + 0 : 0; v.deadT = 0;
       if (menu) menu.el.style.display = 'none';
       k.root.style.display = ''; hud(); cv.redraw();
@@ -306,6 +309,11 @@
     id: 'orbit-sling', title: 'Orbit Sling', tagline: 'Let go at the right moment.', cat: 'arcade', look: 'paper',
     how: 'Your shape circles an anchor. Tap to let go and it flies straight to the next ring, where it starts circling again. Reach the goal in 60 levels, then keep going in the endless chain.',
     colors: ['#d67d2c', '#6b3a10'], kind: 'solo', modes: [],
+    options: [
+      { id: 'aim', label: 'Show the aim dots', hint: 'Dots along the path your shape takes if you let go now.', type: 'toggle', default: true },
+      { id: 'spin', label: 'Orbit speed', hint: 'Slow gives you more time to let go. Fast is harder.', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
+      { id: 'sound', label: 'Sound effects', hint: 'Turn the sounds off or on.', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { LEVELS, V, FLYMAX, levelDef, create, createEndless, grow, release, step, windows, solve, fork, posOf, stars, BASES, DT }
   });

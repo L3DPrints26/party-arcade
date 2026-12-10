@@ -100,7 +100,7 @@
   function doDash(S, P, i) {
     if (!P.a || S.ph !== 1 || P.c > 0) return false;
     P.u += Math.cos(P.g) * DASH_V; P.v += Math.sin(P.g) * DASH_V;
-    P.c = DASH_CD; P.d = DASH_T; ev(S, 2, P.x, P.y, 0, i);
+    P.c = S.dcd || DASH_CD; P.d = DASH_T; ev(S, 2, P.x, P.y, 0, i);
     return true;
   }
 
@@ -122,7 +122,8 @@
     options: [
       { id: 'arena', label: 'Arena', type: 'select', choices: [{ v: 0, label: 'New each round' }].concat(ARENAS.map((a, i) => ({ v: i + 1, label: a.name }))), default: 0 },
       { id: 'wins', label: 'Rounds to win', type: 'select', choices: [{ v: 1, label: '1 round' }, { v: 2, label: '2 rounds' }, { v: 3, label: '3 rounds' }, { v: 5, label: '5 rounds' }], default: 2 },
-      { id: 'shrink', label: 'Platform shrink', type: 'select', choices: [{ v: 'off', label: 'Off' }, { v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' }
+      { id: 'shrink', label: 'Platform shrink', type: 'select', choices: [{ v: 'off', label: 'Off' }, { v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
+      { id: 'dash', label: 'Dash recharge', hint: 'How long before you can dash again', type: 'select', choices: [{ v: 'fast', label: 'Quick' }, { v: 'normal', label: 'Normal' }, { v: 'long', label: 'Slow' }], default: 'normal' }
     ],
     colors: ['#c4955c', '#2a211c'],
     kind: 'realtime',
@@ -169,7 +170,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
       opts = opts || {};
       const wins = [1, 2, 3, 5].indexOf(+opts.wins) >= 0 ? +opts.wins : 2;
       const S = {
-        need: wins, mr: wins * 3 + 1, sr: SHRINK * ({ off: 0, slow: 0.5, fast: 1.8 }[opts.shrink] ?? 1),
+        dcd: { fast: 0.8, long: 2.2 }[opts.dash] || DASH_CD, need: wins, mr: wins * 3 + 1, sr: SHRINK * ({ off: 0, slow: 0.5, fast: 1.8 }[opts.shrink] ?? 1),
         a0: Math.max(0, Math.min(ARENAS.length, opts.arena | 0)), ar: 0, ph: 0, cd: 3, rd: 0, t: 0, R: R0, rp: 0, rw: -1, ov: 0, w: -1, k: 0, en: 0, ev: [],
         sc: [], p: []
       };
@@ -642,7 +643,7 @@ ${disc(250, 372, 'by', '#fff3c4', 46)}
           const d = dashRect(), P = cur.p[me], rdy = P.c <= 0;
           c.fillStyle = rdy ? cols[me] : 'rgba(255,255,255,0.1)'; c.globalAlpha = rdy ? 0.85 : 1;
           c.beginPath(); c.arc(d.x, d.y, d.r, 0, 6.283); c.fill(); c.globalAlpha = 1;
-          if (!rdy) { c.strokeStyle = cols[me]; c.lineWidth = 5; c.beginPath(); c.arc(d.x, d.y, d.r - 3, -1.5708, -1.5708 + 6.283 * (1 - P.c / DASH_CD)); c.stroke(); }
+          if (!rdy) { c.strokeStyle = cols[me]; c.lineWidth = 5; c.beginPath(); c.arc(d.x, d.y, d.r - 3, -1.5708, -1.5708 + 6.283 * (1 - P.c / (cur.dcd || DASH_CD))); c.stroke(); }
           c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 2; c.beginPath(); c.arc(d.x, d.y, d.r, 0, 6.283); c.stroke();
           c.fillStyle = '#fff'; c.font = '800 ' + d.r * 0.34 + 'px ui-sans-serif,system-ui,sans-serif'; c.fillText('DASH', d.x, d.y);
           if (!touch && cur.ph <= 1) { c.fillStyle = 'rgba(255,255,255,0.85)'; c.font = '600 14px ui-sans-serif,system-ui,sans-serif'; c.fillText('WASD or arrows move. Space dashes.', VW / 2, VH - 16); }

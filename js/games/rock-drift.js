@@ -12,8 +12,8 @@
   /* ---------- rules ---------- */
   function create(o){
     o = o || {};
-    const s = { seed: (o.seed || 1) | 0, tick: 0, n: o.ships === 2 ? 2 : 1, wave: 0, score: 0, over: false, ships: [], rocks: [], bullets: [], ufos: [], ub: [], ev: [], next: 30, ufoT: 900, nextLife: 10000, hist: [], rocksKilled: 0, ufosKilled: 0 };
-    for (let i = 0; i < s.n; i++) s.ships.push({ id: i, x: W / 2 + (s.n === 2 ? (i ? 30 : -30) : 0), y: H / 2, px: 0, py: 0, a: -Math.PI / 2, pa: -Math.PI / 2, vx: 0, vy: 0, cd: 0, inv: 120, alive: true, lives: 3, wait: 0, thrust: false });
+    const s = { seed: (o.seed || 1) | 0, tick: 0, n: o.ships === 2 ? 2 : 1, wave: 0, score: 0, over: false, ships: [], rocks: [], bullets: [], ufos: [], ub: [], ev: [], next: 30, ufoT: 900, saucers: o.saucers !== false, spd: [.75, 1, 1.3][(o.speed | 0)] || 1, nextLife: 10000, hist: [], rocksKilled: 0, ufosKilled: 0 };
+    for (let i = 0; i < s.n; i++) s.ships.push({ id: i, x: W / 2 + (s.n === 2 ? (i ? 30 : -30) : 0), y: H / 2, px: 0, py: 0, a: -Math.PI / 2, pa: -Math.PI / 2, vx: 0, vy: 0, cd: 0, inv: 120, alive: true, lives: Math.max(1, Math.min(6, o.lives | 0 || 3)), wait: 0, thrust: false });
     return s;
   }
   function makeRock(s, x, y, size, vx, vy){
@@ -21,7 +21,7 @@
     for (let i = 0; i < n; i++) pts.push(.72 + rand(s) * .36);
     return { x, y, px: x, py: y, vx, vy, size, r: RAD[size], a: rand(s) * 6.28, va: (rand(s) - .5) * .03, pts };
   }
-  const speedOf = (s, size) => Math.min(1.7, .45 + s.wave * .07) * (1 + (3 - Math.min(size, 3)) * .32);
+  const speedOf = (s, size) => (s.spd || 1) * Math.min(1.7, .45 + s.wave * .07) * (1 + (3 - Math.min(size, 3)) * .32);
   function spawnWave(s){
     s.wave++; const w = s.wave;
     if (w > 1) s.hist.push(s.score);
@@ -95,7 +95,7 @@
     s.ub = s.ub.filter(b => b.life > 0);
     for (const r of s.rocks) { r.px = r.x; r.py = r.y; r.x = wrapX(r.x + r.vx); r.y = wrapY(r.y + r.vy); r.a += r.va; }
     // saucers
-    if (s.wave >= 2 && !s.ufos.length && --s.ufoT <= 0 && s.rocks.length) {
+    if (s.saucers !== false && s.wave >= 2 && !s.ufos.length && --s.ufoT <= 0 && s.rocks.length) {
       const small = rand(s) < Math.min(.7, .1 + s.wave * .06), left = rand(s) < .5;
       s.ufos.push({ x: left ? 0 : W - 1, y: 60 + rand(s) * (H - 120), px: 0, py: 0, vx: (left ? 1 : -1) * (small ? 1.5 : 1.0), vy: 0, small, r: small ? 9 : 15, cd: 60, turn: 70 });
       s.ufoT = Math.max(500, 1500 - s.wave * 60) + Math.floor(rand(s) * 400);
@@ -165,14 +165,14 @@
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
     const k = kit.frame(el); k.root.classList.add('g-rock-drift');
-    let s = create({ ships: ctx.save.get('ships', 1), seed: (Date.now() & 0xffff) | 1 }), raf = 0, last = performance.now(), acc = 0, paused = false, rep = null, bits = [], flash = 0, best = ctx.best.get() || 0, touch = false, shown = 0;
+    const O = ctx.opts || {}, mk = () => create({ ships: O.ships ? +O.ships : ctx.save.get('ships', 1), lives: O.lives, saucers: O.saucers, speed: O.speed, seed: (Date.now() & 0xffff) | 1 });
+    let s = mk(), raf = 0, last = performance.now(), acc = 0, paused = false, rep = null, bits = [], flash = 0, best = ctx.best.get() || 0, touch = false, shown = 0;
     const keys = {}, held = {}, ptrs = new Map();
     const hud = () => k.stats([['Score', s.score], ['Best', Math.max(best, s.score)], ['Wave', s.wave], ['Lives', s.ships.map(q => q.lives).join(' + ')]]);
     function buttons(){
-      k.buttons([{ label: paused ? 'Resume' : 'Pause', onClick: () => { paused = !paused; buttons(); } },
-        { label: s.n === 2 ? 'Two ships' : 'One ship', on: s.n === 2, onClick: () => { ctx.save.set('ships', s.n === 2 ? 1 : 2); restart(); } }]);
+      k.buttons([{ label: paused ? 'Resume' : 'Pause', onClick: () => { paused = !paused; buttons(); } }]);
     }
-    function restart(){ if (rep) rep.close(); rep = null; s = create({ ships: ctx.save.get('ships', 1), seed: (Date.now() & 0xffff) | 1 }); bits = []; paused = false; shown = 0; buttons(); hud(); }
+    function restart(){ if (rep) rep.close(); rep = null; s = mk(); bits = []; paused = false; shown = 0; buttons(); hud(); }
     function inputs(){
       const out = [];
       for (let i = 0; i < s.n; i++) {
@@ -294,8 +294,14 @@
   if (typeof window !== 'undefined' && window.Arcade) { if (window.Arcade.css) window.Arcade.css(CSS); if (window.Arcade.kit) window.Arcade.kit.paper.add('rock-drift'); }
   Arcade.register({
     id: 'rock-drift', title: 'Rock Drift', tagline: 'Turn, thrust, split the rocks.', cat: 'arcade',
-    how: 'Turn, thrust and shoot. Big rocks split into smaller ones, saucers shoot back, and the field wraps around the edges. Clear every rock to start the next wave. Switch to two ships to share a keyboard.',
+    how: 'Turn, thrust and shoot. Big rocks split into smaller ones, saucers shoot back, and the field wraps around the edges. Clear every rock to start the next wave. Pick two ships in Options to share a keyboard.',
     colors: ['#3b6ea8', '#1a2a44'], kind: 'solo', modes: [],
+    options: [
+      { id: 'ships', label: 'Ships', hint: 'Two ships share one keyboard: arrows and space, plus A W D and F', type: 'select', choices: [{ v: 1, label: 'One ship' }, { v: 2, label: 'Two ships' }], default: 1 },
+      { id: 'lives', label: 'Lives per ship', hint: 'You also earn a life every 10,000 points', type: 'select', choices: [{ v: 1, label: '1' }, { v: 2, label: '2' }, { v: 3, label: '3' }, { v: 5, label: '5' }], default: 3 },
+      { id: 'speed', label: 'Rock speed', hint: 'How fast the rocks drift', type: 'select', choices: [{ v: 0, label: 'Slow' }, { v: 1, label: 'Normal' }, { v: 2, label: 'Fast' }], default: 1 },
+      { id: 'saucers', label: 'Saucers', hint: 'Turn off the saucers that shoot back', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { W, H, create, step, bot, dist, breakRock, spawnWave, RAD }
   });

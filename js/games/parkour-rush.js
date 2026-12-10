@@ -500,6 +500,7 @@
     players: { min: 1, max: 4 },
     modes: ['ai', 'local', 'party'],
     options: [
+      { id: 'track', label: 'Track', hint: 'Track number, 1 to 30. Later tracks are harder.', type: 'number', min: 1, max: 30, default: 1 },
       { id: 'race', label: 'Mode', hint: 'Time trial: no items, you against the ghosts', type: 'select', choices: [{ v: 'race', label: 'Race' }, { v: 'trial', label: 'Time trial' }], default: 'race' }
     ],
 

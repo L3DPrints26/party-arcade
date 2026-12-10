@@ -113,17 +113,19 @@
 
   /* ---------- the chain ---------- */
   const speedFor = n => Math.min(2.5, 1 + n * .055);
-  function create(seed){
-    const c = { r: rng(seed), n: 0, played: 0, lives: 3, sp: 1, phase: 'intro', t: 0, g: 0, st: null, last: [], over: false, stats: GM.map(() => [0, 0]), introLen: .9, speedUps: 0, timeline: [], pending: null };
+  function create(seed, o){
+    o = o || {};
+    const lv = [1, 3, 5].includes(+o.lives) ? +o.lives : 3, pace = { slow: .8, fast: 1.25 }[o.pace] || 1, slack = o.time === 'long' ? 1.3 : o.time === 'short' ? .8 : 1;
+    const c = { r: rng(seed), n: 0, played: 0, lives: lv, maxLives: lv, pace, slack, sp: 1, phase: 'intro', t: 0, g: 0, st: null, last: [], over: false, stats: GM.map(() => [0, 0]), introLen: .9, speedUps: 0, timeline: [], pending: null };
     next(c);
     return c;
   }
   function next(c){
-    c.sp = speedFor(c.n);
+    c.sp = Math.min(2.5, speedFor(c.n) * (c.pace || 1));
     let g; do g = Math.floor(c.r() * GM.length); while (c.last.includes(g));
     c.last.push(g); if (c.last.length > 4) c.last.shift();
     c.g = g; c.st = GM[g].init(c.r, c.sp); c.st.res = 0;
-    c.dur = c.st.dur || Math.max(2.4, Math.min(5, GM[g].base / (1 + (c.sp - 1) * .3)));
+    c.dur = (c.st.dur || Math.max(2.4, Math.min(5, GM[g].base / (1 + (c.sp - 1) * .3)))) * (c.slack || 1);
     c.introLen = Math.max(.55, .95 / Math.sqrt(c.sp));
     c.phase = 'intro'; c.t = 0;
   }
@@ -168,7 +170,8 @@
   /* ---------- drawing ---------- */
   function draw(g, c, v){
     g.fillStyle = PAPER; g.fillRect(0, 0, VW, VH);
-    for (let i = 0; i < 3; i++) { g.fillStyle = i < c.lives ? INK : PAPER; g.strokeStyle = INK; g.lineWidth = 2.5; g.fillRect(VW / 2 - 40 + i * 28, 24, 20, 20); g.strokeRect(VW / 2 - 40 + i * 28, 24, 20, 20); }
+    const nl = c.maxLives || 3;
+    for (let i = 0; i < nl; i++) { const lx = VW / 2 - nl * 14 + 4 + i * 28; g.fillStyle = i < c.lives ? INK : PAPER; g.strokeStyle = INK; g.lineWidth = 2.5; g.fillRect(lx, 24, 20, 20); g.strokeRect(lx, 24, 20, 20); }
     if (c.phase !== 'intro') text(g, GM[c.g].prompt, VW / 2, 84, '700 22px Georgia, serif');
     text(g, 'Speed x' + c.sp.toFixed(1) + '   Cleared ' + c.n, VW / 2, 114, '13px system-ui, sans-serif', MUTE);
     const frac = c.phase === 'intro' ? 1 : c.phase === 'play' ? Math.max(0, 1 - c.t / c.dur) : 0;
@@ -187,15 +190,17 @@
   const CSS = `.g-quick-hands{touch-action:none;cursor:pointer}.g-quick-hands .kit-stage{padding:0}`;
 
   function mount(el, ctx){
+    const O = ctx.opts || {};
+    if (O.sound === false) ctx = Object.assign({}, ctx, { sfx(){} });
     const A = window.Arcade, kit = A.kit;
     const k = kit.frame(el); k.root.classList.add('g-quick-hands');
-    let c = create((Math.random() * 4e9) >>> 0), raf = 0, last = performance.now(), acc = 0, rep = null, reported = false;
+    let c = create((Math.random() * 4e9) >>> 0, O), raf = 0, last = performance.now(), acc = 0, rep = null, reported = false;
     const v = { word: null };
     if (typeof window !== 'undefined') { window.__pl = window.__pl || {}; window.__pl['quick-hands'] = () => c; }   // read-only hook for the visual checks
     let best = ctx.save.get('best', 0) || 0, runs = ctx.save.get('runs', 0) || 0;
     const hud = () => k.stats([['Cleared', c.n], ['Best', Math.max(best, c.n)]]);
     const how = A.ui.howTo(el, { title: 'Quick Hands', key: 'quick-hands', steps: ['A tiny game starts every few seconds. Read the word, then do it fast: tap, hold, wait or stay still.', 'Space works as a tap and keys 1 to 9 pick circles and tiles. A miss costs one of three squares.', 'Every six cleared games the speed goes up. Three misses end the run.'] });
-    function restart(){ if (rep) rep.close(); rep = null; reported = false; c = create((Math.random() * 4e9) >>> 0); v.word = null; hud(); }
+    function restart(){ if (rep) rep.close(); rep = null; reported = false; c = create((Math.random() * 4e9) >>> 0, O); v.word = null; hud(); }
     function events(ev){
       for (const e of ev) {
         if (e === 'win') { ctx.sfx('good'); hud(); }
@@ -255,6 +260,12 @@
     id: 'quick-hands', title: 'Quick Hands', tagline: 'Twelve tiny games, getting faster.', cat: 'arcade', look: 'paper',
     how: 'A tiny game starts every few seconds: tap, hold, wait, count or pick. Clear it to keep going, miss it and lose one of three lives. The pace goes up every six games.',
     colors: ['#e3b23c', '#7a5a10'], kind: 'solo', modes: [],
+    options: [
+      { id: 'lives', label: 'Lives', hint: 'How many misses before the run ends.', type: 'select', choices: [{ v: 1, label: '1 life' }, { v: 3, label: '3 lives' }, { v: 5, label: '5 lives' }], default: 3 },
+      { id: 'pace', label: 'Starting speed', hint: 'Slow is gentler. The pace still rises as you clear games.', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
+      { id: 'time', label: 'Time per game', hint: 'Long gives you 30 percent more time on each tiny game.', type: 'select', choices: [{ v: 'short', label: 'Short' }, { v: 'normal', label: 'Normal' }, { v: 'long', label: 'Long' }], default: 'normal' },
+      { id: 'sound', label: 'Sound effects', hint: 'Turn the sounds off or on.', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { GM, create, step, down, up, bot, speedFor, BX, BY, BW, BH, DT }
   });

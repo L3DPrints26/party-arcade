@@ -223,6 +223,7 @@ function markSvg(v) {
     '<image href="' + ART + (v === 1 ? 'miss' : 'hit') + '.png" x="-11" y="-11" width="22" height="22"/>';
 }
 function mount(host, ctx) {
+  const markLast = !!(ctx.opts && ctx.opts.mark);
   const me = ctx.me, opp = me === 0 ? 1 : 0;
   const root = mk('div', 'g-fleet-battle', null, host); root.insertAdjacentHTML('afterbegin', DEFS);
   const bar = mk('div', 'bar', null, root);
@@ -376,12 +377,12 @@ function mount(host, ctx) {
     const freshE = animate ? sunkNow(opp, prev) : null, freshM = animate ? sunkNow(me, prev) : null;
     drawShips(M, shipList(s, me, false, freshM)); drawMarks(M, s.sh[me]);
     drawShips(E, shipList(s, opp, s.ph !== 'over', freshE)); drawMarks(E, s.sh[opp]);
-    if (s.last) ring(s.last.p === me ? E : M, s.last.c, s.last.p);
+    if (s.last && markLast) ring(s.last.p === me ? E : M, s.last.c, s.last.p);
     if (animate && s.last) {
       const L = s.last, b = L.p === me ? E : M, c = L.c;
       root.querySelectorAll('.splashword').forEach(e => e.remove());
       const word = mk('div', 'splashword', L.r === 's' ? SETS[s.set][L.i][0] + ' sunk' : L.r === 'h' ? 'Hit' : 'Miss', root);
-      word.style.background = L.r === 'm' ? '#2c5f86' : '#d92d20'; word.style.borderColor = SIDE[L.p];
+      word.style.background = L.r === 'm' ? '#2c5f86' : '#d92d20'; if (markLast) word.style.borderColor = SIDE[L.p];
       later(() => word.remove(), 1350);
       if (L.r === 'm') { splash(b, c); ctx.sfx(L.p === me ? 'pop' : 'tick'); }
       else {
@@ -433,7 +434,8 @@ const G = {
   options: [
     { id: 'salvo', label: 'Salvo', hint: 'Fire as many shots per turn as you have ships left.', type: 'toggle', default: false },
     { id: 'set', label: 'Ship set', hint: 'Classic uses 5, 4, 3, 3, 2. Mini uses smaller ships.', type: 'select', choices: [{ v: 'classic', label: 'Classic' }, { v: 'mini', label: 'Mini' }], default: 'classic' },
-    { id: 'again', label: 'Shoot again on a hit', type: 'toggle', default: false }],
+    { id: 'again', label: 'Shoot again on a hit', hint: 'A hit earns another shot in the same turn.', type: 'toggle', default: false },
+    { id: 'mark', label: 'Mark the last shot', hint: 'Outline the most recent shot on the boards.', type: 'toggle', default: false }],
   cover, mount, randomFleet, validFleet, SETS,
   init(players, opts) {
     const set = opts && opts.set === 'mini' ? 'mini' : 'classic', n = SETS[set].length;

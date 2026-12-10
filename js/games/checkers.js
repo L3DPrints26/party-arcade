@@ -141,7 +141,7 @@ function cornerTools(root, ctx, defs, changed) {
   const undo = btn(box, 'Undo');
   undo.className = 'pa-undo'; undo.style.display = 'none';
   undo.onclick = () => { ctx.sfx('whoosh'); ctx.send({ k: 'undo' }); };
-  defs.forEach(d => { v[d.id] = ctx.save ? ctx.save.get(d.id, d.def) : d.def; });
+  defs.forEach(d => { v[d.id] = ctx.opts && ctx.opts[d.id] !== undefined ? ctx.opts[d.id] : (ctx.save ? ctx.save.get(d.id, d.def) : d.def); });
   if (defs.length) {
     const gear = btn(box, '', 'Settings');
     gear.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.4"/><circle cx="10" cy="17" r="2.4"/></svg>';
@@ -377,7 +377,7 @@ const G = {
   how: 'Move a piece one step diagonally forward. If you can jump an enemy piece you must, and you keep jumping if you can. Reach the far row to become a king, which moves both ways. Capture everything or block the other side to win.',
   colors: ['#c2410c', '#431407'], kind: 'turn', cat: 'classic', players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   cover, mount,
-  options: [
+  options: [{ id: 'hints', label: 'Show the moves you can make', type: 'toggle', default: true }, 
     { id: 'force', label: 'Must jump', hint: 'Standard rule: if you can capture, you have to.', type: 'toggle', default: true }
   ],
   init(players, opts) {

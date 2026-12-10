@@ -304,7 +304,7 @@
     const i0 = G.init, a0 = G.action;
     G.init = function(players, opts){
       const s = i0.call(this, players, opts);
-      if (players.length === 2 && players.filter(q => q.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+      if (!(opts && opts.undo === false) && players.length === 2 && players.filter(q => q.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
       return s;
     };
     G.action = function(s, p, a){
@@ -328,6 +328,7 @@
 .g-go .go-tag{display:inline-block;width:11px;height:11px;border-radius:50%;border:1.5px solid var(--ink);vertical-align:-1px;margin-right:6px}`);
 
   function mount(el, ctx){
+    const O = ctx.opts || {};
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-go'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
     const k = K.frame(wrap);
@@ -372,11 +373,11 @@
         const own = owners(bb, n);
         for (let i = 0; i < n * n; i++) if (!bb[i] && own[i]) { const [x, y] = pos(gm, i); g.fillStyle = own[i] === 1 ? '#1a1a1a' : '#faf8f3'; g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.2; const q = gm.step * .17; g.fillRect(x - q, y - q, q * 2, q * 2); g.strokeRect(x - q, y - q, q * 2, q * 2); }
       }
-      if (s.ko >= 0 && !s.over) { const [x, y] = pos(gm, s.ko), q = gm.step * .2; g.strokeStyle = '#c4503e'; g.lineWidth = 2; g.strokeRect(x - q, y - q, q * 2, q * 2); }
-      if (s.last && s.last.at >= 0) { const [x, y] = pos(gm, s.last.at); g.strokeStyle = '#c4503e'; g.lineWidth = 2.4; g.beginPath(); g.arc(x, y, r * .5, 0, 7); g.stroke(); }
+      if (O.ko !== false && s.ko >= 0 && !s.over) { const [x, y] = pos(gm, s.ko), q = gm.step * .2; g.strokeStyle = '#c4503e'; g.lineWidth = 2; g.strokeRect(x - q, y - q, q * 2, q * 2); }
+      if (O.lastmark === true && s.last && s.last.at >= 0) { const [x, y] = pos(gm, s.last.at); g.strokeStyle = '#c4503e'; g.lineWidth = 2.4; g.beginPath(); g.arc(x, y, r * .5, 0, 7); g.stroke(); }
       // the point under the finger or mouse: ghost stone, or a cross when the move is illegal
       const aim = sel >= 0 ? sel : hover;
-      if (aim >= 0 && mine() && b.charCodeAt(aim) === 48) {
+      if (O.hints !== false && aim >= 0 && mine() && b.charCodeAt(aim) === 48) {
         const [x, y] = pos(gm, aim), ok = !whyNot(s, aim);
         if (ok) stone(x, y, s.turn + 1, r, .45);
         else { g.strokeStyle = '#c4503e'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - r * .4, y - r * .4); g.lineTo(x + r * .4, y + r * .4); g.moveTo(x + r * .4, y - r * .4); g.lineTo(x - r * .4, y + r * .4); g.stroke(); }
@@ -466,6 +467,10 @@
     options: [
       { id: 'size', label: 'Board', hint: 'Smaller boards play faster', type: 'select', choices: [{ v: 9, label: '9 x 9' }, { v: 13, label: '13 x 13' }, { v: 19, label: '19 x 19' }], default: 9 },
       { id: 'handicap', label: 'Handicap', hint: 'Extra Black stones, White moves first', type: 'select', choices: [{ v: 0, label: 'None' }, { v: 2, label: '2 stones' }, { v: 3, label: '3 stones' }, { v: 4, label: '4 stones' }, { v: 5, label: '5 stones' }, { v: 6, label: '6 stones' }, { v: 7, label: '7 stones' }, { v: 8, label: '8 stones' }, { v: 9, label: '9 stones' }], default: 0 },
+      { id: 'hints', label: 'Move hints', hint: 'Show a ghost stone where you will play, or a cross when the move is not allowed', type: 'toggle', default: true },
+      { id: 'ko', label: 'Mark ko point', hint: 'Show the point you may not retake right away', type: 'toggle', default: true },
+      { id: 'lastmark', label: 'Mark the last move', hint: 'Draw a ring on the stone just played', type: 'toggle', default: false },
+      { id: 'undo', label: 'Allow undo vs computer', hint: 'Take back moves when playing the computer', type: 'toggle', default: true },
       { id: 'scoring', label: 'Dead stones', hint: 'Automatic removes stones that cannot live. Strict counts the board as it stands', type: 'select', choices: [{ v: 'auto', label: 'Automatic' }, { v: 'strict', label: 'Strict' }], default: 'auto' }
     ],
     cover(){

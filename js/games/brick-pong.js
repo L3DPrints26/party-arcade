@@ -585,6 +585,10 @@
     cat: 'arcade',
     players: { min: 1, max: 1 },
     modes: [],
+    options: [
+      { id: 'sens', label: 'Finger speed', hint: 'How far the paddle moves per swipe on a touch screen', type: 'select', choices: [{ v: 1, label: 'Slow' }, { v: 1.15, label: 'Normal' }, { v: 1.5, label: 'Fast' }, { v: 2, label: 'Very fast' }], default: 1.15 },
+      { id: 'shake', label: 'Screen shake', hint: 'Small shake on hits', type: 'toggle', default: true }
+    ],
     core: { COUNT, PACK, preview, genLevel, genPong, checkLevel, createSim, botStep, newBot, WORLDS, INTRO, HP, FW, FH, PADY, BR, C },
 
     cover() {
@@ -598,6 +602,7 @@
       cv.style.display = 'none'; root.appendChild(cv);
       const mk = (tag, cls, txt) => { const e = D.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
       let VW = 360, VH = 640, dpr = 1, sc = 1, ox = 0, oy = 0, bgWorld = -1, sprites = {}, spKey = '';
+      const O = ctx.opts || {};
       let mode = save.get('bp.mode', 'campaign'), screen = 'menu', sim = null, lvNum = 0, paused = false, raf = 0, last = 0, introT = 0, destroyed = false, ls = null, how = null, ov = null;
       let shake = 0, flash = 0, flashCol = '#f00', wallFl = 0, parts = [], rings = [], texts = [], trails = new Map(), bestFlag = false;
       const keys = {}, sfxAt = {};
@@ -797,7 +802,7 @@
       function render(dt, t) {
         ensureBg();
         c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(bgc, 0, 0);
-        const W = worldOf(), shk = save.get('bp.shake', true), sx = shk && shake > 0.2 ? (Math.random() - 0.5) * shake : 0, sy = shk && shake > 0.2 ? (Math.random() - 0.5) * shake : 0;
+        const W = worldOf(), shk = O.shake !== false, sx = shk && shake > 0.2 ? (Math.random() - 0.5) * shake : 0, sy = shk && shake > 0.2 ? (Math.random() - 0.5) * shake : 0;
         c.setTransform(sc * dpr, 0, 0, sc * dpr, (ox + sx * sc) * dpr, (oy + sy * sc) * dpr);
         drawField(c, W, t); drawBricks(c, W, t); drawBoss(c, W, t); drawCaps(c, t); drawPaddle(c, W, t); drawBalls(c); drawParts(c, dt); drawHud(c, W);
         if (flash > 0.01) { c.globalAlpha = flash * 0.35; c.fillStyle = flashCol; c.fillRect(-400, -100, FW + 800, FH + 200); c.globalAlpha = 1; }
@@ -855,9 +860,7 @@
       }
       function pauseCard() {
         if (!sim || sim.over || paused) return; paused = true;
-        card('<h3>Paused</h3><div class="sub">' + (sim.pong ? 'Versus Wall' : 'Level ' + lvNum) + '</div>', [{ t: 'Resume', p: 1, f: resume }, { t: sim.pong ? 'Quit run' : 'Restart', f: () => sim.pong ? finishQuit() : startRun('campaign', lvNum) }, ...(sim.pong ? [] : [{ t: 'Level map', f: toMenu }]),
-          { t: save.get('bp.shake', true) ? 'Shake: on' : 'Shake: off', f: () => { save.set('bp.shake', !save.get('bp.shake', true)); paused = false; pauseCard(); } },
-          { t: 'Finger speed: ' + save.get('bp.sens', 1.15) + 'x', f: () => { const s = [1, 1.15, 1.5, 2]; save.set('bp.sens', s[(s.indexOf(save.get('bp.sens', 1.15)) + 1) % s.length]); paused = false; pauseCard(); } }]);
+        card('<h3>Paused</h3><div class="sub">' + (sim.pong ? 'Versus Wall' : 'Level ' + lvNum) + '</div>', [{ t: 'Resume', p: 1, f: resume }, { t: sim.pong ? 'Quit run' : 'Restart', f: () => sim.pong ? finishQuit() : startRun('campaign', lvNum) }, ...(sim.pong ? [] : [{ t: 'Level map', f: toMenu }])]);
       }
       function finishQuit() { sim.over = -1; paused = false; finish(); }
       function resume() { paused = false; closeOv(); last = performance.now(); }
@@ -898,7 +901,7 @@
       cv.addEventListener('pointermove', e => {
         if (screen !== 'play' || paused || !sim) return;
         const x = fx(e);
-        if (e.pointerType === 'touch' || (drag && drag.touch)) { if (!drag || drag.id !== e.pointerId) return; drag.moved = Math.max(drag.moved, Math.abs(x - drag.sx)); sim.setTarget(clamp(drag.px + (x - drag.sx) * save.get('bp.sens', 1.15), 0, FW)); }
+        if (e.pointerType === 'touch' || (drag && drag.touch)) { if (!drag || drag.id !== e.pointerId) return; drag.moved = Math.max(drag.moved, Math.abs(x - drag.sx)); sim.setTarget(clamp(drag.px + (x - drag.sx) * (+O.sens || 1.15), 0, FW)); }
         else sim.setTarget(clamp(x, 0, FW));
       });
       const up = e => { if (drag && drag.id === e.pointerId) { if (drag.touch && drag.moved < 10 && performance.now() - drag.t < 350 && sim) sim.launch(); drag = null; } };

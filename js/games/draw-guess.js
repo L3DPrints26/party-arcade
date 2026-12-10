@@ -87,12 +87,13 @@
   // when the next letter is given away, in ms before the end
   function nextHint(s){
     const letters = s.word.replace(/[^a-z]/g, '').length, plan = letters >= 7 ? [.5, .3, .15] : letters >= 5 ? [.45, .2] : letters >= 4 ? [.3] : [];
+    if (s.noHint) return null;
     return s.shown.length < plan.length ? plan[s.shown.length] * s.time * 1000 : null;
   }
 
   function init(players, opts){
     const s = { n: players.length, local: players.every(p => /^l\d$/.test(p.id)), rounds: Math.max(1, Math.min(5, (opts && +opts.rounds) || 3)),
-      time: (opts && +opts.time) || 80, turnNo: 0, turn: 0, scores: players.map(() => 0), hist: players.map(() => [0]), used: [], fid: 0 };
+      time: (opts && +opts.time) || 80, noHint: !!(opts && opts.hints === false), turnNo: 0, turn: 0, scores: players.map(() => 0), hist: players.map(() => [0]), used: [], fid: 0 };
     startTurn(s);
     return s;
   }
@@ -516,7 +517,8 @@
     colors: ['#d67d2c', '#5a2f0b'],
     options: [
       { id: 'rounds', label: 'Rounds', hint: 'Everyone draws once per round', type: 'number', min: 1, max: 5, default: 3 },
-      { id: 'time', label: 'Drawing time', type: 'select', choices: [{ v: 60, label: '60 sec' }, { v: 80, label: '80 sec' }, { v: 120, label: '2 min' }], default: 80 }
+      { id: 'time', label: 'Drawing time', type: 'select', choices: [{ v: 60, label: '60 sec' }, { v: 80, label: '80 sec' }, { v: 120, label: '2 min' }], default: 80 },
+      { id: 'hints', label: 'Reveal letters over time', hint: 'Shows some letters of the word as the clock runs down', type: 'toggle', default: true }
     ],
     cover(){
       return '<svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#d67d2c"/><rect x="62" y="62" width="388" height="388" rx="10" fill="#fff" stroke="#1a1a1a" stroke-width="8"/>' +

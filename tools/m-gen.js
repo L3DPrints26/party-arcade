@@ -11,7 +11,7 @@ for (let l = from; l <= COUNT; l++) {
   if (raw[l]) continue;
   let d = null, salt = 0;
   const t = Date.now();
-  while (!d && salt < 40) { try { d = L.generateLevel(l, salt); } catch (e) { d = null; } salt++; }
+  while (!d && salt < (+process.env.MAXSALT || 40)) { try { d = L.generateLevel(l, salt); } catch (e) { d = null; } salt++; }
   if (!d) { console.log('FAILED level', l); continue; }
   raw[l] = d; fs.writeFileSync(rawFile, JSON.stringify(raw));
   console.log('level', l, 'score', d.t, 'ms', Date.now() - t);

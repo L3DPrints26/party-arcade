@@ -106,7 +106,7 @@ function hintCand(st, cand0, peers, techs, sol, given, settleText) {
     k = cand.findIndex((m, i) => single(i));
     if (k >= 0) {
       const last = trail[trail.length - 1], prev = trail.length > 1 ? trail[trail.length - 2] : null;
-      return { text: (prev && prev.lvl >= 2 ? prev.text + ' ' : '') + last.text + ' So this cell is ' + digits(cand[k])[0] + '.', cells: [k], because: last.because.concat(prev ? prev.because : []), val: digits(cand[k])[0] };
+      return { text: (prev && prev.lvl >= 2 ? prev.text + ' ' : '') + last.text + ' So this cell is ' + digits(cand[k])[0] + '.', cells: [k], because: last.because.concat(prev ? prev.because : []), val: digits(cand[k])[0], line: last.line != null ? last.line : prev && prev.line != null ? prev.line : undefined };
     }
   }
   k = st.v.findIndex((x, i) => !x && !given[i]);

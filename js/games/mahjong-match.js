@@ -302,13 +302,14 @@
       const mx = Math.max(...tiles.map(t => t.x)) + 2, my = Math.max(...tiles.map(t => t.y)) + 2, mz = Math.max(...tiles.map(t => t.z));
       let tw = 0, th = 0, ox = 0, oy = 0, lift = 0, sprites = {};
 
+      const showBlocked = !(ctx.opts && ctx.opts.free === false), hintsOn = !(ctx.opts && ctx.opts.hints === false);
       const keep = () => ctx.save.set('game', over || !history.length ? null : { id, n: number, faces, alive: alive.map(Number), history, secs, hints, shuffles });
       const left = () => alive.filter(Boolean).length;
-      function stats(){ k.stats([['Tiles', left()], ['Open pairs', movesOf(L, alive, faces).length], ['Time', clock(secs)]]); }
+      function stats(){ k.stats([['Tiles', left()]].concat(hintsOn ? [['Open pairs', movesOf(L, alive, faces).length]] : [], [['Time', clock(secs)]])); }
       function buttons(){
         k.buttons([
           { label: 'Undo', onClick: undo, disabled: !history.length || over },
-          { label: 'Hint', onClick: showHint, disabled: over },
+          ...(hintsOn ? [{ label: 'Hint', onClick: showHint, disabled: over }] : []),
           { label: 'Shuffle', onClick: doShuffle, disabled: over },
           { label: 'Restart', onClick: () => { ctx.save.set('game', null); play(li, number); }, disabled: !history.length },
           { label: 'Layouts', onClick: showPicker }
@@ -369,7 +370,7 @@
             y -= (1 - f) * (1 - f) * 18; g.globalAlpha = f;
           }
           if (shake && shake.i === i) { const f = (now - shake.t) / 180; if (f < 1) { x += Math.sin(f * 18) * 3 * (1 - f); busy = true; } else shake = null; }
-          tile(g, i, x, y, { sel: i === sel, hint: hint.includes(i), blocked: !isFree(L, alive, i) });
+          tile(g, i, x, y, { sel: i === sel, hint: hint.includes(i), blocked: showBlocked && !isFree(L, alive, i) });
           g.globalAlpha = 1;
         });
         leaving = leaving.filter(l => now - l.t < 170);
@@ -471,6 +472,9 @@
     id: 'mahjong-match', title: 'Mahjong Match', tagline: 'Pair the tiles, clear the stack', cat: 'puzzle', kind: 'solo',
     how: 'Remove matching tiles two at a time. Only tiles with nothing on top and one side open can be taken. Eight layouts, and every deal can be cleared.',
     colors: ['#4d8a5c', '#173a25'],
+    options: [
+      { id: 'free', label: 'Show which tiles are free', hint: 'Tiles that cannot be taken yet look dimmed.', type: 'toggle', default: true },
+      { id: 'hints', label: 'Hint button and open pairs', hint: 'Turn off to play without any help.', type: 'toggle', default: true }],
     cover(){
       const t = (x, y, mark) => `<rect x="${x + 14}" y="${y + 14}" width="150" height="194" rx="18" fill="#b9a67e" stroke="#1a1a1a" stroke-width="6"/><rect x="${x}" y="${y}" width="150" height="194" rx="18" fill="#fffdf8" stroke="#1a1a1a" stroke-width="6"/>` + mark(x + 75, y + 97);
       const dots = (x, y) => [[-32, -48, '#2f5f97'], [0, 0, '#c4503e'], [32, 48, '#3f7d50']].map(([dx, dy, c]) => `<circle cx="${x + dx}" cy="${y + dy}" r="24" fill="${c}"/><circle cx="${x + dx}" cy="${y + dy}" r="9" fill="#fffdf8"/>`).join('');

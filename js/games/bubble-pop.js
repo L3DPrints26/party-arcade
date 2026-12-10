@@ -56,7 +56,7 @@
   function create(level, o){
     level = Math.max(1, Math.min(LEVELS, level | 0 || 1));
     const p = params(level);
-    const s = { level, seed: level * 7919 + 13 + ((o && o.seedAdd) | 0), par: 0, rows: [], n: p.n, every: p.every, miss: 0, shots: 0, score: 0, shot: null, cur: null, nxt: null, over: false, won: false, stars: 0, drops: 0, ev: [], tick: 0, total: 0, par0: 0, popped: 0, sinceSp: 0 };
+    const s = { level, seed: level * 7919 + 13 + ((o && o.seedAdd) | 0), par: 0, rows: [], n: p.n, every: Math.max(2, p.every + ((o && o.patience) | 0)), noSwap: !!(o && o.swap === false), miss: 0, shots: 0, score: 0, shot: null, cur: null, nxt: null, over: false, won: false, stars: 0, drops: 0, ev: [], tick: 0, total: 0, par0: 0, popped: 0, sinceSp: 0 };
     for (let r = 0; r < ROWS; r++) s.rows.push(new Array(COLS).fill(null));
     const off = level % 6, col = i => (i + off) % 6;
     for (let r = 0; r < p.rows; r++) for (let c = 0; c < cols(s, r); c++) {
@@ -134,7 +134,7 @@
     s.ev.push({ t: 'fire' });
     return true;
   }
-  function swap(s){ if (s.shot || s.over || s.won) return false; const t = s.cur; s.cur = s.nxt; s.nxt = t; s.ev.push({ t: 'swap' }); return true; }
+  function swap(s){ if (s.noSwap || s.shot || s.over || s.won) return false; const t = s.cur; s.cur = s.nxt; s.nxt = t; s.ev.push({ t: 'swap' }); return true; }
   function dropRow(s){
     s.rows.unshift(new Array(COLS).fill(null)); s.rows.pop();
     s.par = (s.par + 1) % 2;
@@ -236,6 +236,7 @@
 
   function mount(el, ctx){
     const A = window.Arcade, K = A.kit;
+    const O = ctx.opts || {}, mk = l => create(l, { patience: O.patience, swap: O.swap });
     let map = null, view = null;
     const open = () => { if (view) { view.destroy(); view = null; } if (!map) map = A.ui.levelSelect(el, { count: LEVELS, save: ctx.save, cols: 5, title: 'Bubble Pop', onPick: play }); else { map.el.style.display = ''; map.refresh(); } };
     function play(level){
@@ -243,10 +244,10 @@
       map.el.style.display = 'none';
       const k = K.frame(el); k.root.classList.add('g-bubble-pop');
       const how = A.ui.howTo(el, { title: 'Bubble Pop', key: 'bubble-pop', steps: ['Drag to aim, let go to shoot. Shots bounce off the side walls.', 'Match three or more of a color to pop them. Anything left hanging falls.', 'Bomb pops its neighbors, the striped bubble matches any color, stone bubbles only fall.', 'Miss too often and the ceiling lowers. Clear every colored bubble to win.'] });
-      let s = create(level), raf = 0, last = performance.now(), acc = 0, rep = null, paused = false, al = 0, aim = Math.PI / 2, aiming = false, hover = false, bits = [], settle = null, dropAnim = 0, over = false, keyDir = 0, intro = 150, shown = '';
+      let s = mk(level), raf = 0, last = performance.now(), acc = 0, rep = null, paused = false, al = 0, aim = Math.PI / 2, aiming = false, hover = false, bits = [], settle = null, dropAnim = 0, over = false, keyDir = 0, intro = 150, shown = '';
       const hud = () => { const key = [s.score, s.miss, colored(s), s.level].join(); if (key === shown) return; shown = key; k.stats([['Level', s.level], ['Score', s.score], ['Drop in', s.every - s.miss], ['Bubbles', colored(s)]]); };
       const buttons = () => k.buttons([{ label: 'Levels', onClick: open }, { label: 'Restart', onClick: () => restart() }, { label: 'Help', onClick: () => how.show() }]);
-      function restart(l){ if (rep) rep.close(); rep = null; s = create(l || s.level); bits = []; settle = null; dropAnim = 0; over = false; intro = 120; shown = ''; hud(); }
+      function restart(l){ if (rep) rep.close(); rep = null; s = mk(l || s.level); bits = []; settle = null; dropAnim = 0; over = false; intro = 120; shown = ''; hud(); }
       function finish(won){
         if (over) return; over = true;
         if (won) {
@@ -291,14 +292,14 @@
           else { g.globalAlpha = 1 - e; bubble(g, b, b.x, b.y, 1 - e * .6); g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.arc(b.x, b.y, R * (.6 + e * 1.1), 0, 6.283); g.stroke(); g.globalAlpha = 1; }
         }
         // aim guide
-        if ((aiming || hover || keyDir) && !s.shot && !s.over && !s.won) {
+        if (O.guide !== false && (aiming || hover || keyDir) && !s.shot && !s.over && !s.won) {
           const tr = trace(s, aim); let d = 0, nextAt = 14;
           for (let i = 1; i < tr.pts.length; i++) {
             const [x0, y0] = tr.pts[i - 1], [x1, y1] = tr.pts[i], len = Math.hypot(x1 - x0, y1 - y0);
             while (nextAt <= d + len) { const t = (nextAt - d) / len; g.fillStyle = INK; g.fillRect(x0 + (x1 - x0) * t - 1.8, y0 + (y1 - y0) * t - 1.8, 3.6, 3.6); nextAt += 16; }
             d += len;
           }
-          if (tr.cell) { g.globalAlpha = .45; g.beginPath(); g.arc(px(s, tr.cell[0], tr.cell[1]), py(tr.cell[0]), R - 2, 0, 6.283); g.strokeStyle = INK; g.lineWidth = 2; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
+          if (O.landing !== false && tr.cell) { g.globalAlpha = .45; g.beginPath(); g.arc(px(s, tr.cell[0], tr.cell[1]), py(tr.cell[0]), R - 2, 0, 6.283); g.strokeStyle = INK; g.lineWidth = 2; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
         }
         // shooter
         g.fillStyle = INK; g.beginPath(); g.moveTo(SX - 26, H); g.lineTo(SX - 14, SY + 14); g.lineTo(SX + 14, SY + 14); g.lineTo(SX + 26, H); g.closePath(); g.fill();
@@ -369,6 +370,12 @@
     id: 'bubble-pop', title: 'Bubble Pop', tagline: '100 levels. Aim, bounce, pop.', cat: 'puzzle',
     how: 'Aim and shoot bubbles; they bounce off the side walls. Match three or more of a color to pop them, and anything left hanging falls. Bombs, wild bubbles and stone bubbles appear in later levels. Clear every colored bubble before the ceiling reaches the red line.',
     colors: ['#3b6ea8', '#1a2a44'], kind: 'solo', modes: [],
+    options: [
+      { id: 'guide', label: 'Aim guide', hint: 'Dotted line that follows your shot, bounces included', type: 'toggle', default: true },
+      { id: 'landing', label: 'Landing marker', hint: 'Dashed ring where the bubble will stick', type: 'toggle', default: true },
+      { id: 'patience', label: 'Ceiling drops after', hint: 'How many misses in a row before the ceiling comes down', type: 'select', choices: [{ v: -2, label: 'Sooner' }, { v: 0, label: 'Normal' }, { v: 2, label: 'Later' }, { v: 4, label: 'Much later' }], default: 0 },
+      { id: 'swap', label: 'Swap bubbles', hint: 'Allow switching the loaded bubble with the next one', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { W, H, SX, SY, R, RH, COLS, DEAD, LEVELS, create, step, fire, swap, trace, bot, nb, cols, px, py, floating, group, colored, resolve, dropRow, params, snap }
   });

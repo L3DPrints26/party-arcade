@@ -86,7 +86,7 @@ function init(players, opts) {
     const me = players.findIndex(p => !p.bot);
     return { mode: 'solo', turn: me, breaker: me, setter: 1 - me, phase: 'guess', lvl: 0, cfg: { len: 4, colors: 6, rep: true, max: 10 }, secret: null, rows: [], par: 0, status: 'idle', round: 1, scores: [0, 0], used: 0 };
   }
-  const pre = PRESETS[opts.preset] || PRESETS.classic, cfg = { len: pre.len, colors: pre.colors, rep: opts.rep !== false, max: pre.max };
+  const pre = PRESETS[opts.preset] || PRESETS.classic, cfg = { len: pre.len, colors: pre.colors, rep: opts.rep !== false, max: Math.max(6, Math.min(14, pre.max + (opts.guesses === 'more' ? 4 : opts.guesses === 'fewer' ? -3 : 0))) };
   return { mode: 'duel', turn: 0, setter: 0, breaker: 1, phase: 'set', cfg, secret: null, rows: [], round: 1, scores: [0, 0], status: 'play' };
 }
 function action(s, p, a) {
@@ -197,7 +197,7 @@ const CSS = `
 `;
 
 function mount(el, ctx) {
-  const A = window.Arcade, K = A.kit;
+  const A = window.Arcade, K = A.kit, O = ctx.opts || {};
   const mk = (cls, tag) => { const e = document.createElement(tag || 'div'); e.className = cls; return e; };
   const root = mk('g-mastermind'), mapPane = mk('pane'), playPane = mk('pane');
   el.append(root); root.append(mapPane, playPane);
@@ -214,7 +214,7 @@ function mount(el, ctx) {
   function closeReport() { clearTimeout(timer); if (report) { report.close(); report = null; } kit.root.style.bottom = ''; }
   function peg(c, cls) {
     const b = mk('cb-peg' + (c == null ? ' empty' : '') + (cls ? ' ' + cls : ''), 'button'); b.type = 'button';
-    if (c != null) { b.style.background = PAL[c]; b.innerHTML = '<svg viewBox="0 0 24 24">' + GLYPH[c] + '</svg>'; }
+    if (c != null) { b.style.background = PAL[c]; if (O.shapes !== false) b.innerHTML = '<svg viewBox="0 0 24 24">' + GLYPH[c] + '</svg>'; }
     return b;
   }
   function fbEl(r, len) {
@@ -284,7 +284,7 @@ function mount(el, ctx) {
     popAt = -1;
     [...pal.children].forEach((b, c) => { b.disabled = !mine || (!st.cfg.rep && cur.includes(c)); });
     // stats, note, buttons
-    if (solo()) kit.stats([['Level', st.lvl], ['Guesses', st.rows.length + ' of ' + max], ['Par', st.par]]);
+    if (solo()) kit.stats([['Level', st.lvl], ['Guesses', st.rows.length + ' of ' + max]].concat(O.par === false ? [] : [['Par', st.par]]));
     else kit.stats([['Round', st.round + ' of 2'], [nm(0), st.scores[0] || '-'], [nm(1), st.scores[1] || '-']]);
     let note = '';
     if (solo()) note = st.status === 'lost' ? 'Out of guesses. The code is shown above.' : st.status === 'won' ? '' : 'Black peg: right color, right place. White: right color, wrong place.';
@@ -295,7 +295,7 @@ function mount(el, ctx) {
     const bt = [];
     if (solo()) {
       bt.push({ label: 'Levels', onClick: () => { inLevels = true; closeReport(); if (ls) ls.refresh(); render(); } });
-      if (st.status === 'play') bt.push({ label: 'Undo', disabled: !st.rows.length, onClick: undo }, { label: 'Hint', onClick: hint }, { label: 'Clear', disabled: !cur.length, onClick: () => { cur = []; selSlot = -1; render(); } }, { label: 'Guess', primary: true, disabled: !full(), onClick: submit });
+      if (st.status === 'play') { if (O.undo !== false) bt.push({ label: 'Undo', disabled: !st.rows.length, onClick: undo }); if (O.hints !== false) bt.push({ label: 'Hint', onClick: hint }); bt.push({ label: 'Clear', disabled: !cur.length, onClick: () => { cur = []; selSlot = -1; render(); } }, { label: 'Guess', primary: true, disabled: !full(), onClick: submit }); }
       else bt.push({ label: 'Retry', onClick: () => ctx.send({ k: 'lvl', n: st.lvl }) });
     } else if (st.phase === 'set' || st.phase === 'guess') {
       if (mine) bt.push({ label: 'Clear', disabled: !cur.length, onClick: () => { cur = []; selSlot = -1; render(); } }, { label: setting ? 'Lock code' : 'Guess', primary: true, disabled: !full(), onClick: submit });
@@ -324,7 +324,7 @@ function mount(el, ctx) {
   const sw = [];
   function buildPal() {
     pal.textContent = ''; const n = st.cfg.colors;
-    for (let c = 0; c < n; c++) { const b = mk('cb-sw', 'button'); b.type = 'button'; b.style.background = PAL[c]; b.setAttribute('aria-label', 'Color ' + (c + 1)); b.innerHTML = '<svg viewBox="0 0 24 24">' + GLYPH[c] + '</svg>'; b.onclick = () => fill(c); pal.append(b); }
+    for (let c = 0; c < n; c++) { const b = mk('cb-sw', 'button'); b.type = 'button'; b.style.background = PAL[c]; b.setAttribute('aria-label', 'Color ' + (c + 1)); if (O.shapes !== false) b.innerHTML = '<svg viewBox="0 0 24 24">' + GLYPH[c] + '</svg>'; b.onclick = () => fill(c); pal.append(b); }
   }
   ctx.onState((s, prev) => {
     const first = !st; st = s;
@@ -350,7 +350,12 @@ const SPEC = {
   colors: ['#8a6a4a', '#3d2c1b'], players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
   options: [
     { id: 'preset', label: 'Code size', hint: 'For two players: pegs, colors and guesses', type: 'select', choices: [{ v: 'easy', label: '3 pegs, 5 colors' }, { v: 'classic', label: '4 pegs, 6 colors' }, { v: 'hard', label: '5 pegs, 7 colors' }], default: 'classic' },
-    { id: 'rep', label: 'Repeated colors', hint: 'Allow the same color twice in a code', type: 'toggle', default: true }
+    { id: 'rep', label: 'Repeated colors', hint: 'Allow the same color twice in a code', type: 'toggle', default: true },
+    { id: 'guesses', label: 'Guesses allowed', hint: 'For two players: how many rows the breaker gets', type: 'select', choices: [{ v: 'fewer', label: 'Fewer' }, { v: 'standard', label: 'Standard' }, { v: 'more', label: 'More' }], default: 'standard' },
+    { id: 'shapes', label: 'Shapes on pegs', hint: 'A shape on every color so they are easy to tell apart', type: 'toggle', default: true },
+    { id: 'hints', label: 'Hint button', hint: 'Against the computer: fills a guess that fits the clues. Costs stars', type: 'toggle', default: true },
+    { id: 'undo', label: 'Undo button', hint: 'Against the computer: take back your last guess', type: 'toggle', default: true },
+    { id: 'par', label: 'Show par guesses', hint: 'Against the computer: the guess count needed for three stars', type: 'toggle', default: true }
   ],
   cover() {
     const rows = [[0, 1, 2, 1], [3, 0, 1, 2], [1, 2, 0, 3]], fb = [[2, 1], [1, 2], [4, 0]];

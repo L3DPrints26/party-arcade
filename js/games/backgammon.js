@@ -259,7 +259,7 @@
     const i0 = G.init, a0 = G.action;
     G.init = function(players, opts){
       const s = i0.call(this, players, opts);
-      if (players.length === 2 && players.filter(q => q.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
+      if (!(opts && opts.undo === false) && players.length === 2 && players.filter(q => q.bot).length === 1) { s.hu = players[0].bot ? 1 : 0; s.un = []; }
       return s;
     };
     G.action = function(s, p, a){
@@ -288,7 +288,7 @@
     wrap.className = 'g-backgammon'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
     const k = K.frame(wrap);
     let s = null, sel = null, anims = [], raf = 0, rolling = 0;
-    const flip = () => ctx.me === 1;
+    const O = ctx.opts || {}, flip = () => ctx.me === 1;
     const mine = () => !!s && !s.over && ctx.isMine(s.turn) && !(ctx.players[s.turn] && ctx.players[s.turn].bot);
     const RATIO = 14 / 11.8;
     // column and row of a point, in drawing space (row 0 = top)
@@ -327,9 +327,9 @@
       g.fillStyle = '#d9cdb2'; g.fillRect(X(6), gm.oy, u, bh);
       g.fillStyle = '#e6dcc4'; g.fillRect(X(13), gm.oy, u, bh);
       g.strokeStyle = '#1a1a1a'; g.lineWidth = 2; g.strokeRect(X(0) + 1, gm.oy + 1, u * 14 - 2, bh - 2); g.beginPath(); g.moveTo(X(6), gm.oy); g.lineTo(X(6), gm.oy + bh); g.moveTo(X(7), gm.oy); g.lineTo(X(7), gm.oy + bh); g.moveTo(X(13), gm.oy); g.lineTo(X(13), gm.oy + bh); g.stroke();
-      const ds = dests(), destSet = new Map(ds.map(m => [m.to, m]));
-      const lastPts = new Set(); if (s.last && s.last.moves) s.last.moves.forEach(m => { if (m.from >= 0) lastPts.add(m.from); if (m.to >= 0) lastPts.add(m.to); });
-      const legalAll = mine() ? legal(s) : [], movable = new Set(legalAll.map(m => m.from));
+      const ds = O.hints === false ? [] : dests(), destSet = new Map(ds.map(m => [m.to, m]));
+      const lastPts = new Set(); if (O.lastmark === true && s.last && s.last.moves) s.last.moves.forEach(m => { if (m.from >= 0) lastPts.add(m.from); if (m.to >= 0) lastPts.add(m.to); });
+      const legalAll = mine() ? legal(s) : [], movable = new Set(O.hints === false ? [] : legalAll.map(m => m.from));
       for (let i = 0; i < 24; i++) {
         const sl = slot(i), x = X(sl.col), top = sl.row === 0, y0 = top ? gm.oy : gm.oy + bh, y1 = top ? gm.oy + 5 * u : gm.oy + bh - 5 * u;
         g.fillStyle = (i % 2) ? '#c8b98f' : '#a6966b';
@@ -476,7 +476,7 @@
         }
         if (next.offer || (l && l.note)) ctx.sfx('tap');
       }
-      k.stats([['White pips', pips(s, 0)], ['Black pips', pips(s, 1)], ['Off', s.off[0] + ' - ' + s.off[1]]].concat(s.cubeOn ? [['Cube', s.cube]] : []));
+      k.stats((O.pips === false ? [] : [['White pips', pips(s, 0)], ['Black pips', pips(s, 1)]]).concat([['Off', s.off[0] + ' - ' + s.off[1]]]).concat(s.cubeOn ? [['Cube', s.cube]] : []));
       note(); paintButtons(); c.redraw(); kick();
     });
     return { destroy(){ cancelAnimationFrame(raf); c.destroy(); k.destroy(); wrap.remove(); } };
@@ -487,7 +487,13 @@
     players: { min: 2, max: 2 }, modes: ['ai', 'local', 'party'],
     how: 'Roll two dice and move checkers by each number. White goes from point 24 down to 1, Black from 1 up to 24. A lone checker you land on is hit and must re-enter from the bar. Points with two or more checkers are blocked. Bring all fifteen home, then bear them off. First to bear off all wins.',
     colors: ['#8a6a3c', '#2a1d0e'],
-    options: [{ id: 'cube', label: 'Doubling cube', hint: 'Offer to double the stakes before you roll. The other side may take or pass', type: 'toggle', default: false }],
+    options: [
+      { id: 'cube', label: 'Doubling cube', hint: 'Offer to double the stakes before you roll. The other side may take or pass', type: 'toggle', default: false },
+      { id: 'hints', label: 'Legal move hints', hint: 'Ring the checkers you can move and light up where they can land', type: 'toggle', default: true },
+      { id: 'pips', label: 'Show pip counts', hint: 'Show how far each side still has to go', type: 'toggle', default: true },
+      { id: 'lastmark', label: 'Mark the last move', hint: 'Outline the points the last move used', type: 'toggle', default: false },
+      { id: 'undo', label: 'Allow undo vs computer', hint: 'Take back a move before you finish your turn', type: 'toggle', default: true }
+    ],
     cover(){
       const tri = (x, up, c) => `<path d="M${x} ${up ? 400 : 112}l36 ${up ? -230 : 230}l36 ${up ? 230 : -230}z" fill="${c}" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>`;
       let t = ''; for (let i = 0; i < 5; i++) { t += tri(48 + i * 84, true, i % 2 ? '#a6966b' : '#d8c9a3'); t += tri(48 + i * 84, false, i % 2 ? '#d8c9a3' : '#a6966b'); }

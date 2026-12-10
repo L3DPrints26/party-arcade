@@ -115,11 +115,15 @@
   }
 
   /* ---------- run ---------- */
-  function newRun(seed, hero, meta){
+  function newRun(seed, hero, meta, o){
+    o = o || {};
     const h = HEROES[hero] || HEROES.brick;
     const s = { seed: String(seed), rs: seedNum(seed) || 1, hero, floor: 1, turn: 0, over: 0, kills: 0, nid: 1, log: [], hist: [], cd: 0,
       meta: { items: (meta && meta.items) || [] },
       p: { x: 0, y: 0, hp: h.hp, mx: h.hp, atk: h.atk, arm: h.arm, sh: 0, inv: [] } };
+    const extra = [0, 3, 6].includes(+o.extraHp) ? +o.extraHp : 0;
+    s.p.hp += extra; s.p.mx += extra;
+    if (o.potion) s.p.inv.push('potion');
     fill(s); s.hist.push(s.p.hp);
     return s;
   }
@@ -380,7 +384,7 @@
 
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
-    let k = null, cv = null, s = null, raf = 0, last = 0, rep = null, invEl = null, overlay = ctx.save.get('danger', true), ghosts = {}, floats = [], shake = 0, walk = null, walkT = 0, flash = [], unkeys = null, key = '';
+    let k = null, cv = null, s = null, raf = 0, last = 0, rep = null, invEl = null, overlay = (ctx.opts || {}).danger !== false, ghosts = {}, floats = [], shake = 0, walk = null, walkT = 0, flash = [], unkeys = null, key = '';
     const how = A.ui.howTo(el, { title: 'Dungeon Squares', key: 'dungeon-squares', steps: ['Tap a square next to you to step or attack. Tap farther away to walk there. Diagonals work.', 'Every monster moves by its own rule. Red shading shows where something will hit you next turn, so stand outside it.', 'Pick up items by walking over them. Tap an item slot to use it. Find the stairs to go down. Eight floors.', 'If you fall, the run is over. Deeper runs unlock new heroes and items.'] });
     const getMeta = () => ctx.save.get('meta', { best: 0, runs: 0, wins: 0, heroes: ['brick'], items: [] });
 
@@ -406,11 +410,13 @@
         const t = document.createElement('div'); const bb = document.createElement('b'); bb.textContent = 'Continue run'; const sp = document.createElement('span'); sp.textContent = HEROES[run.hero].name + ', floor ' + run.floor + ', ' + run.p.hp + ' health';
         t.append(bb, sp); b.append(t); b.onclick = () => { ctx.sfx('tap'); begin(run); }; box.append(b);
       }
+      const OP = ctx.opts || {};
       for (const [id, d] of Object.entries(HEROES)) {
+        if (HEROES[OP.hero] && meta.heroes.includes(OP.hero) && OP.hero !== id) continue;
         const ok = meta.heroes.includes(id), b = document.createElement('button'); b.type = 'button'; b.className = 'ds-h' + (ok ? '' : ' lock');
         b.append(heroIcon(id, 46)); const t = document.createElement('div'); const bb = document.createElement('b'); bb.textContent = d.name; const sp = document.createElement('span'); sp.textContent = ok ? d.hp + ' health, ' + d.atk + ' attack. ' + d.info : 'Locked. ' + d.need[2] + ' to unlock.';
         t.append(bb, sp); b.append(t);
-        if (ok) b.onclick = () => { ctx.sfx('tap'); const sd = inp.value.trim() || String(Math.floor(Math.random() * 1e6)); ctx.save.set('seed', inp.value.trim()); ctx.save.set('run', null); begin(newRun(sd, id, meta)); };
+        if (ok) b.onclick = () => { ctx.sfx('tap'); const sd = inp.value.trim() || String(Math.floor(Math.random() * 1e6)); ctx.save.set('seed', inp.value.trim()); ctx.save.set('run', null); begin(newRun(sd, id, meta, OP)); };
         box.append(b);
       }
       box.append(seed);
@@ -497,7 +503,7 @@
         else b.textContent = 'Empty';
         invEl.append(b);
       }
-      const btns = [{ label: 'Wait', onClick: () => go({ k: 'wait' }) }, { label: overlay ? 'Danger: on' : 'Danger: off', on: overlay, onClick: () => { overlay = !overlay; ctx.save.set('danger', overlay); info(true); cv.redraw(); } }, { label: 'Help', onClick: () => how.show() }];
+      const btns = [{ label: 'Wait', onClick: () => go({ k: 'wait' }) }, { label: overlay ? 'Danger: on' : 'Danger: off', on: overlay, onClick: () => { overlay = !overlay; info(true); cv.redraw(); } }, { label: 'Help', onClick: () => how.show() }];
       if (s.hero === 'orb') btns.unshift({ label: s.cd ? 'Shot ' + s.cd : 'Shot ready', disabled: true });
       k.buttons(btns);
     }
@@ -576,6 +582,12 @@
     id: 'dungeon-squares', title: 'Dungeon Squares', tagline: 'Eight floors. One life.', cat: 'arcade',
     how: 'Step through eight floors of a small dungeon where every monster moves by its own rule. Shaded squares show where you would be hit. Collect items, find the stairs, and beat the two bosses. Dying is permanent, but deeper runs unlock new heroes and items.',
     colors: ['#55524b', '#1a1a1a'], kind: 'solo', modes: [],
+    options: [
+      { id: 'hero', label: 'Hero', hint: 'Pick now, or choose at the start of each run (locked heroes are still asked for)', type: 'select', choices: [{ v: 'ask', label: 'Choose each run' }, { v: 'brick', label: 'Brick' }, { v: 'dart', label: 'Dart' }, { v: 'orb', label: 'Orb' }], default: 'ask' },
+      { id: 'danger', label: 'Show danger squares', hint: 'Red shading on squares a monster can hit next turn', type: 'toggle', default: true },
+      { id: 'extraHp', label: 'Extra health', hint: 'Added to your hero for new runs', type: 'select', choices: [{ v: 0, label: 'None' }, { v: 3, label: '+3' }, { v: 6, label: '+6' }], default: 0 },
+      { id: 'potion', label: 'Start with a potion', hint: 'One free potion in your pack', type: 'toggle', default: false }
+    ],
     cover, mount,
     sim: { W, H, FLOORS, MON, ITEMS, HEROES, newRun, step, actions, threats, reach, bfs, result, settle, monAt, passable, clearLine, seedNum, inb, D4, D8, BASE_POOL, UNLOCK_ITEMS }
   });

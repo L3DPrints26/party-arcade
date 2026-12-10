@@ -454,7 +454,7 @@
     how: 'Tap to hop forward and swipe to move sideways or back. Dodge cars and trains, ride logs over the water, and race friends to the line.',
     colors: ['#4d8a5c', '#24432d'], kind: 'realtime', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
     campaignLabel: 'Endless run', campaign: mountSolo, campaignOptions: false,
-    options: [{ id: 'goal', label: 'Race to row', type: 'select', choices: [{ v: 30, label: '30' }, { v: 60, label: '60' }, { v: 120, label: '120' }], default: 60 }],
+    options: [{ id: 'goal', label: 'Race to row', hint: 'How far you have to hop to win.', type: 'select', choices: [{ v: 15, label: '15' }, { v: 30, label: '30' }, { v: 60, label: '60' }, { v: 120, label: '120' }], default: 60 }],
     init, action, tick, ai, result, cover, mount: mountRace,
     sim: { W, create, lane, movers, train, danger }
   });

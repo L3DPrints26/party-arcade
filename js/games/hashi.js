@@ -252,7 +252,7 @@ function mountShell(el, ctx, G) {
   const root = mk('g-' + id), mapPane = mk('pane'), playPane = mk('pane');
   root.append(mapPane, playPane); el.append(root); playPane.hidden = true;
   const kit = K.frame(playPane);
-  const S = { ctx, G, pz: null, st: null, hint: null, done: false, doneT: 0, pops: new Map(), level: 0, which: null, col: K.colors, w: 0, h: 0 };
+  const O = ctx.opts || {}, S = { ctx, G, O, pz: null, st: null, hint: null, done: false, doneT: 0, pops: new Map(), level: 0, which: null, col: K.colors, w: 0, h: 0 };
   let history = [], seconds = 0, hints = 0, raf = 0, alive = true, report = null, timer = 0, help = null, maker = 0;
   const ls = A.ui.levelSelect(mapPane, { count: G.count, pack: G.per, packs: G.packs, save: ctx.save, title: G.title, onPick: l => start(l) });
   const dailyRow = mk('pz-daily');
@@ -273,14 +273,14 @@ function mountShell(el, ctx, G) {
   const clock = setInterval(() => { if (S.pz && S.which != null && !S.done && !document.hidden) { seconds++; stats(); if (seconds % 5 === 0) persist(); } }, 1000);
   function stats() {
     if (!S.pz || !S.st) return;
-    kit.stats([S.which === 'daily' ? ['Puzzle', 'Daily'] : ['Level', S.level]].concat(G.stats(S.pz, S.st), [['Time', fmtTime(seconds)]]));
+    kit.stats([S.which === 'daily' ? ['Puzzle', 'Daily'] : ['Level', S.level]].concat(G.stats(S.pz, S.st), O.timer === false ? [] : [['Time', fmtTime(seconds)]]));
   }
   const persist = () => { if (S.pz && S.which != null && !S.done) ctx.save.set('play', { id: S.which, sig: hashStr(JSON.stringify(S.pz)), st: S.st, seconds, hints }); };
   function buttons() {
     if (S.done) return;
     kit.buttons([
-      { label: 'Undo', disabled: !history.length, onClick: undo },
-      { label: 'Hint', onClick: giveHint }
+      ...(O.undo === false ? [] : [{ label: 'Undo', disabled: !history.length, onClick: undo }]),
+      ...(O.hints === false ? [] : [{ label: 'Hint', onClick: giveHint }])
     ].concat(G.buttons ? G.buttons(S, () => { buttons(); kick(); }) : [], [
       { label: 'Clear', disabled: JSON.stringify(S.st) === JSON.stringify(G.fresh(S.pz)), onClick: () => { snap(); S.st = G.fresh(S.pz); changed(); } },
       { label: 'Levels', onClick: leave }
@@ -308,13 +308,13 @@ function mountShell(el, ctx, G) {
   }
   function leave() { persist(); closeReport(); clearTimeout(maker); S.which = null; playPane.hidden = true; mapPane.hidden = false; ls.refresh(); paintDaily(); }
   function snap() { history.push(JSON.stringify(S.st)); if (history.length > 300) history.shift(); }
-  function undo() { if (S.done || !history.length) return; S.st = JSON.parse(history.pop()); changed(true); }
+  function undo() { if (S.done || !history.length || O.undo === false) return; S.st = JSON.parse(history.pop()); changed(true); }
   function changed(noCheck) {
     S.hint = null; kit.note(''); stats(); buttons(); persist(); kick();
     if (!noCheck || true) { if (G.solved(S.pz, S.st)) finish(); }
   }
   function giveHint() {
-    if (S.done || !S.pz) return;
+    if (S.done || !S.pz || O.hints === false) return;
     const h = G.hint(S.pz, S.st);
     if (!h) return;
     S.hint = h; hints++; S.hintT = performance.now();
@@ -393,7 +393,7 @@ const GAME = {
     g.fillStyle = 'rgba(26,26,26,.13)';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { g.beginPath(); g.arc(cx(c), cy(r), 1.5, 0, 7); g.fill(); }
     // the places a selected island can reach
-    if (ui.sel >= 0) {
+    if (S.O.reach !== false && ui.sel >= 0) {
       g.strokeStyle = 'rgba(26,26,26,.4)'; g.lineWidth = 1.5; g.setLineDash([4, 4]);
       G.inc[ui.sel].forEach(i => { const e = G.edges[i], a = pz.isl[e.a], b = pz.isl[e.b]; g.beginPath(); g.moveTo(cx(a[1]), cy(a[0])); g.lineTo(cx(b[1]), cy(b[0])); g.stroke(); });
       g.setLineDash([]);
@@ -405,7 +405,7 @@ const GAME = {
       const x1 = cx(a[1]), y1 = cy(a[0]), x2 = cx(b[1]), y2 = cy(b[0]), mx = (x1 + x2) / 2, my = (y1 + y2) / 2, grow = k ? q : 1;
       if (hl) { g.strokeStyle = col.yellow; g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.lineCap = 'butt'; }
       if (!k) return;
-      g.strokeStyle = e.cross.some(j => st.b[j] > 0) ? col.red : col.ink; g.lineWidth = 2.6;
+      g.strokeStyle = S.O.mistakes !== false && e.cross.some(j => st.b[j] > 0) ? col.red : col.ink; g.lineWidth = 2.6;
       const off = k === 2 ? 3.5 : 0;
       for (const o of k === 2 ? [-off, off] : [0]) {
         const ox = e.h ? 0 : o, oy = e.h ? o : 0;
@@ -423,7 +423,7 @@ const GAME = {
     // islands
     pz.isl.forEach(([r, c, num], i) => {
       let sc = 1; if (S.done) { const d = (now - S.doneT - (r + c) * 35) / 220; if (d > 0 && d < 1) sc = 1 + Math.sin(d * Math.PI) * .18; }
-      const full = need[i] === 0, over = need[i] < 0, inHint = S.hint && S.hint.isl.includes(i);
+      const full = need[i] === 0, over = S.O.mistakes !== false && need[i] < 0, inHint = S.hint && S.hint.isl.includes(i);
       g.fillStyle = i === ui.sel ? '#f3e7bd' : inHint ? '#f6e3a4' : over ? '#f3d2cb' : full ? '#e6e0d1' : '#fff';
       g.strokeStyle = over ? col.red : col.ink; g.lineWidth = i === ui.sel ? 3 : 2;
       g.beginPath(); g.arc(cx(c), cy(r), R * sc, 0, 7); g.fill(); g.stroke();
@@ -485,6 +485,12 @@ const SPEC = {
   id: 'hashi', title: 'Bridges', tagline: 'Connect every island', cat: 'puzzle', kind: 'solo',
   how: 'Link the numbered islands with straight bridges. Each number is how many bridges touch it, bridges never cross, and everything ends up connected. 120 levels and a daily puzzle.',
   colors: ['#3b6ea8', '#1b3556'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'mistakes', label: 'Show mistakes', hint: 'Mark clashes in red as you go. Turn off for a harder solve', type: 'toggle', default: true },    { id: 'reach', label: 'Show reachable bridges', hint: 'Dashed lines show where a selected island can connect', type: 'toggle', default: true },
+    { id: 'hints', label: 'Hint button', hint: 'Show a Hint button that points at a safe next step. Using hints costs a star', type: 'toggle', default: true },
+    { id: 'undo', label: 'Undo button', hint: 'Allow taking back moves', type: 'toggle', default: true },
+    { id: 'timer', label: 'Show timer', hint: 'Show the clock while you solve', type: 'toggle', default: true }
+  ],
   cover() {
     const isl = [[0, 0, 3], [0, 3, 2], [1, 1, 4], [3, 0, 2], [3, 3, 3], [2, 2, 3]];
     const P = (r, c) => [96 + c * 100 + 8, 96 + r * 100 + 8];

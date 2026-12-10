@@ -171,24 +171,21 @@ function mount(el, ctx) {
   const mk = cls => { const e = document.createElement('div'); e.className = cls; el.append(e); return e; };
   const root = mk('g-tangram'), mapPane = document.createElement('div'), playPane = document.createElement('div');
   mapPane.className = playPane.className = 'pane'; root.append(mapPane, playPane); playPane.hidden = true;
-  const kit = K.frame(playPane);
+  const kit = K.frame(playPane), O = ctx.opts || {};
   let level = 0, L = null, ps = [], hist = [], hints = 0, undos = 0, sel = -1, drag = null, ghost = null, anim = {}, raf = 0, alive = true, done = false, report = null, timer = 0, began = 0, help = null, lay = null;
   const ls = A.ui.levelSelect(mapPane, { count: COUNT, pack: PER, packs: PACKS, save: ctx.save, title: 'Tangram', onPick: l => start(l) });
 
   function persist() { if (level && !done) ctx.save.set('play', { level, ps: ps.map(p => ({ id: p.id, x: p.x, y: p.y, r: p.r, f: p.f })), hints }); }
   const silOf = () => L.sol;
   function ui() {
-    kit.stats([['Level', level], ['Pieces', L.ids.length], ['Hints', hints]]);
+    kit.stats([['Level', level], ['Pieces', L.ids.length]].concat(O.hints === false ? [] : [['Hints', hints]]));
     kit.note(done ? '' : 'Drag pieces into the shape. Tap a piece to turn it.');
     if (done) return;
     const isP = sel >= 0 && ps[sel] && ps[sel].t === 'P';
-    kit.buttons([
-      { label: 'Levels', onClick: leave },
-      { label: 'Undo', disabled: !hist.length, onClick: undo },
-      { label: 'Hint', onClick: hint1 },
-      { label: 'Flip', disabled: !isP, onClick: flip },
-      { label: 'Restart', onClick: () => start(level, true) }
-    ]);
+    kit.buttons([{ label: 'Levels', onClick: leave }]
+      .concat(O.undo === false ? [] : [{ label: 'Undo', disabled: !hist.length, onClick: undo }])
+      .concat(O.hints === false ? [] : [{ label: 'Hint', onClick: hint1 }])
+      .concat([{ label: 'Flip', disabled: !isP, onClick: flip }, { label: 'Restart', onClick: () => start(level, true) }]));
   }
   function closeReport() { clearTimeout(timer); if (report) { report.close(); report = null; } kit.root.style.bottom = ''; }
   function layout(w, h) {
@@ -262,7 +259,7 @@ function mount(el, ctx) {
     g.lineJoin = 'round';
     g.strokeStyle = col.ink; g.lineWidth = 5; sil.forEach(p => { path(verts(p)); g.stroke(); });
     g.fillStyle = g.strokeStyle = '#d9d4c8'; g.lineWidth = 4; sil.forEach(p => { path(verts(p)); g.fill(); g.stroke(); });
-    if (L.guides) { g.strokeStyle = '#a9a291'; g.lineWidth = 1.5; g.setLineDash([5, 4]); sil.forEach(p => { path(verts(p)); g.stroke(); }); g.setLineDash([]); }
+    if (O.guides === 'always' || (O.guides !== 'never' && L.guides)) { g.strokeStyle = '#a9a291'; g.lineWidth = 1.5; g.setLineDash([5, 4]); sil.forEach(p => { path(verts(p)); g.stroke(); }); g.setLineDash([]); }
     if (ghost && now - ghost.t < 1400) { path(ghost.poly); g.strokeStyle = col.red; g.lineWidth = 3.5; g.stroke(); }
     // pieces, the one being held on top
     const order = ps.map((_, i) => i).sort((a, b) => (a === (drag && drag.i) ? 1 : 0) - (b === (drag && drag.i) ? 1 : 0));
@@ -306,7 +303,7 @@ function mount(el, ctx) {
     if (!drag) return; const d = drag, p = ps[d.i]; drag = null;
     if (!d.moved) { hist.push({ i: d.i, p: d.from }); p.r = (p.r + 1) & 7; anim[d.i] = performance.now(); ctx.sfx('tap'); after(); return; }
     hist.push({ i: d.i, p: d.from });
-    const sn = snap(silOf(), ps, d.i, .5);
+    const sn = snap(silOf(), ps, d.i, O.snap === 'strong' ? .9 : .5);
     if (sn) { Object.assign(p, sn); ctx.sfx('place'); } else ctx.sfx('tick');
     anim[d.i] = performance.now(); after();
   }
@@ -315,7 +312,7 @@ function mount(el, ctx) {
   const unkey = K.keys((k, dn) => {
     if (!dn || !level || done) return;
     if ((k === 'r' || k === ' ') && sel >= 0) { push(sel); ps[sel].r = (ps[sel].r + 1) & 7; anim[sel] = performance.now(); after(); }
-    else if (k === 'f') flip(); else if (k === 'u' || k === 'z') undo(); else if (k === 'h') hint1();
+    else if (k === 'f') flip(); else if ((k === 'u' || k === 'z') && O.undo !== false) undo(); else if (k === 'h' && O.hints !== false) hint1();
   });
   return { destroy() { alive = false; cancelAnimationFrame(raf); clearTimeout(timer); unkey(); cv.destroy(); help && help.close(); ls.destroy(); root.remove(); } };
 }
@@ -324,6 +321,12 @@ const SPEC = {
   id: 'tangram', title: 'Tangram', tagline: 'Fill the shape with seven pieces', cat: 'puzzle', kind: 'solo', look: 'paper',
   how: 'Drag the flat pieces into the grey silhouette until it is filled with nothing overlapping. Tap a piece to turn it. 70 silhouettes, from three pieces up to the full set of seven, each built from the pieces so it can always be filled.',
   colors: ['#d67d2c', '#6b3a0e'], players: { min: 1, max: 1 }, modes: [],
+  options: [
+    { id: 'guides', label: 'Guide lines', hint: 'Dashed lines inside the shape that show where each piece goes. Per level follows the level', type: 'select', choices: [{ v: 'level', label: 'Per level' }, { v: 'always', label: 'Always' }, { v: 'never', label: 'Never' }], default: 'level' },
+    { id: 'snap', label: 'Snap to corners', hint: 'How far a piece jumps to a nearby corner when you let go', type: 'select', choices: [{ v: 'normal', label: 'Normal' }, { v: 'strong', label: 'Strong' }], default: 'normal' },
+    { id: 'hints', label: 'Hint button', hint: 'Places one piece for you. Using it costs stars', type: 'toggle', default: true },
+    { id: 'undo', label: 'Undo button', hint: 'Take back a move', type: 'toggle', default: true }
+  ],
   cover() {
     // level 66: the seven pieces filling an arrow
     const D = [[[4, 2.828], [4, 6.828], [0, 2.828]], [[5.414, 8.243], [5.414, 4.243], [9.414, 8.243]], [[0, 2.828], [2.828, 0], [2.828, 2.828]], [[8, 9.657], [6.586, 8.243], [9.414, 8.243]],

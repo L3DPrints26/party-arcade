@@ -361,7 +361,7 @@
       pad.innerHTML = '<div class="sq-stick"><i class="l"></i><i class="r"></i><i class="u"></i><i class="d"></i></div><div class="sq-acts"><div class="sq-act dash">Dash</div><div class="sq-act jump">Jump</div></div>';
       k.root.insertBefore(pad, k.root.querySelector('.kit-controls'));
       const stick = pad.querySelector('.sq-stick'), bDash = pad.querySelector('.dash'), bJump = pad.querySelector('.jump');
-      const touchy = matchMedia('(pointer:coarse)').matches;
+      const O = ctx.opts || {}, touchy = O.pad === 'on' ? true : O.pad === 'off' ? false : matchMedia('(pointer:coarse)').matches;
       if (touchy) k.root.classList.add('touch');
       if (!lv.dash) bDash.classList.add('dim');
 
@@ -377,7 +377,7 @@
         k.stats([['Level', num], ['Time', fmt(s.t)], ['Best', bests[num] ? fmt(bests[num]) : '--'], ['Deaths', deaths]]);
       }
       const keysHint = touchy ? '' : num === 1 ? '  Arrows or A/D move, Space jumps.' : '';
-      k.note(lv.name + (lv.hint ? '. ' + lv.hint : '') + keysHint);
+      k.note(lv.name + (lv.hint && O.tips !== false ? '. ' + lv.hint : '') + keysHint);
       k.buttons([
         { label: 'Levels', onClick: openMap },
         { label: 'Restart', onClick: () => reset() }
@@ -499,7 +499,7 @@
       bJump.addEventListener('pointerdown', down('act')); bDash.addEventListener('pointerdown', down('act'));
       pad.addEventListener('pointermove', move); pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
       pad.addEventListener('contextmenu', e => e.preventDefault());
-      const firstTouch = e => { if (e.pointerType === 'touch') k.root.classList.add('touch'); };
+      const firstTouch = e => { if (e.pointerType === 'touch' && O.pad !== 'off') k.root.classList.add('touch'); };
       k.root.addEventListener('pointerdown', firstTouch);
 
       hud();
@@ -526,6 +526,10 @@
     id: 'square-jump', title: 'Square Jump', tagline: 'Tight jumps, one dash, 42 rooms', cat: 'arcade',
     how: 'Reach the green door. Jump, kick off walls and dash once in the air. Touching spikes or falling puts you straight back at the start of the room.',
     colors: ['#d67d2c', '#23262d'], kind: 'solo', players: { min: 1, max: 1 }, modes: [],
+    options: [
+      { id: 'tips', label: 'Room tips', hint: 'Shows a short tip under each room name.', type: 'toggle', default: true },
+      { id: 'pad', label: 'On-screen buttons', hint: 'Auto shows them on touch screens only.', type: 'select', choices: [{ v: 'auto', label: 'Auto' }, { v: 'on', label: 'Show' }, { v: 'off', label: 'Hide' }], default: 'auto' }
+    ],
     cover, mount, sim
   });
 })();

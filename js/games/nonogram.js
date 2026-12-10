@@ -229,6 +229,9 @@ function mount(el, ctx) {
   root.className = 'g-nonogram'; mapPane.className = playPane.className = 'pane';
   root.append(mapPane, playPane); el.append(root); playPane.hidden = true;
   const kit = K.frame(playPane);
+  const OPT = ctx.opts || {}, _kb = kit.buttons, _ks = kit.stats;
+  kit.buttons = l => _kb.call(kit, OPT.hints === false ? l.filter(b => b.label !== 'Check') : l);
+  kit.stats = l => _ks.call(kit, OPT.timer === false ? l.filter(x => x[0] !== 'Time') : l);
   let level = 0, pic = null, clues = null, marks = [], history = [], mode = 1, stroke = null, cursor = null, hover = null, done = false, doneT = 0, checks = 0, seconds = 0, pops = new Map(), wrong = null, raf = 0, alive = true, report = null, timer = 0, help = null;
   let G = { x: 0, y: 0, s: 20 };
 
@@ -252,7 +255,7 @@ function mount(el, ctx) {
   function closeReport() { clearTimeout(timer); if (report) { report.close(); report = null; } kit.root.style.bottom = ''; }
   function start(l, fresh) {
     closeReport();
-    level = l; pic = PICS[l - 1]; clues = cluesOf(pic.sol); done = false; history = []; stroke = null; cursor = null; wrong = null; pops.clear(); mode = 1;
+    level = l; pic = PICS[l - 1]; clues = cluesOf(pic.sol); done = false; history = []; stroke = null; cursor = null; wrong = null; pops.clear(); mode = OPT.tool === 'cross' ? 2 : 1;
     const saved = !fresh && ctx.save.get('play.' + l, null);
     const ok = saved && saved.marks && saved.marks.length === pic.n;
     marks = ok ? saved.marks : pic.sol.map(r => r.map(() => 0));
@@ -470,6 +473,11 @@ function mount(el, ctx) {
 const SPEC = {
   id: 'nonogram', title: 'Nonogram', tagline: 'Fill squares to find the picture', cat: 'puzzle', kind: 'solo',
   how: 'The numbers tell you the runs of filled squares in each row and column. Work them out to uncover a picture. No guessing needed.',
+  options: [
+    { id: 'tool', label: 'Starting tool', hint: 'Tap fills a square, or marks it with a cross. You can switch while playing.', type: 'select', choices: [{ v: 'fill', label: 'Fill' }, { v: 'cross', label: 'Cross' }], default: 'fill' },
+    { id: 'timer', label: 'Show timer', hint: 'Turn off to play without a clock in view.', type: 'toggle', default: true },
+    { id: 'hints', label: 'Check button', hint: 'Shows a button that checks your picture for mistakes.', type: 'toggle', default: true }
+  ],
   colors: ['#6f6b63', '#1a1a1a'], players: { min: 1, max: 1 }, modes: [],
   cover() {
     const rows = ['.#.#.', '#####', '#####', '.###.', '..#..'];

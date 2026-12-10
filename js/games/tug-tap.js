@@ -22,14 +22,14 @@
     else if (v === 'tug') s.g = { x: 0, lt: new Array(n).fill(-1), bad: z() };
     else if (v === 'balance') s.g = { b: z(), v: z(), o: z(), ph: z().map(() => Math.round(rnd(s) * 60) / 10) };
     else if (v === 'react') s.g = { sub: 0, st: 'wait', wt: 1.6 + rnd(s) * 2.6, gt: 0, lk: z(), rw: z(), w: -1, sh: 0 };
-    else { const nt = []; let t = 1.4; for (let i = 0; i < 10; i++) { nt.push(Math.round(t * 100) / 100); t += rnd(s) < .3 ? .3 : .6; } s.g = { nt, hm: nt.map(() => z()), sc: z() }; }
+    else { const nt = []; let t = 1.4; for (let i = 0; i < (s.beats || 10); i++) { nt.push(Math.round(t * 100) / 100); t += rnd(s) < .3 ? .3 : .6; } s.g = { nt, hm: nt.map(() => z()), sc: z() }; }
   }
   function init(players, opts){
     opts = opts || {};
     const n = players.length;
     let base = ['tug', 'balance', 'react', 'rhythm', 'race'].filter(v => v !== 'tug' || n !== 3);
     if (opts.games && opts.games !== 'mix') base = [opts.games === 'tug' && n === 3 ? 'race' : opts.games];
-    const s = { n, rounds: +opts.rounds || 5, ix: 0, rs: 99 + n * 13, order: base, sc: players.map(() => 0), hist: players.map(() => [0]), names: players.map((p, i) => p.name || NAMES[i]), v: '', t: 0, phase: 'count', cd: 0, win: [], g: {} };
+    const s = { goal: { short: 24, normal: GOAL, long: 48 }[opts.goal] || GOAL, beats: { few: 6, normal: 10, many: 16 }[opts.beats] || 10, alt: opts.alt !== false, wob: { calm: .6, normal: 1, wild: 1.5 }[opts.wobble] || 1, n, rounds: +opts.rounds || 5, ix: 0, rs: 99 + n * 13, order: base, sc: players.map(() => 0), hist: players.map(() => [0]), names: players.map((p, i) => p.name || NAMES[i]), v: '', t: 0, phase: 'count', cd: 0, win: [], g: {} };
     setGame(s);
     return s;
   }
@@ -44,7 +44,7 @@
     if (!a || a.k !== 'in' || s.phase !== 'play' || p < 0 || p >= s.n || (a.s !== 0 && a.s !== 1)) return null;
     const g = s.g, side = a.s;
     if (s.v === 'race' || s.v === 'tug') {
-      if (g.lt[p] === side) { g.bad[p]++; return s; }
+      if (s.alt !== false && g.lt[p] === side) { g.bad[p]++; return s; }
       g.lt[p] = side;
       if (s.v === 'race') g.pr[p]++; else g.x = Math.max(-1, Math.min(1, g.x + (team(p) === 0 ? -ROPE : ROPE)));
       return s;
@@ -73,13 +73,13 @@
     s.t += dt;
     const g = s.g;
     if (s.v === 'race') {
-      if (Math.max(...g.pr) >= GOAL || s.t >= TMAX.race) endGame(s, maxOf(g.pr));
+      if (Math.max(...g.pr) >= (s.goal || GOAL) || s.t >= TMAX.race) endGame(s, maxOf(g.pr));
     } else if (s.v === 'tug') {
       if (Math.abs(g.x) >= 1 || s.t >= TMAX.tug) { const w = g.x < -.001 ? 0 : g.x > .001 ? 1 : -1; endGame(s, w < 0 ? [] : s.sc.map((_, i) => i).filter(i => team(i) === w)); }
     } else if (s.v === 'balance') {
       for (let p = 0; p < s.n; p++) {
         if (g.o[p]) continue;
-        const wob = Math.sin(s.t * 1.3 + g.ph[p]) * .5 + Math.sin(s.t * 2.9 + g.ph[p] * 2) * .3, amp = .5 + .05 * s.t;
+        const wob = Math.sin(s.t * 1.3 + g.ph[p]) * .5 + Math.sin(s.t * 2.9 + g.ph[p] * 2) * .3, amp = (.5 + .05 * s.t) * (s.wob || 1);
         g.v[p] += (g.b[p] * 2.4 + wob * amp * 2.6) * dt; g.v[p] *= 1 - .4 * dt; g.b[p] += g.v[p] * dt;
         if (Math.abs(g.b[p]) >= 1) { g.b[p] = Math.sign(g.b[p]); g.o[p] = Math.max(.01, s.t); }
       }
@@ -199,7 +199,7 @@
       const sq = (x, y, c, z) => { g.fillStyle = c; g.fillRect(x - z / 2, y - z / 2, z, z); g.strokeStyle = '#1a1a1a'; g.lineWidth = 2.5; g.strokeRect(x - z / 2, y - z / 2, z, z); };
       if (s.v === 'race') {
         for (let p = 0; p < n; p++) {
-          const y = top + lane * p + lane / 2, sh = shake[p] > now ? Math.sin(now / 25) * 3 : 0, f = G.pr[p] / GOAL;
+          const y = top + lane * p + lane / 2, sh = shake[p] > now ? Math.sin(now / 25) * 3 : 0, f = G.pr[p] / (s.goal || GOAL);
           const z = 24 * U, bw = 20 * U; g.fillStyle = '#f1ede3'; g.fillRect(lx, y - bw / 2, lw, bw); g.fillStyle = COLORS[p]; g.globalAlpha = .35; g.fillRect(lx, y - bw / 2, lw * f, bw); g.globalAlpha = 1;
           g.strokeStyle = '#1a1a1a'; g.lineWidth = 2; g.strokeRect(lx, y - bw / 2, lw, bw); g.fillStyle = '#1a1a1a'; g.fillRect(lx + lw - 3, y - bw * .9, 3, bw * 1.8);
           sq(lx + z / 2 + (lw - z) * f + sh, y, COLORS[p], z);
@@ -300,6 +300,10 @@
     colors: ['#c4503e', '#4a1a12'], kind: 'realtime', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
     options: [
       { id: 'games', label: 'Games', type: 'select', choices: [{ v: 'mix', label: 'Mix of all' }, { v: 'tug', label: 'Tug of war' }, { v: 'balance', label: 'Balance' }, { v: 'react', label: 'Reaction' }, { v: 'rhythm', label: 'Rhythm' }, { v: 'race', label: 'Tap race' }], default: 'mix' },
+      { id: 'goal', label: 'Tap race length', hint: 'How many taps to reach the line', type: 'select', choices: [{ v: 'short', label: 'Short' }, { v: 'normal', label: 'Normal' }, { v: 'long', label: 'Long' }], default: 'normal' },
+      { id: 'alt', label: 'Must alternate sides', hint: 'In tug of war and tap race, tapping the same side twice does not count. Off lets you mash one side', type: 'toggle', default: true },
+      { id: 'wobble', label: 'Balance wobble', hint: 'How hard the balance game shakes', type: 'select', choices: [{ v: 'calm', label: 'Calm' }, { v: 'normal', label: 'Normal' }, { v: 'wild', label: 'Wild' }], default: 'normal' },
+      { id: 'beats', label: 'Rhythm blocks', hint: 'How many blocks come down the lane', type: 'select', choices: [{ v: 'few', label: 'Few' }, { v: 'normal', label: 'Normal' }, { v: 'many', label: 'Many' }], default: 'normal' },
       { id: 'rounds', label: 'Number of games', type: 'select', choices: [{ v: 3, label: '3' }, { v: 5, label: '5' }, { v: 7, label: '7' }, { v: 10, label: '10' }], default: 5 }
     ],
     init, action, tick, ai, result, cover, mount

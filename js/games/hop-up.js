@@ -12,7 +12,7 @@
   /* ---------- rules ---------- */
   function create(o){
     o = o || {};
-    const s = { seed: (o.seed || 1) | 0, tick: 0, over: false, cam: 0, pcam: 0, topY: 40, lastX: W / 2, plats: [], hazards: [], items: [], ev: [], hist: [], p: { x: W / 2, px: W / 2, y: 53, py: 53, vx: 0, vy: JUMP, boost: 0, sq: 0 }, max: 0, zone: 0, jumps: 0, springs: 0, rockets: 0, id: 1 };
+    const s = { plain: o.tricky === false, noHaz: o.hazards === false, gapK: o.gap === 1 ? .85 : 1, seed: (o.seed || 1) | 0, tick: 0, over: false, cam: 0, pcam: 0, topY: 40, lastX: W / 2, plats: [], hazards: [], items: [], ev: [], hist: [], p: { x: W / 2, px: W / 2, y: 53, py: 53, vx: 0, vy: JUMP, boost: 0, sq: 0 }, max: 0, zone: 0, jumps: 0, springs: 0, rockets: 0, id: 1 };
     s.plats.push({ id: s.id++, x: W / 2, px: W / 2, y: 40, w: W, t: 'n', life: 0, cx: W / 2, amp: 0, sp: 0, ph: 0 });
     fill(s);
     return s;
@@ -23,7 +23,7 @@
   }
   function addRow(s){
     const m = metres(s.topY), r = rand(s);
-    const gmax = Math.min(132, 88 + m / 18), gap = 52 + rand(s) * (gmax - 52);
+    const gmax = Math.min(132, 88 + m / 18), gap = (52 + rand(s) * (gmax - 52)) * (s.gapK || 1);
     const y = s.topY + gap, w = Math.max(44, Math.round(66 - m / 70));
     // next main platform is always reachable: close enough sideways to cross in one jump (screen edges wrap)
     let x = w / 2 + rand(s) * (W - w), tries = 0;
@@ -31,15 +31,15 @@
     if (wrapDx(x, s.lastX) > 170) x = s.lastX;
     let t = 'n', amp = 0;
     const pm = Math.min(.4, .04 + m / 1800), ps = Math.min(.09, .04 + m / 9000);
-    if (m > 60 && r < pm) { const a = 30 + Math.min(50, m / 40), cx = Math.max(a + w / 2, Math.min(W - a - w / 2, x)); if (wrapDx(cx, s.lastX) <= 120) { t = 'm'; amp = a; x = cx; } }
-    else if (r > 1 - ps) t = 's';
+    if (!s.plain && m > 60 && r < pm) { const a = 30 + Math.min(50, m / 40), cx = Math.max(a + w / 2, Math.min(W - a - w / 2, x)); if (wrapDx(cx, s.lastX) <= 120) { t = 'm'; amp = a; x = cx; } }
+    else if (!s.plain && r > 1 - ps) t = 's';
     s.plats.push({ id: s.id++, x, px: x, y, w, t, life: 0, cx: x, amp, sp: .018 + rand(s) * .02 + Math.min(.02, m / 8000), ph: rand(s) * 6.28 });
     // extras that are never the only way up
     if (m > 20 && rand(s) < Math.min(.4, .12 + m / 1500)) {
       const ey = s.topY + (y - s.topY) * (.3 + rand(s) * .4), ex = 30 + rand(s) * (W - 60);
-      if (wrapDx(ex, x) > 40 && wrapDx(ex, s.lastX) > 40) s.plats.push({ id: s.id++, x: ex, px: ex, y: ey, w: 50, t: m > 250 && rand(s) < .5 ? 'v' : 'c', life: 0, cx: ex, amp: 0, sp: 0, ph: 0 });
+      if (wrapDx(ex, x) > 40 && wrapDx(ex, s.lastX) > 40) s.plats.push({ id: s.id++, x: ex, px: ex, y: ey, w: 50, t: m > 250 && rand(s) < .5 && !s.plain ? 'v' : 'c', life: 0, cx: ex, amp: 0, sp: 0, ph: 0 });
     }
-    if (m > 300 && rand(s) < Math.min(.45, (m - 300) / 1800)) {
+    if (!s.noHaz && m > 300 && rand(s) < Math.min(.45, (m - 300) / 1800)) {
       const hy = s.topY + (y - s.topY) * (.35 + rand(s) * .3), ex = 30 + rand(s) * (W - 60);
       const lineX = s.lastX + (x - s.lastX) * ((hy - s.topY) / (y - s.topY));
       if (wrapDx(ex, lineX) > 95 && wrapDx(ex, x) > 95 && wrapDx(ex, s.lastX) > 95) s.hazards.push({ x: ex, y: hy, w: 40 });
@@ -114,10 +114,11 @@
     const A = window.Arcade, kit = A.kit;
     const k = kit.frame(el); k.root.classList.add('g-hop-up');
     const how = A.ui.howTo(el, { title: 'Hop Up', key: 'hop-up', steps: ['The square bounces by itself. Drag left and right anywhere on the screen to steer, or use the arrow keys.', 'Land on platforms from above. Blue ones slide, red ones break, dashed ones vanish, coils fling you up.', 'Leave one edge and you come back on the other side. Spiked bars end the run. Falling off the bottom does too.'] });
-    let s = create({ seed: (Date.now() & 0xffff) | 1 }), raf = 0, last = performance.now(), acc = 0, paused = false, rep = null, best = ctx.best.get() || 0, shown = '', al = 0, bits = [], word = null, keyDir = 0, pending = 0, lastX = null, sqv = 0;
+    const O = ctx.opts || {}, mk = () => create({ tricky: O.tricky, hazards: O.hazards, gap: O.gap == null ? 0 : +O.gap, seed: (Date.now() & 0xffff) | 1 }), SENS = [.9, 1.35, 1.9][O.steer == null ? 1 : +O.steer] || 1.35;
+    let s = mk(), raf = 0, last = performance.now(), acc = 0, paused = false, rep = null, best = ctx.best.get() || 0, shown = '', al = 0, bits = [], word = null, keyDir = 0, pending = 0, lastX = null, sqv = 0;
     const hud = () => { const key = metres(s.max) + ':' + best; if (key === shown) return; shown = key; k.stats([['Height', metres(s.max) + ' m'], ['Best', Math.max(best, metres(s.max)) + ' m']]); };
     const buttons = () => k.buttons([{ label: paused ? 'Resume' : 'Pause', onClick: () => { paused = !paused; buttons(); } }, { label: 'Restart', onClick: () => restart() }, { label: 'Help', onClick: () => how.show() }]);
-    function restart(){ if (rep) rep.close(); rep = null; s = create({ seed: (Date.now() & 0xffff) | 1 }); bits = []; word = null; paused = false; pending = 0; shown = ''; buttons(); hud(); }
+    function restart(){ if (rep) rep.close(); rep = null; s = mk(); bits = []; word = null; paused = false; pending = 0; shown = ''; buttons(); hud(); }
     function events(){
       for (const e of s.ev) {
         if (e.t === 'jump') ctx.sfx('tick');
@@ -176,7 +177,7 @@
       g.restore();
     }, W / H);
     cv.el.addEventListener('pointerdown', e => { e.preventDefault(); cv.el.setPointerCapture(e.pointerId); lastX = e.clientX; });
-    cv.el.addEventListener('pointermove', e => { if (lastX == null) return; pending += (e.clientX - lastX) * (W / cv.w) * 1.35; lastX = e.clientX; });
+    cv.el.addEventListener('pointermove', e => { if (lastX == null) return; pending += (e.clientX - lastX) * (W / cv.w) * SENS; lastX = e.clientX; });
     const up = () => { lastX = null; };
     cv.el.addEventListener('pointerup', up); cv.el.addEventListener('pointercancel', up);
     const unkeys = kit.keys((key, down) => {
@@ -223,6 +224,12 @@
     id: 'hop-up', title: 'Hop Up', tagline: 'Bounce. Steer. Climb.', cat: 'arcade',
     how: 'The square bounces on its own. Drag left and right anywhere to steer (or use the arrow keys) and land on platforms to keep climbing. Blue platforms slide, red ones break, dashed ones vanish, coils launch you, and spiked bars end the run.',
     colors: ['#e3b23c', '#5a4410'], kind: 'solo', modes: [],
+    options: [
+      { id: 'gap', label: 'Platform gaps', hint: 'Closer platforms make the climb forgiving', type: 'select', choices: [{ v: 0, label: 'Normal' }, { v: 1, label: 'Closer' }], default: 0 },
+      { id: 'steer', label: 'Drag steering', hint: 'How far the square moves when you drag', type: 'select', choices: [{ v: 0, label: 'Gentle' }, { v: 1, label: 'Normal' }, { v: 2, label: 'Quick' }], default: 1 },
+      { id: 'tricky', label: 'Tricky platforms', hint: 'Sliding, breaking and vanishing platforms. Off keeps them all solid', type: 'toggle', default: true },
+      { id: 'hazards', label: 'Spike hazards', hint: 'Hazards that appear high up', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { W, H, JUMP, SPRING, create, step, bot, metres, addRow, wrapDx, level }
   });

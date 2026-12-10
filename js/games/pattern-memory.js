@@ -21,7 +21,8 @@
 
   /* ---------- rules ---------- */
   // seconds between pattern items: starts slow and speeds up to a floor
-  const stepTime = len => Math.max(.3, .68 - len * .017);
+  const TUNE = { sp: 1, sound: true };       // set from the menu options in mount(); neutral by default
+  const stepTime = len => Math.max(.3, .68 - len * .017) * TUNE.sp;
   const flashTime = len => stepTime(len) * .62;
   function create(modeId, players, seed){
     const mode = modeOf(modeId), n = Math.max(1, Math.min(4, players | 0 || 1));
@@ -98,7 +99,7 @@
   function tone(freq, dur){
     try {
       const A = window.Arcade;
-      if (A && A.isMuted && A.isMuted()) return;
+      if (!TUNE.sound || (A && A.isMuted && A.isMuted())) return;
       ac = ac || new (window.AudioContext || window.webkitAudioContext)();
       if (ac.state === 'suspended') ac.resume();
       const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
@@ -122,6 +123,7 @@
       if (s.mode === 'colors' && v.phase !== 'input') fill = '#efeade';       // pads are blank while the pattern plays
       g.fillStyle = fill; g.strokeStyle = INK; g.lineWidth = lit ? 4 : 2.5;
       g.beginPath(); g.rect(r.x + shake, r.y, r.w, r.h); g.fill(); g.stroke();
+      if (v.labels && (s.mode === 'colors' || s.mode === 'reverse') && (lit || v.phase === 'input')) { g.fillStyle = INK; g.font = '700 26px system-ui, sans-serif'; g.fillText(NAMES[item][0], r.x + r.w / 2 + shake, r.y + r.h / 2); }
       if (s.mode === 'positions') { g.fillStyle = lit ? PAPER : '#e4dfd2'; g.font = '600 15px system-ui, sans-serif'; g.fillText(String(item + 1), r.x + r.w / 2 + shake, r.y + r.h / 2); }
       if (s.mode === 'sounds') { g.fillStyle = lit ? PAPER : '#c9c2b2'; for (let q = 0; q < item + 1; q++) { g.beginPath(); g.arc(r.x + r.w / 2, r.y + r.h - 24 - q * 16, 4.5, 0, 7); g.fill(); } }
     }
@@ -155,11 +157,13 @@
 
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
+    const o = ctx.opts || {};
+    TUNE.sp = { slow: 1.3, normal: 1, fast: .75 }[o.speed] || 1; TUNE.sound = o.sound !== false;
     const k = kit.frame(el); k.root.classList.add('g-pattern-memory');
     let s = null, raf = 0, last = performance.now(), acc = 0, rep = null, reported = false;
-    const v = { phase: 'watch', lit: -1, litT: 0, title: '', sub: '', msg: null, wrong: -1, shakeT: 0 };
+    const v = { labels: !!o.labels, phase: 'watch', lit: -1, litT: 0, title: '', sub: '', msg: null, wrong: -1, shakeT: 0 };
     if (typeof window !== 'undefined') { window.__pl = window.__pl || {}; window.__pl['pattern-memory'] = () => s; }   // read-only hook for the visual checks
-    let pl = null, clock = 0, cfg = { mode: ctx.save.get('mode', 'colors'), players: 1 }, setup = null, fired = 0, hist = [], endT = 0;
+    let pl = null, clock = 0, cfg = { mode: MODES.some(m => m.id === o.mode) ? o.mode : ctx.save.get('mode', 'colors'), players: Math.max(1, Math.min(4, parseInt(o.players, 10) || 1)) }, setup = null, fired = 0, hist = [], endT = 0;
     const how = A.ui.howTo(el, { title: 'Pattern Memory', key: 'pattern-memory', steps: ['Watch the pattern, then tap it back in the same order.', 'It grows by one every round. In Reverse mode, tap it backwards.', 'With two or more players the pattern is shared. Whoever slips is out.'] });
     const best = (m, p) => ctx.save.get(bestKey(m, p), 0) || 0;
     const hud = () => { if (!s) { k.stats([]); return; } k.stats(s.players === 1 ? [['Round', s.len], ['Best', Math.max(best(s.mode, 1), s.scores[0])]] : s.alive.map((a, i) => ['P' + (i + 1), a ? s.scores[i] : 'out'])); };
@@ -176,7 +180,7 @@
         b.onclick = () => { cfg.mode = m.id; A.sfx('tap'); grid.querySelectorAll('.pm-mode').forEach((q, i) => q.classList.toggle('on', MODES[i].id === cfg.mode)); };
         grid.append(b);
       }
-      const row = h('div', 'pm-row'), lab = h('span', '', 'Players: 1');
+      const row = h('div', 'pm-row'), lab = h('span', '', 'Players: ' + cfg.players);
       const minus = h('button', 'kit-btn', '-'), plus = h('button', 'kit-btn', '+'); minus.type = plus.type = 'button'; minus.style.minWidth = plus.style.minWidth = '48px';
       const upd = () => { lab.textContent = 'Players: ' + cfg.players + (cfg.players > 1 ? ' (pass and play)' : ''); };
       minus.onclick = () => { cfg.players = Math.max(1, cfg.players - 1); A.sfx('tap'); upd(); }; plus.onclick = () => { cfg.players = Math.min(4, cfg.players + 1); A.sfx('tap'); upd(); };
@@ -268,9 +272,9 @@
       if (acc > DT) acc = 0;
       cv.redraw();
     }
-    showSetup();
+    begin();
     raf = requestAnimationFrame(frame);
-    return { destroy(){ cancelAnimationFrame(raf); unkeys(); how.close(); if (rep) rep.close(); if (setup) setup.remove(); cv.destroy(); k.destroy(); } };
+    return { destroy(){ TUNE.sp = 1; TUNE.sound = true; cancelAnimationFrame(raf); unkeys(); how.close(); if (rep) rep.close(); if (setup) setup.remove(); cv.destroy(); k.destroy(); } };
   }
 
   function cover(){
@@ -286,6 +290,13 @@
     id: 'pattern-memory', title: 'Pattern Memory', tagline: 'Watch it. Repeat it.', cat: 'arcade', look: 'paper',
     how: 'A pattern plays, then you tap it back. It grows by one each round. Pick colors, positions, sounds or reverse, play solo or pass the device around.',
     colors: ['#3b6ea8', '#1d3a5c'], kind: 'solo', modes: [],
+    options: [
+      { id: 'mode', label: 'Mode', hint: 'Colors, Positions, Sounds, or Reverse (repeat it backwards)', type: 'select', choices: MODES.map(m => ({ v: m.id, label: m.name })), default: 'colors' },
+      { id: 'players', label: 'Players', hint: 'More than one means pass and play: whoever slips is out', type: 'select', choices: [{ v: 1, label: '1' }, { v: 2, label: '2' }, { v: 3, label: '3' }, { v: 4, label: '4' }], default: 1 },
+      { id: 'speed', label: 'Pattern speed', hint: 'How fast the pattern plays', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
+      { id: 'labels', label: 'Color letters', hint: 'Write R, B, Y, G on the colored pads (color-blind help)', type: 'toggle', default: false },
+      { id: 'sound', label: 'Sound', hint: 'Pad tones (the Sounds mode needs them)', type: 'toggle', default: true }
+    ],
     cover, mount,
     sim: { MODES, create, press, advance, expected, plan, stepTime, flashTime, layout, hit, itemAt, padOf, prepare, bestKey, DT }
   });

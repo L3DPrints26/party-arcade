@@ -173,7 +173,7 @@ function CardTable(tbl, n, faceOf) {
 /* ---------- solo game frame: hud, buttons, undo, stats, report, hints ---------- */
 // c: { cls, id, title, n, faceOf(id), variant(opts), deal(seed, opts), layout(sh), hud(g), progress(g), won(g), stuck(g), hint(g), handlers(sh), buttons(sh), how, report(g, sh) }
 function Solo(host, ctx, c) {
-  const root = mk('div', c.cls, null, host), hud = mk('div', 'hud', null, root);
+  const root = mk('div', c.cls, null, host), hud = mk('div', 'hud', null, root); Arcade.kit.anim(ctx, root);
   const hs = [mk('span', null, '', hud), mk('span', null, '', hud), mk('span', null, '', hud)];
   const tbl = mk('div', 'tbl', null, root), bar = mk('div', 'bar', null, root);
   const T = CardTable(tbl, c.n, c.faceOf);
@@ -490,7 +490,7 @@ Arcade.register({
   id: 'spider', title: 'Spider', tagline: 'Build runs from king to ace.',
   how: 'Two decks, ten columns. Lay a card on any card one rank higher, but only move cards that form one suit in a row. Build each suit from king down to ace to clear it. Tap the pile to deal a new row.',
   colors: ['#c4503e', '#4a1d16'], kind: 'solo', cat: 'cards', look: 'paper',
-  options: [{ id: 'suits', label: 'Suits', hint: 'One suit is the easiest, four is a real puzzle.', type: 'select', choices: [{ v: 1, label: '1 suit' }, { v: 2, label: '2 suits' }, { v: 4, label: '4 suits' }], default: 1 },
+  options: [...(Arcade.kit ? [Arcade.kit.animOption] : []), { id: 'suits', label: 'Suits', hint: 'One suit is the easiest, four is a real puzzle.', type: 'select', choices: [{ v: 1, label: '1 suit' }, { v: 2, label: '2 suits' }, { v: 4, label: '4 suits' }], default: 1 },
     { id: 'hints', label: 'Hint button', hint: 'Shows a Hint button that points at a legal move.', type: 'toggle', default: true },
     { id: 'undo', label: 'Allow undo', hint: 'Turn off for a stricter game where moves cannot be taken back.', type: 'toggle', default: true },
     { id: 'timer', label: 'Show the timer', hint: 'Hide the clock if it makes you rush.', type: 'toggle', default: true },

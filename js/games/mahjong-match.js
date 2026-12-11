@@ -262,6 +262,7 @@
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-mahjong-match kit'; el.append(wrap);
+    const an = K.anim(ctx, wrap);
     let game = null, picker = null, how = null;
 
     function showPicker(){
@@ -292,7 +293,7 @@
       if (picker) { picker.remove(); picker = null; }
       const k = K.frame(wrap), id = LAYOUTS[li].id;
       const D = deal(li, number), tiles = D.tiles, L = D.L;
-      let faces = D.faces.slice(), alive = tiles.map(() => true), history = [], sel = -1, hint = [], hints = 0, shuffles = 0, over = false, report = null, secs = 0, shake = null, leaving = [], raf = 0, dealt = performance.now();
+      let faces = D.faces.slice(), alive = tiles.map(() => true), history = [], sel = -1, hint = [], hints = 0, shuffles = 0, over = false, report = null, secs = 0, shake = null, leaving = [], selAt = 0, raf = 0, dealt = performance.now();
       const resume = ctx.save.get('game', null);
       if (resume && resume.id === id && resume.n === number && resume.alive.length === tiles.length) {
         faces = resume.faces; alive = resume.alive.map(Boolean); history = resume.history; secs = resume.secs; hints = resume.hints; shuffles = resume.shuffles;
@@ -358,6 +359,7 @@
         if (tw === 0 || draw.w !== w || draw.h !== h) { draw.w = w; draw.h = h; metrics(w, h); sprites = {}; }
         g.clearRect(0, 0, w, h);
         let busy = false;
+        if (an.rm) { dealt = 0; shake = null; leaving = []; }
         tiles.forEach((t, i) => {
           if (!alive[i]) return;
           const p = posOf(i);
@@ -369,14 +371,16 @@
             if (f <= 0) return;
             y -= (1 - f) * (1 - f) * 18; g.globalAlpha = f;
           }
-          if (shake && shake.i === i) { const f = (now - shake.t) / 180; if (f < 1) { x += Math.sin(f * 18) * 3 * (1 - f); busy = true; } else shake = null; }
+          if (shake && shake.i === i) { const f = (now - shake.t) / 220; if (f < 1) { x += Math.sin(f * 22) * 4 * (1 - f); busy = true; } else shake = null; }
+          if (i === sel && !an.rm) { const f = Math.min(1, (now - selAt) / 130); y -= 4 * (1 - Math.pow(1 - f, 3)); if (f < 1) busy = true; }
           tile(g, i, x, y, { sel: i === sel, hint: hint.includes(i), blocked: showBlocked && !isFree(L, alive, i) });
           g.globalAlpha = 1;
         });
-        leaving = leaving.filter(l => now - l.t < 170);
+        leaving = leaving.filter(l => now - l.t < 260);
         leaving.forEach(l => {
-          const f = (now - l.t) / 170, p = posOf(l.i), s = 1 + f * .22;
-          g.save(); g.globalAlpha = 1 - f; g.translate(p.x + tw / 2, p.y + th / 2); g.scale(s, s);
+          // slide toward the partner, swell a little, then fade
+          const f = (now - l.t) / 260, e = 1 - Math.pow(1 - f, 3), p = posOf(l.i), q = posOf(l.o), s = 1 + .2 * Math.sin(Math.min(1, f * 1.3) * Math.PI);
+          g.save(); g.globalAlpha = f < .6 ? 1 : 1 - (f - .6) / .4; g.translate(p.x + (q.x - p.x) * e * .45 + tw / 2, p.y + (q.y - p.y) * e * .45 + th / 2); g.scale(s, s);
           tile(g, l.i, -tw / 2, -th / 2, { sel: true }); g.restore(); busy = true;
         });
         if (busy) { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => board.redraw()); }
@@ -398,15 +402,15 @@
       }
       function tap(i){
         if (over || i < 0) { sel = -1; board.redraw(); return; }
-        if (!isFree(L, alive, i)) { shake = { i, t: performance.now() }; ctx.sfx('bad'); board.redraw(); return; }
+        if (!isFree(L, alive, i)) { if (!an.rm) shake = { i, t: performance.now() }; ctx.sfx('bad'); board.redraw(); return; }
         if (sel === i) sel = -1;
         else if (sel >= 0 && match(faces[sel], faces[i])) {
           const a = sel;
           alive[a] = alive[i] = false; history.push([a, i]); sel = -1; hint = [];
-          const t = performance.now(); leaving.push({ i: a, t }, { i, t });
+          const t = performance.now(); if (!an.rm) leaving.push({ i: a, o: i, t }, { i, o: a, t });
           ctx.sfx('place'); setTimeout(() => ctx.sfx('pop'), 60);
           k.note(''); stats(); buttons(); keep(); check();
-        } else { sel = i; ctx.sfx('tap'); }
+        } else { sel = i; selAt = performance.now(); ctx.sfx('tap'); }
         board.redraw();
       }
       cv.addEventListener('pointerdown', e => { e.preventDefault(); tap(pick(board.point(e))); });
@@ -473,6 +477,7 @@
     how: 'Remove matching tiles two at a time. Only tiles with nothing on top and one side open can be taken. Eight layouts, and every deal can be cleared.',
     colors: ['#4d8a5c', '#173a25'],
     options: [
+      ...(A.kit ? [A.kit.animOption] : []),
       { id: 'free', label: 'Show which tiles are free', hint: 'Tiles that cannot be taken yet look dimmed.', type: 'toggle', default: true },
       { id: 'hints', label: 'Hint button and open pairs', hint: 'Turn off to play without any help.', type: 'toggle', default: true }],
     cover(){

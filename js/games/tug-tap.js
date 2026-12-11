@@ -152,7 +152,8 @@
   const CSS = `.g-tug-tap .tt-pads{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:4px 8px calc(10px + env(safe-area-inset-bottom))}
 .g-tug-tap .tt-pad{display:flex;gap:6px;flex:1 1 44%;max-width:360px}
 .g-tug-tap .tt-pad button{flex:1;min-height:var(--bh,84px);border:2px solid var(--c);border-radius:12px;background:#fff;color:#1a1a1a;font:700 18px/1 system-ui,sans-serif;touch-action:none;cursor:pointer;padding:0}
-.g-tug-tap .tt-pad button.down{background:var(--c);color:#fff}`;
+.g-tug-tap .tt-pad button{transition:transform 90ms ease-out,background-color 90ms}
+.g-tug-tap .tt-pad button.down{background:var(--c);color:#fff;transform:scale(.95)}`;
   const KEYSETS = [
     { keys: ['KeyA', 'KeyS'], label: 'A and S', short: ['A', 'S'] },
     { keys: ['KeyK', 'KeyL'], label: 'K and L', short: ['K', 'L'] },
@@ -162,8 +163,10 @@
   function mount(el, ctx){
     const A = window.Arcade, kit = A.kit;
     const k = kit.frame(el); k.root.classList.add('g-tug-tap');
+    const an = kit.anim(ctx, k.root);
     const pads = document.createElement('div'); pads.className = 'tt-pads'; k.root.append(pads);
-    let s = null, prev = null, got = 0, raf = 0, reported = false, built = 0, shake = [0, 0, 0, 0], flash = [], show = null;
+    let s = null, prev = null, got = 0, raf = 0, reported = false, built = 0, shake = [0, 0, 0, 0], flash = [], show = null, disp = { key: '', pr: [], b: [], x: null }, dk = 1, phaseAt = 0, lastFrame = performance.now();
+    const sm = (cur, tgt) => cur == null || an.rm ? tgt : cur + (tgt - cur) * dk;           // ease the shown value toward the received one
     const local = ctx.me < 0;
     const mine = local ? ctx.players.map((p, i) => p.bot ? -1 : i).filter(i => i >= 0) : [ctx.me];
     const send = (p, side) => { const a = { k: 'in', s: side }; if (local) ctx.send(a, p); else ctx.send(a); };
@@ -179,7 +182,7 @@
         const row = document.createElement('div'); row.className = 'tt-pad'; row.style.setProperty('--c', COLORS[p]); row.style.setProperty('--bh', mine.length > 2 ? '78px' : mine.length === 2 ? '96px' : '112px');
         [0, 1].forEach(side => {
           const b = document.createElement('button'); b.type = 'button'; b.textContent = side === 0 ? 'Left' : 'Right';
-          b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('down'); send(p, side); });
+          b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('down'); an.play(b, 'nudge'); send(p, side); });
           const off = () => b.classList.remove('down');
           b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
           row.append(b);
@@ -191,6 +194,7 @@
     const cv = kit.canvas(k.stage, (g, w, h) => {
       if (!s) return;
       const now = performance.now(), age = Math.min(.1, (now - got) / 1000), n = s.n, G = s.g, t = nowT(age);
+      const dkey = s.ix + s.v + (G.sub || 0); if (disp.key !== dkey) disp = { key: dkey, pr: [], b: [], x: null };
       g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1a1a1a'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, w - 3, h - 3);
       g.textBaseline = 'middle'; g.textAlign = 'center';
       g.fillStyle = '#1a1a1a'; g.font = '700 ' + Math.round(Math.min(w * .075, 30)) + 'px Georgia,serif'; g.fillText(INFO[s.v][0], w / 2, 26);
@@ -199,13 +203,13 @@
       const sq = (x, y, c, z) => { g.fillStyle = c; g.fillRect(x - z / 2, y - z / 2, z, z); g.strokeStyle = '#1a1a1a'; g.lineWidth = 2.5; g.strokeRect(x - z / 2, y - z / 2, z, z); };
       if (s.v === 'race') {
         for (let p = 0; p < n; p++) {
-          const y = top + lane * p + lane / 2, sh = shake[p] > now ? Math.sin(now / 25) * 3 : 0, f = G.pr[p] / (s.goal || GOAL);
+          const y = top + lane * p + lane / 2, sh = shake[p] > now ? Math.sin(now / 25) * 3 : 0, f = disp.pr[p] = sm(disp.pr[p], G.pr[p] / (s.goal || GOAL));
           const z = 24 * U, bw = 20 * U; g.fillStyle = '#f1ede3'; g.fillRect(lx, y - bw / 2, lw, bw); g.fillStyle = COLORS[p]; g.globalAlpha = .35; g.fillRect(lx, y - bw / 2, lw * f, bw); g.globalAlpha = 1;
           g.strokeStyle = '#1a1a1a'; g.lineWidth = 2; g.strokeRect(lx, y - bw / 2, lw, bw); g.fillStyle = '#1a1a1a'; g.fillRect(lx + lw - 3, y - bw * .9, 3, bw * 1.8);
           sq(lx + z / 2 + (lw - z) * f + sh, y, COLORS[p], z);
         }
       } else if (s.v === 'tug') {
-        const y = top + (h - top - 14) * .38, cx = w / 2, half = lw / 2 - 20, x = cx + G.x * half;
+        const y = top + (h - top - 14) * .38, cx = w / 2, half = lw / 2 - 20, x = cx + (disp.x = sm(disp.x, G.x)) * half;
         g.fillStyle = COLORS[0]; g.globalAlpha = .18; g.fillRect(lx, y - 60, lw / 2, 120); g.fillStyle = COLORS[1]; g.fillRect(cx, y - 60, lw / 2, 120); g.globalAlpha = 1;
         g.strokeStyle = '#1a1a1a'; g.lineWidth = 2; g.strokeRect(lx, y - 60, lw, 120); g.beginPath(); g.moveTo(cx, y - 60); g.lineTo(cx, y + 60); g.stroke();
         g.lineWidth = 6; g.beginPath(); g.moveTo(lx + 8, y); g.lineTo(lx + lw - 8, y); g.stroke();
@@ -215,7 +219,7 @@
         g.fillStyle = '#6f6b63'; g.font = '14px system-ui,sans-serif'; g.fillText('Left side', lx + 40, y - 74); g.fillText('Right side', lx + lw - 44, y - 74);
       } else if (s.v === 'balance') {
         for (let p = 0; p < n; p++) {
-          const y = top + lane * p + lane / 2, out = G.o[p] > 0, b = G.b[p] + (out ? 0 : G.v[p] * age), x = lx + lw / 2 + Math.max(-1, Math.min(1, b)) * (lw / 2 - 14);
+          const y = top + lane * p + lane / 2, out = G.o[p] > 0, b = disp.b[p] = sm(disp.b[p], G.b[p] + (out ? 0 : G.v[p] * age)), x = lx + lw / 2 + Math.max(-1, Math.min(1, b)) * (lw / 2 - 14);
           const bh = 24 * U; g.fillStyle = '#f1ede3'; g.fillRect(lx, y - bh / 2, lw, bh); g.fillStyle = '#c4503e'; g.globalAlpha = .28; g.fillRect(lx, y - bh / 2, lw * .16, bh); g.fillRect(lx + lw * .84, y - bh / 2, lw * .16, bh); g.globalAlpha = 1;
           g.strokeStyle = '#1a1a1a'; g.lineWidth = 2; g.strokeRect(lx, y - bh / 2, lw, bh); g.beginPath(); g.moveTo(lx + lw / 2, y - bh * .75); g.lineTo(lx + lw / 2, y + bh * .75); g.stroke();
           g.globalAlpha = out ? .35 : 1; sq(x, y, COLORS[p], 28 * U); g.globalAlpha = 1;
@@ -257,12 +261,18 @@
       if (s.phase === 'count') {
         const rows = (local ? mine : [ctx.me]).map((p, i) => ({ t: NAMES[p] + ':  ' + (local ? KEYSETS[i].label : 'buttons below, or A and S'), c: COLORS[p] }));
         banner(s.cd > 1 ? INFO[s.v][0] : String(Math.max(1, Math.ceil(s.cd))), [{ t: INFO[s.v][1], c: '#6f6b63' }].concat(rows), null);
-      } else if (s.phase === 'between') banner(s.win.length === 0 ? 'No winner' : s.win.length === n ? 'Everyone ties' : s.win.map(p => NAMES[p]).join(' and ') + (s.win.length > 1 ? ' win' : ' wins'), [{ t: s.sc.map((v, i) => NAMES[i] + ' ' + v).join('   ') }], s.win.length === 1 ? COLORS[s.win[0]] : null);
+      } else if (s.phase === 'between') {
+        const u = an.rm ? 1 : Math.min(1, (now - phaseAt) / 260), sc = 1 + 1.2 * Math.pow(1 - u, 3);           // the result slams down
+        g.save(); g.globalAlpha = Math.min(1, u * 3); g.translate(w / 2, h / 2); g.scale(sc, sc); g.translate(-w / 2, -h / 2);
+        banner(s.win.length === 0 ? 'No winner' : s.win.length === n ? 'Everyone ties' : s.win.map(p => NAMES[p]).join(' and ') + (s.win.length > 1 ? ' win' : ' wins'), [{ t: s.sc.map((v, i) => NAMES[i] + ' ' + v).join('   ') }], s.win.length === 1 ? COLORS[s.win[0]] : null);
+        g.restore();
+      }
     }, null);
-    const loop = () => { raf = requestAnimationFrame(loop); cv.redraw(); };
+    const loop = () => { raf = requestAnimationFrame(loop); const t = performance.now(); dk = 1 - Math.exp(-Math.min(.1, (t - lastFrame) / 1000) * 16); lastFrame = t; cv.redraw(); };
     raf = requestAnimationFrame(loop);
     ctx.onState(st => {
       prev = s; s = st; got = performance.now(); buildPads();
+      if (!prev || prev.phase !== s.phase || prev.ix !== s.ix) phaseAt = got;
       k.stats(s.sc.map((v, i) => [!local && i === ctx.me ? 'You' : String(ctx.name(i)).slice(0, 10), v]));
       if (prev && prev.ix === s.ix && prev.phase === 'play' && s.phase === 'play') {
         const g = s.g, pg = prev.g;
@@ -304,8 +314,8 @@
       { id: 'alt', label: 'Must alternate sides', hint: 'In tug of war and tap race, tapping the same side twice does not count. Off lets you mash one side', type: 'toggle', default: true },
       { id: 'wobble', label: 'Balance wobble', hint: 'How hard the balance game shakes', type: 'select', choices: [{ v: 'calm', label: 'Calm' }, { v: 'normal', label: 'Normal' }, { v: 'wild', label: 'Wild' }], default: 'normal' },
       { id: 'beats', label: 'Rhythm blocks', hint: 'How many blocks come down the lane', type: 'select', choices: [{ v: 'few', label: 'Few' }, { v: 'normal', label: 'Normal' }, { v: 'many', label: 'Many' }], default: 'normal' },
-      { id: 'rounds', label: 'Number of games', type: 'select', choices: [{ v: 3, label: '3' }, { v: 5, label: '5' }, { v: 7, label: '7' }, { v: 10, label: '10' }], default: 5 }
-    ],
+      { id: 'rounds', label: 'Number of games', type: 'select', choices: [{ v: 3, label: '3' }, { v: 5, label: '5' }, { v: 7, label: '7' }, { v: 10, label: '10' }], default: 5 },
+    ].concat(Arcade.kit ? [Arcade.kit.animOption] : []),
     init, action, tick, ai, result, cover, mount
   });
 })();

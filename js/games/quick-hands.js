@@ -174,15 +174,26 @@
     for (let i = 0; i < nl; i++) { const lx = VW / 2 - nl * 14 + 4 + i * 28; g.fillStyle = i < c.lives ? INK : PAPER; g.strokeStyle = INK; g.lineWidth = 2.5; g.fillRect(lx, 24, 20, 20); g.strokeRect(lx, 24, 20, 20); }
     if (c.phase !== 'intro') text(g, GM[c.g].prompt, VW / 2, 84, '700 22px Georgia, serif');
     text(g, 'Speed x' + c.sp.toFixed(1) + '   Cleared ' + c.n, VW / 2, 114, '13px system-ui, sans-serif', MUTE);
-    const frac = c.phase === 'intro' ? 1 : c.phase === 'play' ? Math.max(0, 1 - c.t / c.dur) : 0;
+    const fx = !v.rm, tt = c.t + (v.acc || 0), eo = u => 1 - Math.pow(1 - Math.min(1, Math.max(0, u)), 3);
+    const frac = c.phase === 'intro' ? (fx ? eo(tt / (c.introLen * .8)) : 1) : c.phase === 'play' ? Math.max(0, 1 - tt / c.dur) : 0;   // the bar fills in the intro, then drains smoothly
     g.fillStyle = '#e4dfd2'; g.fillRect(BX, 128, BW, 8); g.fillStyle = c.phase === 'intro' ? '#bdb6a5' : INK; g.fillRect(BX, 128, BW * frac, 8);
     const shake = c.phase === 'result' && c.st.res < 0 ? Math.sin(c.t * 60) * 4 * Math.max(0, 1 - c.t / .4) : 0;
-    g.save(); g.translate(BX + shake, BY); g.beginPath(); g.rect(-4, -4, BW + 8, BH + 8); g.clip();
+    // the game pops in as it starts and eases out as it ends
+    let sc = 1, al = 1;
+    if (fx) {
+      if (c.phase === 'play' && c.t < .24) { const u = Math.min(1, tt / .24); sc = .84 + .16 * (1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2)); al = Math.min(1, u * 3); }
+      else if (c.phase === 'result' && tt > .5) { const u = Math.min(1, (tt - .5) / .2); sc = 1 - .08 * u * u; al = 1 - .7 * u * u; }
+    }
+    g.save(); g.globalAlpha = al; g.translate(BX + shake + BW / 2, BY + BH / 2); g.scale(sc, sc); g.translate(-BW / 2, -BH / 2); g.beginPath(); g.rect(-4, -4, BW + 8, BH + 8); g.clip();
     GM[c.g].draw(g, c.st);
+    for (const q of v.rings || []) { g.globalAlpha = al * (1 - q.t); g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, 8 + eo(q.t) * 34, 0, 7); g.stroke(); }
     g.restore();
     g.strokeStyle = c.phase === 'result' ? (c.st.res === 1 ? '#4d8a5c' : '#c4503e') : '#d9d4c8'; g.lineWidth = c.phase === 'result' ? 5 : 1.5; g.strokeRect(BX - 4, BY - 4, BW + 8, BH + 8);
     if (c.phase === 'intro') { g.fillStyle = 'rgba(250,248,243,.8)'; g.fillRect(BX, BY, BW, BH); text(g, GM[c.g].prompt, VW / 2, BY + BH / 2, '700 34px Georgia, serif'); }
-    if (c.phase === 'result') text(g, c.st.res === 1 ? 'Cleared' : 'Missed', VW / 2, BY + BH + 36, '700 22px Georgia, serif', c.st.res === 1 ? '#4d8a5c' : '#c4503e');
+    if (c.phase === 'result') {
+      const u = fx ? Math.min(1, tt / .26) : 1, s2 = 1 + 1.2 * (1 - eo(u)), ok = c.st.res === 1;     // the verdict is stamped down
+      g.save(); g.globalAlpha = Math.min(1, u * 2.5); g.translate(VW / 2, BY + BH + 36); g.scale(s2, s2); text(g, ok ? 'Cleared' : 'Missed', 0, 0, '700 22px Georgia, serif', ok ? '#4d8a5c' : '#c4503e'); g.restore();
+    }
     if (v.word) { g.globalAlpha = Math.max(0, 1 - v.word.t); text(g, v.word.text, VW / 2, 590 - v.word.t * 14, '700 20px system-ui, sans-serif'); g.globalAlpha = 1; }
     if (!c.played && c.phase !== 'play') text(g, 'Tap, hold or press space as each game asks', VW / 2, 610, '14px system-ui, sans-serif', MUTE);
   }
@@ -195,10 +206,16 @@
     const A = window.Arcade, kit = A.kit;
     const k = kit.frame(el); k.root.classList.add('g-quick-hands');
     let c = create((Math.random() * 4e9) >>> 0, O), raf = 0, last = performance.now(), acc = 0, rep = null, reported = false;
-    const v = { word: null };
+    const v = { word: null, rings: [], acc: 0, rm: false };
+    const ring = (x, y) => { if (!an.rm && c.phase === 'play') v.rings.push({ x, y, t: 0 }); };
     if (typeof window !== 'undefined') { window.__pl = window.__pl || {}; window.__pl['quick-hands'] = () => c; }   // read-only hook for the visual checks
     let best = ctx.save.get('best', 0) || 0, runs = ctx.save.get('runs', 0) || 0;
-    const hud = () => k.stats([['Cleared', c.n], ['Best', Math.max(best, c.n)]]);
+    const an = kit.anim(ctx, k.root); let shownN = 0;
+    const hud = () => {
+      k.stats([['Cleared', c.n], ['Best', Math.max(best, c.n)]]);
+      const nb = k.root.querySelectorAll('.kit-stat b'), from = an.rm ? c.n : shownN; shownN = c.n;      // scores count up
+      if (nb[0] && from < c.n) { nb[0].textContent = from; an.tween(260, t => { nb[0].textContent = Math.round(from + (c.n - from) * t); }, 'out'); an.play(nb[0], 'pop'); }
+    };
     const how = A.ui.howTo(el, { title: 'Quick Hands', key: 'quick-hands', steps: ['A tiny game starts every few seconds. Read the word, then do it fast: tap, hold, wait or stay still.', 'Space works as a tap and keys 1 to 9 pick circles and tiles. A miss costs one of three squares.', 'Every six cleared games the speed goes up. Three misses end the run.'] });
     function restart(){ if (rep) rep.close(); rep = null; reported = false; c = create((Math.random() * 4e9) >>> 0, O); v.word = null; hud(); }
     function events(ev){
@@ -212,12 +229,12 @@
     }
     const cv = kit.canvas(k.stage, (g, w, h) => { g.save(); g.scale(w / VW, h / VH); draw(g, c, v); g.restore(); }, VW / VH);
     const pt = e => { const p = cv.point(e); return [p.x * VW / cv.w - BX, p.y * VH / cv.h - BY]; };
-    cv.el.addEventListener('pointerdown', e => { e.preventDefault(); const [x, y] = pt(e); down(c, x, y); });
+    cv.el.addEventListener('pointerdown', e => { e.preventDefault(); const [x, y] = pt(e); ring(x, y); down(c, x, y); });
     const release = () => up(c);
     cv.el.addEventListener('pointerup', release); cv.el.addEventListener('pointercancel', release);
     const unkeys = kit.keys((key, d) => {
-      if (key === ' ' || key === 'Enter') { if (d) down(c, 160, 190); else up(c); }
-      else if (d && '123456789'.includes(key) && c.st && c.st.cells) { const q = c.st.cells[+key - 1]; if (q) down(c, q.cx, q.cy); }
+      if (key === ' ' || key === 'Enter') { if (d) { ring(160, 190); down(c, 160, 190); } else up(c); }
+      else if (d && '123456789'.includes(key) && c.st && c.st.cells) { const q = c.st.cells[+key - 1]; if (q) { ring(q.cx, q.cy); down(c, q.cx, q.cy); } }
     });
     k.buttons([{ label: 'Restart', onClick: restart }, { label: 'Help', onClick: () => how.show() }]);
     function finish(){
@@ -236,8 +253,10 @@
         acc -= DT;
         events(step(c, DT));
         if (v.word) { v.word.t += DT; if (v.word.t > 1) v.word = null; }
+        for (const q of v.rings) q.t += DT / .3; v.rings = v.rings.filter(q => q.t < 1);
       }
       if (acc > DT) acc = 0;
+      v.acc = acc; v.rm = an.rm;
       cv.redraw();
     }
     hud();
@@ -264,8 +283,8 @@
       { id: 'lives', label: 'Lives', hint: 'How many misses before the run ends.', type: 'select', choices: [{ v: 1, label: '1 life' }, { v: 3, label: '3 lives' }, { v: 5, label: '5 lives' }], default: 3 },
       { id: 'pace', label: 'Starting speed', hint: 'Slow is gentler. The pace still rises as you clear games.', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
       { id: 'time', label: 'Time per game', hint: 'Long gives you 30 percent more time on each tiny game.', type: 'select', choices: [{ v: 'short', label: 'Short' }, { v: 'normal', label: 'Normal' }, { v: 'long', label: 'Long' }], default: 'normal' },
-      { id: 'sound', label: 'Sound effects', hint: 'Turn the sounds off or on.', type: 'toggle', default: true }
-    ],
+      { id: 'sound', label: 'Sound effects', hint: 'Turn the sounds off or on.', type: 'toggle', default: true },
+    ].concat(Arcade.kit ? [Arcade.kit.animOption] : []),
     cover, mount,
     sim: { GM, create, step, down, up, bot, speedFor, BX, BY, BW, BH, DT }
   });

@@ -798,7 +798,8 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
 .g-trivia-night .tn-meta b{display:flex;align-items:center;gap:7px;font-weight:700;color:var(--ink)}
 .g-trivia-night .tn-meta i{width:10px;height:10px;border:1.5px solid var(--ink);display:inline-block}
 .g-trivia-night .tn-clock{height:6px;border:1.5px solid var(--ink);background:var(--tile);position:relative;overflow:hidden}
-.g-trivia-night .tn-clock span{position:absolute;inset:0;background:var(--ink);transform-origin:left;transition:transform .12s linear}
+.g-trivia-night .tn-clock span{position:absolute;inset:0;background:var(--ink);transform-origin:left}
+.g-trivia-night .tn-card{position:relative}
 .g-trivia-night .tn-clock.low span{background:var(--red)}
 .g-trivia-night .tn-q{font:700 23px/1.25 Georgia,"Times New Roman",serif;min-height:88px;display:flex;align-items:center}
 .g-trivia-night .tn-opts{display:grid;gap:9px}
@@ -810,6 +811,7 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
 .g-trivia-night .tn-opt.right{background:var(--green);color:#fff}
 .g-trivia-night .tn-opt.right b{border-color:#fff}
 .g-trivia-night .tn-opt.wrong{background:var(--red);color:#fff;animation:tn-shake .3s}
+.g-trivia-night .tn-p b{display:inline-block}
 .g-trivia-night .tn-opt.wrong b{border-color:#fff}
 .g-trivia-night .tn-opt.dim{opacity:.45}
 @keyframes tn-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
@@ -832,13 +834,13 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-trivia-night'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
-    const k = K.frame(wrap);
+    const k = K.frame(wrap), an = K.anim(ctx, wrap);
     const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const card = mk('div', 'tn-card'), meta = mk('div', 'tn-meta'), clock = mk('div', 'tn-clock'), bar = mk('span'), q = mk('div', 'tn-q'),
       opts = mk('div', 'tn-opts'), line = mk('div', 'tn-line'), strip = mk('div', 'tn-strip'), pass = mk('div', 'tn-pass');
     clock.append(bar); card.append(meta, clock, q, opts, line, strip, pass);
     k.stage.append(card);
-    let s = null, deadline = 0, lastSec = -1, nextAt = 0, askedAt = 0, reported = false, seenSeq = -1, qKey = '';
+    let s = null, deadline = 0, lastSec = -1, nextAt = 0, askedAt = 0, reported = false, seenSeq = -1, qKey = '', pScore = [], pStat = null, raf = 0;
     const solo = () => ctx.players.length === 1, local = () => !!s && s.local;
     const nameOf = p => ctx.players.length === 1 ? 'You' : p === ctx.me ? 'You' : ctx.name(p);
     const myIndex = () => local() ? s.who : ctx.me;
@@ -888,7 +890,8 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
         if (open) cls += s.ok[p] ? ' ok' : ' no';
         else if (s.ans[p] !== -1 && !(local() && p === s.who)) cls += ' done';
         const c = mk('div', cls);
-        c.append(mk('span', '', nameOf(p)), mk('b', '', String(s.scores[p])));
+        const sb = mk('b', '', String(s.scores[p])); c.append(mk('span', '', nameOf(p)), sb);
+        if (pScore[p] != null && pScore[p] !== s.scores[p]) { sb._kaV = pScore[p]; an.count(sb, s.scores[p], null, 380); } pScore[p] = s.scores[p];
         if (open && s.gain[p]) c.append(mk('em', '', (s.gain[p] > 0 ? '+' : '') + s.gain[p]));
         strip.append(c);
       }
@@ -929,16 +932,28 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
       k.buttons([]);
     }
     function stats(){
+      statsRaw();
+      const b = k.root.querySelector('.kit-stat b'), v = solo() ? s.scores[0] : ctx.me >= 0 ? s.scores[ctx.me] : null;
+      if (b && v != null && !(ctx.me < 0 && !solo())) { if (pStat != null && pStat !== v) { b._kaV = pStat; an.play(b, 'pop'); } an.count(b, v, null, 380); pStat = v; }
+    }
+    function statsRaw(){
       if (solo()) k.stats([['Score', s.scores[0]], ['Streak', s.streak[0]], ['Right', s.right[0] + '/' + (s.qi + (s.phase === 'ask' ? 0 : 1))]]);
       else if (ctx.me >= 0) k.stats([['Score', s.scores[ctx.me]], ['Streak', s.streak[ctx.me]], ['Question', (s.qi + 1) + '/' + s.qn]]);
       else k.stats([['Question', (s.qi + 1) + '/' + s.qn], [s.phase === 'ask' ? 'Answering' : 'Leader', ctx.name(s.phase === 'ask' ? s.who : s.scores.indexOf(Math.max(...s.scores)))]]);
     }
 
+    function drawBar(now){
+      if (!s) return;
+      const live = s.phase === 'ask' && s.ready && deadline;
+      const f = s.phase === 'ask' ? (live ? Math.min(1, Math.max(0, (deadline - now) / (s.time * 1000))) : 1) : s.phase === 'reveal' && deadline ? Math.min(1, Math.max(0, (deadline - now) / REVEAL_MS)) : 0;
+      bar.style.transform = 'scaleX(' + f.toFixed(4) + ')';
+    }
+    const loop = now => { drawBar(now); raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
     function tickClock(){
       if (!s) return;
       const now = performance.now(), live = s.phase === 'ask' && s.ready && deadline;
       const left = live ? Math.max(0, deadline - now) : s.phase === 'ask' ? s.time * 1000 : 0;
-      bar.style.transform = 'scaleX(' + (s.phase === 'ask' ? Math.min(1, left / (s.time * 1000)) : s.phase === 'reveal' && deadline ? Math.min(1, Math.max(0, (deadline - now) / REVEAL_MS)) : 0).toFixed(3) + ')';
       const sec = Math.ceil(left / 1000);
       clock.classList.toggle('low', live && sec <= 3);
       if (live && sec <= 3 && sec > 0 && sec !== lastSec) ctx.sfx('tick');
@@ -959,7 +974,14 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
       const key = s.qi + ':' + s.q.t;
       const fresh = key !== qKey;
       qKey = key;
-      paintMeta(); paintOptions(); paintStrip(); paintPass(); paintLine(); paintButtons(); stats();
+      if (fresh && prev && !an.rm && !q.hidden && s.phase === 'ask') {
+        const g = mk('div'); g.style.cssText = 'position:absolute;left:0;right:0;top:' + q.offsetTop + 'px;display:flex;flex-direction:column;gap:12px;pointer-events:none';
+        g.append(q.cloneNode(true), opts.cloneNode(true)); card.append(g); an.play(g, 'slideout', 200); setTimeout(() => g.remove(), 200);
+      }
+      paintMeta(); paintOptions(); paintStrip();
+      if (fresh && s.phase === 'ask' && !local()) { an.play(q, 'slidein', 300); an.play(opts, 'slidein', 300); }
+      else if (fresh && s.phase === 'ask' && s.ready) { an.play(q, 'slidein', 300); an.play(opts, 'slidein', 300); }
+      if (prev && s.phase === 'reveal' && prev.phase === 'ask') { an.play(optBtns[s.q.c], 'pulse'); optBtns.forEach((b, i) => { if (b.classList.contains('wrong')) an.play(b, 'shake'); }); } paintPass(); paintLine(); paintButtons(); stats();
       if (prev && s.seq !== prev.seq) {
         if (s.phase === 'reveal' && prev.phase === 'ask') {
           const p = local() ? (solo() ? 0 : -1) : ctx.me;
@@ -995,7 +1017,7 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
       else if ((key === 'Enter' || key === ' ') && local() && !s.ready && s.phase === 'ask') ctx.send({ k: 'go' });
     });
     const timer = setInterval(tickClock, 100);
-    return { destroy(){ clearInterval(timer); unkey(); k.destroy(); wrap.remove(); } };
+    return { destroy(){ clearInterval(timer); cancelAnimationFrame(raf); unkey(); k.destroy(); wrap.remove(); } };
   }
 
   A.register({
@@ -1004,6 +1026,7 @@ What is the name for a 1 followed by 100 zeros?|A googol|A million|A billion|A t
     how: 'Everyone sees the same multiple-choice question. Right answers score 100 plus a bonus for speed and one for every answer in a row. One player makes it practice; on one device the phone is passed to each player in turn.',
     colors: ['#e3b23c', '#7a5a10'],
     options: [
+      ...(A.kit ? [A.kit.animOption] : []),
       { id: 'count', label: 'Questions', type: 'select', choices: [{ v: 10, label: '10' }, { v: 15, label: '15' }, { v: 20, label: '20' }, { v: 30, label: '30' }], default: 10 },
       { id: 'cat', label: 'Category', type: 'select', choices: [{ v: 'all', label: 'Everything' }].concat(CATS.map((c, i) => ({ v: i, label: c }))), default: 'all' },
       { id: 'diff', label: 'Difficulty', type: 'select', choices: [{ v: 'ramp', label: 'Easy to hard' }, { v: 0, label: 'Easy' }, { v: 1, label: 'Medium' }, { v: 2, label: 'Hard' }, { v: 'mixed', label: 'All mixed' }], default: 'ramp' },

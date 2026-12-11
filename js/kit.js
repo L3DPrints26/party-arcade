@@ -79,5 +79,44 @@
 
   // games that use the paper look for their menus and level lists too (add new ids here)
   const paper = new Set('auto-squads backgammon beat-dash binary-puzzle blast-grid block-claim block-fit brick-builder bubble-pop card-climb chain-reaction color-gate crazy-eights dice-poker dodge-field draw-guess dungeon-squares flap-gap flood-it freecell frontier futoshiki gear-works gin-rummy go golf-solitaire gravity-flip grid-tag hangman hashi hearts helix-drop hex hitori hop-up kenken killer-sudoku lane-defense lane-runner light-cycles mahjong-match mastermind masyu math-sprint maze-chase merge-grove mills nonogram nurikabe orbit-sling paint-turf pattern-memory peg-solitaire pipe-fit pong-four pyramid queens quick-hands rail-builder road-hop rock-drift sky-guard slide-tiles slitherlink spider square-jump stack-tower star-battle star-defender tangram tents territory-war tile-beats tile-pop tower-defense tripeaks trivia-night tug-tap typing-race unblock water-sort word-grid zig-zag'.split(' '));
-  A.kit = { colors, frame, canvas, keys, paper };
+
+  /* Animation helpers shared by the games (client side only). Usage:
+       const an = Arcade.kit.anim(ctx, wrapEl);   // adds class kit-rm to wrapEl when reduced; an.rm is true when reduced
+       an.play(node, 'pop'|'shake'|'slidein'|'slideout'|'pulse'|'drop'|'flip'|'stamp'|'nudge'); an.count(node, to, fmt); an.tween(ms, fn(t 0..1), ease); an.sfx(name)
+     Option for every game's options array: Arcade.kit.animOption */
+  const animOption = { id: 'anim', label: 'Animations', hint: 'Reduced turns off most motion', type: 'select', choices: [{ v: 'full', label: 'Full' }, { v: 'reduced', label: 'Reduced' }], default: 'full' };
+  const eases = { out: t => 1 - Math.pow(1 - t, 3), inout: t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, back: t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }, lin: t => t };
+  function anim(ctx, wrap){
+    const mq = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const rm = () => !!((ctx && ctx.opts && ctx.opts.anim === 'reduced') || (mq && mq.matches));
+    const api = { animOption, eases, get rm(){ return rm(); } };
+    if (wrap) wrap.classList.toggle('kit-rm', rm());
+    api.play = (node, name, ms) => {
+      if (!node || rm()) return;
+      const cls = 'ka-' + name;
+      node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls);
+      clearTimeout(node._kaT); node._kaT = setTimeout(() => node.classList.remove(cls), (ms || 420));
+    };
+    api.tween = (ms, fn, ease, done) => {
+      const e = typeof ease === 'function' ? ease : eases[ease || 'out'];
+      if (rm() || ms <= 0) { fn(1); if (done) done(); return () => {}; }
+      let id = 0, t0 = 0;
+      const step = now => { if (!t0) t0 = now; const t = Math.min(1, (now - t0) / ms); fn(e(t)); if (t < 1) id = requestAnimationFrame(step); else if (done) done(); };
+      id = requestAnimationFrame(step);
+      return () => cancelAnimationFrame(id);
+    };
+    api.count = (node, to, fmt, ms) => {
+      if (!node) return;
+      fmt = fmt || (v => String(Math.round(v)));
+      const from = node._kaV == null ? to : node._kaV;
+      node._kaV = to;
+      if (node._kaStop) node._kaStop();
+      if (from === to) { node.textContent = fmt(to); return; }
+      node._kaStop = api.tween(ms || 320, t => { node.textContent = fmt(from + (to - from) * t); }, 'out');
+      if (!node._kaStop) node.textContent = fmt(to);
+    };
+    api.sfx = n => { if (ctx && ctx.sfx) ctx.sfx(n); };
+    return api;
+  }
+  A.kit = { colors, frame, canvas, keys, paper, anim, animOption };
 })();

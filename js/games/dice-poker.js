@@ -202,21 +202,21 @@
 .g-dice-poker .dp-total .dp-cell{font-size:20px;font-weight:700}
 .g-dice-poker .dp-total .dp-name{font-weight:700}
 .g-dice-poker .dp-dice{flex:none;display:flex;justify-content:center;gap:10px;padding:14px 0 6px}
-.g-dice-poker .dp-die{width:min(58px,15vw);aspect-ratio:1;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:7px;border:2px solid var(--ink);border-radius:11px;background:var(--tile);cursor:pointer;transition:transform .12s}
+.g-dice-poker .dp-die{width:min(58px,15vw);aspect-ratio:1;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:7px;border:2px solid var(--ink);border-radius:11px;background:var(--tile);cursor:pointer;transition:transform .18s cubic-bezier(.2,.9,.3,1.25)}
 .g-dice-poker .dp-die i{place-self:center;width:72%;aspect-ratio:1;border-radius:50%}
 .g-dice-poker .dp-die i.on{background:var(--ink)}
 .g-dice-poker .dp-die.held{background:var(--yellow);transform:translateY(-8px)}
 .g-dice-poker .dp-die.blank{border-style:dashed;border-color:#b5afa1;background:transparent}
 .g-dice-poker .dp-die.blank i{visibility:hidden}
-.g-dice-poker .dp-die.rolling{animation:dp-roll .28s linear}
-@keyframes dp-roll{0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-12px) rotate(100deg)}100%{transform:translateY(0) rotate(180deg)}}
+.g-dice-poker .dp-die.rolling{animation:dp-roll .36s both}
+@keyframes dp-roll{0%{transform:translateY(0) rotate(0);animation-timing-function:cubic-bezier(.2,.7,.3,1)}45%{transform:translateY(-18px) rotate(calc(var(--r,200deg)*.8));animation-timing-function:cubic-bezier(.5,0,.8,.5)}75%{transform:translateY(2px) rotate(var(--r,200deg));animation-timing-function:ease-out}90%{transform:translateY(-3px) rotate(calc(var(--r,200deg) + 6deg))}100%{transform:translateY(0) rotate(calc(var(--r,200deg) + 360deg))}}
 .g-dice-poker .kit-note{min-height:27px}
 .g-dice-poker .kit-btn.primary{min-width:150px}`);
 
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-dice-poker'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
-    const k = K.frame(wrap), O = ctx.opts || {}, showPts = O.hints !== false, markLast = O.last === true;
+    const k = K.frame(wrap), an = K.anim(ctx, wrap), O = ctx.opts || {}, showPts = O.hints !== false, markLast = O.last === true;
     const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const card = mk('div', 'dp-card'), tray = mk('div', 'dp-dice');
     k.stage.append(card, tray);
@@ -346,9 +346,9 @@
       dice.forEach((d, i) => {
         d.classList.remove('rolling');
         if (rolled && !s.held[i]) {
-          void d.offsetWidth; d.classList.add('rolling');
+          d.style.setProperty('--r', (i % 2 ? -1 : 1) * (160 + Math.floor(Math.random() * 90)) + 'deg'); void d.offsetWidth; if (!an.rm) d.classList.add('rolling');
           [0, 70, 140].forEach(t => timers.push(setTimeout(() => face(i, 1 + Math.floor(Math.random() * 6)), t)));
-          timers.push(setTimeout(() => { face(i, s.dice[i]); d.classList.remove('rolling'); }, 230 + i * 22));
+          timers.push(setTimeout(() => face(i, s.dice[i]), 230 + i * 22)); timers.push(setTimeout(() => d.classList.remove('rolling'), 380 + i * 22));
         } else face(i, s.dice[i]);
       });
       if (rolled) { ctx.sfx('deal'); if (isFive(s.dice)) timers.push(setTimeout(() => ctx.sfx('good'), 320)); }
@@ -382,6 +382,7 @@
       return '<svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#faf8f3"/>' + die(132, 150, -12, 5, '#fff') + die(330, 128, 9, 5, '#e3b23c') + die(250, 282, -4, 5, '#fff') + die(130, 390, 14, 5, '#e3b23c') + die(385, 372, -16, 5, '#fff') + '</svg>';
     },
     options: [
+      ...(Arcade.kit ? [Arcade.kit.animOption] : []),
       { id: 'hints', label: 'Show points for open boxes', hint: 'Numbers appear in each box you could score in', type: 'toggle', default: true },
       { id: 'last', label: 'Mark the last move', hint: 'Flash the box just scored and say who scored it', type: 'toggle', default: false }
     ],

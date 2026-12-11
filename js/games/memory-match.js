@@ -169,7 +169,7 @@
     '.g-memory-match .gridw{flex:1;display:flex;align-items:center;justify-content:center;width:100%;min-height:0}' +
     '.g-memory-match .mm-grid{display:grid;gap:8px}' +
     '.g-memory-match .tl{position:relative;perspective:700px;cursor:pointer}' +
-    '.g-memory-match .tl .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,.7,.2,1)}' +
+    '.g-memory-match .tl .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .3s cubic-bezier(.3,.7,.2,1)}' +
     '.g-memory-match .tl.up .in{transform:rotateY(180deg)}' +
     '.g-memory-match .fc{position:absolute;inset:0;border-radius:11px;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden}' +
     '.g-memory-match .bk{border:3px solid #fff;box-shadow:0 2px 4px rgba(0,0,0,.4)}' +
@@ -177,7 +177,7 @@
     '.g-memory-match .ft{transform:rotateY(180deg);background:#fbfaf5;border:3px solid #fbfaf5;box-shadow:0 2px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}' +
     '.g-memory-match .ft svg{width:78%;height:78%;}' +
     '.g-memory-match .tl.ok .ft{border:5px solid var(--oc);background:#e4e1d6}' +
-    '.g-memory-match .tl.ok{cursor:default;animation:mmpop .5s}' +
+    '.g-memory-match .tl.ok{cursor:default;animation:mmpop .3s}' +
     '.g-memory-match .tl.miss .ft{border-color:#d72600}' +
     '.g-memory-match .tl.shk{animation:mmshake .28s}' +
     '.g-memory-match .mm-foot{font-size:12px;opacity:.75;padding:4px 0 max(12px,env(safe-area-inset-bottom))}' +
@@ -187,7 +187,7 @@
     Arcade.css(CSS);
     var root = document.createElement('div');
     root.className = 'g-memory-match';
-    el.appendChild(root);
+    el.appendChild(root); Arcade.kit.anim(ctx, root);
     root.innerHTML = '<div class="sb"></div><div class="msg"></div><div class="gridw"><div class="mm-grid"></div></div><div class="mm-foot"></div>';
     var sbEl = root.querySelector('.sb'), msgEl = root.querySelector('.msg'), gridEl = root.querySelector('.mm-grid'), footEl = root.querySelector('.mm-foot'), gw = root.querySelector('.gridw');
     var PAL = ['#5cf0ff', '#ffb347', '#ff7bd0', '#9bff6a'];
@@ -328,6 +328,7 @@ const REPORT = {
     how: 'On your turn flip two tiles. If the shapes match you keep the pair, score a point and go again. If not, they flip back and the next player goes. Whoever finds the most pairs wins.',
     colors: ['#1f4e9c', '#1d6b4f'], kind: 'turn', anyFirst: true, cat: 'party', players: { min: 2, max: 4 }, modes: ['ai', 'local', 'party'],
     options: [
+      ...(Arcade.kit ? [Arcade.kit.animOption] : []),
       { id: 'pairs', label: 'Board', type: 'select', choices: [{ v: 8, label: '16 tiles' }, { v: 10, label: '20 tiles' }, { v: 15, label: '30 tiles' }], default: 15 },
       { id: 'reveal', label: 'Time to look', hint: 'How long a miss stays face up.', type: 'select', choices: [{ v: 'short', label: 'Short' }, { v: 'normal', label: 'Normal' }, { v: 'long', label: 'Long' }], default: 'normal' }
     ],

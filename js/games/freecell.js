@@ -173,7 +173,7 @@ function CardTable(tbl, n, faceOf) {
 /* ---------- solo game frame: hud, buttons, undo, stats, report, hints ---------- */
 // c: { cls, id, title, n, faceOf(id), variant(opts), deal(seed, opts), layout(sh), hud(g), progress(g), won(g), stuck(g), hint(g), handlers(sh), buttons(sh), how, report(g, sh) }
 function Solo(host, ctx, c) {
-  const root = mk('div', c.cls, null, host), hud = mk('div', 'hud', null, root);
+  const root = mk('div', c.cls, null, host), hud = mk('div', 'hud', null, root); Arcade.kit.anim(ctx, root);
   const hs = [mk('span', null, '', hud), mk('span', null, '', hud), mk('span', null, '', hud)];
   const tbl = mk('div', 'tbl', null, root), bar = mk('div', 'bar', null, root);
   const T = CardTable(tbl, c.n, c.faceOf);
@@ -652,7 +652,7 @@ Arcade.register({
   id: 'freecell', title: 'FreeCell', tagline: 'Numbered deals, nearly all can be won.',
   how: 'Move all 52 cards to the foundations, ace to king in each suit. Build columns downward in alternating colors, and park single cards in the four cells. Every deal number is the same for everyone, and the solver can check a deal and give hints.',
   colors: ['#4d8a5c', '#1f3d27'], kind: 'solo', cat: 'cards', look: 'paper',
-  options: [{ id: 'auto', label: 'Auto-play safe cards', hint: 'Sends cards to the foundations when it can never hurt you.', type: 'toggle', default: true },
+  options: [...(Arcade.kit ? [Arcade.kit.animOption] : []), { id: 'auto', label: 'Auto-play safe cards', hint: 'Sends cards to the foundations when it can never hurt you.', type: 'toggle', default: true },
     { id: 'hints', label: 'Show the Hint button', hint: 'Turn off to play without any help.', type: 'toggle', default: true },
     { id: 'undo', label: 'Allow undo', hint: 'Turn off for a stricter game where moves cannot be taken back.', type: 'toggle', default: true },
     { id: 'timer', label: 'Show the timer', hint: 'Hide the clock if it makes you rush.', type: 'toggle', default: true },

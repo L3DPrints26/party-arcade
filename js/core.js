@@ -39,6 +39,10 @@
     set(k, v){ try { localStorage.setItem('pa.' + k, JSON.stringify(v)); } catch (e) {} }
   };
   A.store = store;
+  // Colors setting: Calm (default) softens saturation everywhere; Vivid is the original look.
+  A.getLook = () => store.get('look', 'calm') === 'vivid' ? 'vivid' : 'calm';
+  A.setLook = v => { store.set('look', v === 'vivid' ? 'vivid' : 'calm'); document.documentElement.classList.toggle('calm', A.getLook() === 'calm'); };
+  A.setLook(A.getLook());
   A.css = s => document.head.appendChild(h('style', {}, s));
   A.register = g => {
     if (!g || !g.id || A.byId[g.id]) return;
@@ -81,7 +85,7 @@
     off: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M16 9.5l5 5M21 9.5l-5 5" />',
     ext: '<path d="M9 5H5v14h14v-4M13 5h6v6M19 5l-8 8" />', copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 011-1h9"/>',
     share: '<path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6" />', plus: '<path d="M12 5v14M5 12h14" />', del: '<path d="M6 6l12 12M18 6L6 18"/>',
-    check: '<path d="M5 12.5l4.5 4.5L19 7.5" />', bs: '<path d="M20 6H9l-5 6 5 6h11z"/><path d="M12 10l4 4M16 10l-4 4"/>'
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5" />', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>', heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0112 7.4a4.3 4.3 0 017.5 2.4C19.5 15.4 12 20 12 20z"/>', bs: '<path d="M20 6H9l-5 6 5 6h11z"/><path d="M12 10l4 4M16 10l-4 4"/>'
   };
   const ico = n => { const s = h('span', { style: 'display:contents' }); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`; return s; };
   A.ico = ico;
@@ -364,7 +368,7 @@
         else if (mode === 'campaign') playSolo(Object.assign({}, g, { kind: 'solo', mount: g.campaign }), opts);
         else if (mode === 'ai') playAI(g, diff, opts);
         else if (mode === 'local') playLocal(g, n, opts);
-        else if (mode === 'party') { m.close(true); history.replaceState(null, '', '#/'); A.party.host(g.id); }
+        else if (mode === 'party') { m.close(true); history.replaceState(null, '', '#/'); A.party.host(g.id, Object.assign({}, opts)); }
       } });
       const LABEL = { solo: 'Play', campaign: 'Play', ai: 'Start game', local: g.kind === 'realtime' ? 'Start together' : 'Start pass and play', party: 'Create party' };
       function renderSetup(){
@@ -377,7 +381,7 @@
           for (let k = pl.min; k <= Math.min(pl.max, 6); k++) seg.append(h('button', { class: k === n ? 'on' : '', onclick: e => { n = k; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } }, String(k)));
           box.append(h('div', { class: 'sec-h' }, 'Players'), seg);
         }
-        if (defs.length && mode !== 'party' && !(mode === 'campaign' && g.campaignOptions === false)) box.append(h('div', { class: 'sec-h' }, 'Options'), A.ui.optionsForm(g, opts, saveO));
+        if (defs.length && !(mode === 'campaign' && g.campaignOptions === false)) box.append(h('div', { class: 'sec-h' }, 'Options'), A.ui.optionsForm(g, opts, saveO));
         if (box.firstChild) setup.append(box);
       }
       const choose = k => { mode = k; Object.keys(btns).forEach(x => { btns[x].classList.toggle('sel', x === k); btns[x].setAttribute('aria-pressed', String(x === k)); }); renderSetup(); };
@@ -392,6 +396,22 @@
     }, { style: '--gc:' + g.colors[1], onClose: () => { if (/^#\/play\//.test(location.hash)) history.replaceState(null, '', '#/'); } });
   }
 
+  /* ---------- settings ---------- */
+  function showSettings(){
+    modal((el, m) => {
+      const seg = h('div', { class: 'seg' }), paint = () => [...seg.children].forEach(b => b.classList.toggle('on', b.dataset.v === A.getLook()));
+      [['calm', 'Calm'], ['vivid', 'Vivid']].forEach(([v, l]) => seg.append(h('button', { 'data-v': v, onclick: () => { A.setLook(v); A.sfx('tap'); paint(); } }, l)));
+      const snd = h('button', { class: 'switch' + (A.isMuted() ? '' : ' on'), role: 'switch', 'aria-label': 'Sound', 'aria-checked': String(!A.isMuted()), onclick: e => { A.setMute(!A.isMuted()); e.currentTarget.classList.toggle('on', !A.isMuted()); e.currentTarget.setAttribute('aria-checked', String(!A.isMuted())); A.sfx('tap'); } }, h('i'));
+      el.append(h('button', { class: 'icon-btn sheet-x', 'aria-label': 'Close', onclick: () => m.close() }, ico('x')),
+        h('div', { class: 'gs-scroll' }, h('div', { class: 'gs-body' }, h('h2', { class: 'set-h' }, 'Settings'),
+          h('div', { class: 'opts' },
+            h('div', { class: 'opt stack' }, h('div', { class: 'opt-t' }, h('b', {}, 'Colors'), h('small', {}, 'Calm tones down the colors in menus and games. Vivid is the full color look.')), seg),
+            h('div', { class: 'opt' }, h('div', { class: 'opt-t' }, h('b', {}, 'Sound')), snd)))));
+      paint();
+    });
+  }
+  A.showSettings = showSettings;
+
   /* ---------- hub ---------- */
   function lazyCover(g){
     const cv = h('div', { class: 'cover' });
@@ -399,8 +419,13 @@
     return cv;
   }
   function tile(g, rail){
-    return h('button', { class: 'tile' + (rail ? ' rail-tile' : ''), onclick: () => { location.hash = '#/play/' + g.id; } },
-      lazyCover(g), h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, g.title), rail ? null : h('div', { class: 'tile-tag' }, g.tagline)));
+    const fav = h('button', { class: 'fav' + (A.isFav(g.id) ? ' on' : ''), 'aria-label': 'Favorite ' + g.title, 'aria-pressed': String(A.isFav(g.id)), onclick: e => {
+      e.stopPropagation(); const on = A.toggleFav(g.id); A.sfx('tap');
+      fav.classList.toggle('on', on); fav.setAttribute('aria-pressed', String(on)); A.refreshHub();
+    } }, ico('heart'));
+    return h('div', { class: 'tw' + (rail ? ' rail-tile' : '') },
+      h('button', { class: 'tile', onclick: () => { location.hash = '#/play/' + g.id; } },
+        lazyCover(g), h('div', { class: 'tile-body' }, h('div', { class: 'tile-title' }, g.title), rail ? null : h('div', { class: 'tile-tag' }, g.tagline))), fav);
   }
   A.tileEl = tile;
   function linkTile(l){
@@ -422,27 +447,34 @@
   const MARK = '<svg class="mark" viewBox="0 0 30 30"><rect width="14" height="14" rx="3" fill="#e5483a"/><circle cx="23" cy="7" r="7" fill="#f4f3ef"/><circle cx="7" cy="23" r="7" fill="#f4f3ef"/><rect x="16" y="16" width="14" height="14" rx="3" fill="#f4f3ef"/></svg>';
   // Section for each category on the front page. Small related categories share one; unknown ones get their own.
   const SECTIONS = [['Arcade', ['arcade']], ['Classics', ['classic']], ['Party, cards and dice', ['party', 'cards', 'dice']], ['Puzzles', ['puzzle']]];
-  const hubSt = { cat: store.get('hub.cat', 'all'), q: '' };
+  const hubSt = { cat: store.get('hub.cat', 'all'), q: '', sort: store.get('hub.sort', 'suggested'), f: store.get('hub.f', []) };
   let hubList = null, hubFilter = null, hubFront = null;
   const hubItems = () => A.games.concat(A.links.map(l => ({ link: true, id: 'link-' + l.title, cat: 'puzzle', title: l.title, tagline: l.tagline, _l: l })));
   function renderList(){
     if (!hubList) return;
-    const ok = hubFilter.match, all = hubSt.cat === 'all' && !hubSt.q.trim();
-    store.set('hub.cat', hubSt.cat);
+    const ok = hubFilter.match, plain = hubSt.cat === 'all' && !hubSt.q.trim() && !hubSt.f.length && hubSt.sort === 'suggested';
+    store.set('hub.cat', hubSt.cat); store.set('hub.sort', hubSt.sort); store.set('hub.f', hubSt.f);
     const mk = g => g.link ? linkTile(g._l) : tile(g);
     const section = (title, list, body) => h('section', { class: 'section' }, h('h2', {}, title, h('small', {}, String(list.length))), body || h('div', { class: 'grid' }, list.map(mk)));
+    const rail = (title, list) => h('section', { class: 'section' }, h('h2', {}, title), h('div', { class: 'rail' }, list.map(g => tile(g, true))));
     const rec = (store.get('recent', []) || []).map(id => A.byId[id]).filter(Boolean).slice(0, 9);
+    const fv = (store.get('fav', []) || []).map(id => A.byId[id]).filter(Boolean);
     const f = feature(rec);
     hubFront.firstChild.textContent = ''; if (f) hubFront.firstChild.append(f);
     const frag = document.createDocumentFragment();
-    if (all && rec.length > 1) frag.append(h('section', { class: 'section' }, h('h2', {}, 'Recently played'), h('div', { class: 'rail' }, rec.slice(1).map(g => tile(g, true)))));
     const shown = hubItems().filter(ok);
-    if (hubSt.cat === 'all') {
+    if (plain) {
+      if (fv.length) frag.append(rail('Favorites', fv));
+      if (rec.length > 1) frag.append(rail('Recently played', rec.slice(1)));
       const known = SECTIONS.reduce((a, s) => a.concat(s[1]), []);
       const extra = [...new Set(shown.map(A.catOf))].filter(c => !known.includes(c)).map(c => [A.catLabel(c), [c]]);
-      SECTIONS.concat(extra).forEach(([t, cats]) => { const l = shown.filter(g => cats.includes(A.catOf(g))); if (l.length) frag.append(section(t, l)); });
-    } else if (shown.length) frag.append(section(A.catLabel(hubSt.cat), shown));
-    if (!shown.length) frag.append(h('p', { class: 'empty' }, 'No games match. Try another word or category.'));
+      SECTIONS.concat(extra).forEach(([t, cats]) => { const l = A.sortGames(shown.filter(g => cats.includes(A.catOf(g))), 'suggested'); if (l.length) frag.append(section(t, l)); });
+    } else if (shown.length) {
+      const sl = (A.SORTS.find(x => x[0] === hubSt.sort) || [0, ''])[1], filtered = hubSt.q.trim() || hubSt.f.length;
+      const title = filtered ? 'Results' : hubSt.cat !== 'all' ? A.catLabel(hubSt.cat) : 'All games';
+      frag.append(section(title + (hubSt.sort !== 'suggested' ? ', ' + sl.toLowerCase() : ''), shown, h('div', { class: 'grid' }, A.sortGames(shown, hubSt.sort).map(mk))));
+    }
+    if (!shown.length) frag.append(h('p', { class: 'empty' }, 'No games match. Try another word or clear the filters.'));
     hubList.textContent = ''; hubList.append(frag);
   }
   function renderHub(){
@@ -450,7 +482,7 @@
     const name = h('button', { class: 'namechip', onclick: promptName, 'aria-label': 'Change your name' }, h('span', { class: 'avatar', style: 'background:' + A.PALETTE[0] }, A.profile.name.slice(0, 1).toUpperCase()), h('span', {}, A.profile.name));
     A.refreshName = renderHub;
     const mk = h('span', { style: 'display:contents' }); mk.innerHTML = MARK;
-    hubFilter = A.ui.gameFilter(hubItems(), hubSt, renderList);
+    hubFilter = A.ui.hubFilter(hubItems(), hubSt, renderList);
     hubList = h('div', { class: 'hub-list' });
     hubFront = h('div', { class: 'front' }, h('div', { style: 'display:grid' }),
       h('div', { class: 'together' },
@@ -458,8 +490,8 @@
         h('button', { class: 'btn primary', onclick: () => A.party.host() }, 'Host a party'),
         h('button', { class: 'btn', onclick: () => A.party.joinUI() }, 'Join a party')));
     hub.textContent = '';
-    hub.append(h('header', { class: 'top' }, h('div', { class: 'brand' }, mk, h('h1', {}, 'Party Arcade')), h('div', { class: 'right' }, name, muteBtn())),
-      hubFront, hubFilter.el, hubList);
+    hub.append(h('header', { class: 'top' }, h('div', { class: 'brand' }, mk, h('h1', {}, 'Party Arcade')), h('div', { class: 'right' }, name, muteBtn(), h('button', { class: 'icon-btn', 'aria-label': 'Settings', onclick: showSettings }, ico('gear')))),
+      hubFront, hubFilter.el, hubFilter.panel, hubList);
     renderList();
     window.scrollTo(0, sc);
   }

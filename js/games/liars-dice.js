@@ -105,7 +105,8 @@ const CSS = `
 .g-liars-dice .opp .nm{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .g-liars-dice .opp .ct{font-size:12px;color:#cfe5d8;margin-top:2px}
 .g-liars-dice .cup{width:54px;height:50px;margin:2px auto 0;display:block}
-.g-liars-dice .cup.shake{animation:ldshake .9s ease}
+.g-liars-dice .cup.shake{animation:ldshake .6s ease}
+.g-liars-dice .die.rev{animation:ldrev .3s cubic-bezier(.2,.8,.3,1.25) both}
 .g-liars-dice .backs{display:flex;gap:3px;justify-content:center;margin-top:4px;min-height:11px}
 .g-liars-dice .backs i{width:10px;height:10px;border-radius:3px;background:linear-gradient(145deg,#6d4a2e,#3b2514);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
 .g-liars-dice .row{display:flex;gap:4px;justify-content:center;flex-wrap:wrap}
@@ -140,6 +141,7 @@ const CSS = `
 .g-liars-dice .log .sep{color:#8fbfa5;font-size:11px;margin-top:3px}
 @keyframes ldshake{0%,100%{transform:rotate(0)}15%{transform:rotate(-14deg) translateY(-3px)}35%{transform:rotate(12deg)}55%{transform:rotate(-10deg) translateY(-2px)}75%{transform:rotate(8deg)}}
 @keyframes ldcup{0%{transform:translateY(0) rotate(0);opacity:1}10%{transform:rotate(-12deg)}22%{transform:rotate(11deg)}34%{transform:rotate(-9deg)}46%{transform:rotate(8deg)}58%{transform:rotate(0)}78%{transform:translateY(-12px);opacity:1}100%{transform:translateY(-70px) rotate(-10deg);opacity:0}}
+@keyframes ldrev{from{transform:translateY(-14px) scale(.6) rotate(-120deg);opacity:0}to{transform:none;opacity:1}}
 @keyframes lddrop{from{transform:translateY(-22px) rotate(-90deg);opacity:0}to{transform:none;opacity:1}}
 `;
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(CSS);
@@ -165,7 +167,7 @@ function mount(host, ctx) {
   root.insertAdjacentHTML('afterbegin', DEFS);
   const hd = mk('div', 'hd', null, root), opps = mk('div', 'opps', null, root), mid = mk('div', 'mid', null, root), me = mk('div', 'me', null, root), ctl = mk('div', 'ctl', null, root), log = mk('div', 'log', null, root);
   let cur = null, dead = false, selQ = 1, selF = 2, lastRd = -1, lastTurn = -1, nextT = 0;
-  const timers = [];
+  const timers = [], an = Arcade.kit.anim(ctx, root);
   const col = i => (ctx.players[i] && /^#[0-9a-f]{6}$/i.test(ctx.players[i].color)) ? ctx.players[i].color : '#fbbf24';
   const mineIdx = ctx.me;
   function setDefault(s) {
@@ -176,7 +178,7 @@ function mount(host, ctx) {
   function render(s, prev) {
     const R = G.result(s), tot = s.cnt.reduce((a, b) => a + b, 0), rv = s.ph === 'reveal' || s.ph === 'over';
     const myTurn = !R && s.ph === 'bid' && ctx.isMine(s.turn) && s.cnt[s.turn] > 0;
-    const newRound = s.rd !== lastRd;
+    const newRound = s.rd !== lastRd, revNew = !!prev && s.ph === 'reveal' && prev.ph !== 'reveal';
     if (newRound || (myTurn && lastTurn !== s.turn)) setDefault(s);
     lastTurn = s.turn;
     hd.textContent = '';
@@ -190,7 +192,8 @@ function mount(host, ctx) {
       mk('div', 'nm', ctx.name(i), o);
       if (rv && c + (s.rv && s.rv.loser === i ? 1 : 0) > 0 && s.d[i] && s.d[i].length && s.d[i][0] > 0) {
         const r = mk('div', 'row', null, o); r.style.marginTop = '6px';
-        r.innerHTML = s.d[i].map(v => dieSvg(v, 20, s.rv && countsFor(s, v) ? 'hl' : 'dim')).join('');
+        r.innerHTML = s.d[i].map(v => dieSvg(v, 20, (s.rv && countsFor(s, v) ? 'hl' : 'dim') + (revNew ? ' rev' : ''))).join('');
+        if (revNew) an.play(o, 'nudge');
       } else {
         o.insertAdjacentHTML('beforeend', cupSvg('cup' + (newRound && c > 0 ? ' shake' : '')));
         const bk = mk('div', 'backs', null, o); for (let k = 0; k < c; k++) mk('i', null, null, bk);
@@ -230,9 +233,10 @@ function mount(host, ctx) {
       mk('div', 'lab', s.cnt[mineIdx] > 0 ? 'Your dice' : 'You are out', me);
       const r = mk('div', 'row', null, me);
       const dd = s.d[mineIdx] || [];
-      r.innerHTML = dd.map(v => v > 0 ? dieSvg(v, 44, rv && s.rv ? (countsFor(s, v) ? 'hl' : 'dim') : (newRound ? 'drop' : '')) : '').join('');
+      r.innerHTML = dd.map(v => v > 0 ? dieSvg(v, 44, rv && s.rv ? (countsFor(s, v) ? 'hl' : 'dim') + (revNew ? ' rev' : '') : (newRound ? 'drop' : '')) : '').join('');
       if (newRound && s.cnt[mineIdx] > 0 && !rv) me.insertAdjacentHTML('beforeend', cupSvg('mycup', col(mineIdx)));
     } else me.style.display = 'none';
+    if (revNew) root.querySelectorAll('.row').forEach(r => r.querySelectorAll('.rev').forEach((d, i) => { d.style.animationDelay = (60 + i * 60) + 'ms'; }));
     // controls
     ctl.textContent = '';
     if (myTurn) {
@@ -299,7 +303,7 @@ const G = {
   id: 'liars-dice', title: 'Bluff Cup', tagline: 'Bid big. Call the bluff.',
   how: 'Everyone shakes five hidden dice (or the number you choose). Take turns bidding how many dice of one face are on the whole table, always raising the bid. Think the last bid is too high? Call liar. The loser of the call loses a die. Last player with dice wins.',
   colors: ['#1d7a55', '#06281f'], kind: 'turn', anyFirst: true, cat: 'dice', players: { min: 2, max: 4 }, modes: ['ai', 'party'],
-  options: [{ id: 'wild', label: 'Wild ones', hint: 'Ones count as any face, unless the bid is on ones.', type: 'toggle', default: true },
+  options: [...(Arcade.kit ? [Arcade.kit.animOption] : []), { id: 'wild', label: 'Wild ones', hint: 'Ones count as any face, unless the bid is on ones.', type: 'toggle', default: true },
     { id: 'dice', label: 'Dice each', type: 'select', choices: [{ v: 3, label: '3 dice' }, { v: 4, label: '4 dice' }, { v: 5, label: '5 dice' }], default: 5 }],
   revealMs: 9000,
   cover, mount, legal,

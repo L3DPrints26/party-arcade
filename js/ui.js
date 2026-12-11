@@ -89,7 +89,65 @@
     el._lz = fn; io.observe(el);
   };
   const SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>';
-  // st = { cat, q } is kept by the caller. Returns { el, match(g) }.
+
+  /* ---------- tags, favorites, sorting (derived here, no per-game fields) ---------- */
+  const IDS = s => s.split(' ');
+  const STRATEGY = IDS('chess go checkers reversi hex mills gomoku territory-war frontier fleet-battle backgammon mancala block-claim ultimate-tic-tac-toe chain-reaction dots-and-boxes tower-defense lane-defense star-defender sky-guard rail-builder liars-dice spell-duel mastermind four-in-a-row');
+  const WORDY = IDS('hangman word-grid trivia-night draw-guess typing-race math-sprint');
+  // newest first; games not listed follow in reverse load order
+  const NEWEST = IDS('gear-works auto-squads frontier tangram rock-drift word-grid road-hop water-sort brick-pong maze-chase square-jump gin-rummy dots-and-boxes four-in-a-row killer-sudoku lane-defense star-battle hearts brick-builder masyu zig-zag skyscrapers golf-solitaire tripeaks gravity-flip pyramid spider freecell lane-runner territory-war dodge-field nurikabe tile-beats futoshiki crazy-eights block-claim backgammon quick-hands card-climb mastermind flood-it trivia-night mills peg-solitaire');
+  const TAGS = A.TAGS = [['solo', 'Solo'], ['two', '2 players'], ['party3', 'Party (3+)'], ['kbd', 'Same keyboard'], ['puzzle', 'Puzzle'], ['arcade', 'Arcade'], ['board', 'Board / Cards'], ['word', 'Word / Trivia'], ['strategy', 'Strategy']];
+  const tagCache = {};
+  A.tagsOf = g => {
+    if (tagCache[g.id]) return tagCache[g.id];
+    const t = [], cat = A.catOf(g), pl = g.players || { min: 1, max: 1 }, m = g.modes || [];
+    const solo = g.link || g.kind === 'solo' || pl.min <= 1;
+    if (solo) t.push('solo');
+    if (!g.link && g.kind !== 'solo' && pl.min <= 2 && pl.max >= 2) t.push('two');
+    if (!g.link && g.kind !== 'solo' && m.includes('party') && pl.max >= 3) t.push('party3');
+    if (!g.link && g.kind === 'realtime' && m.includes('local')) t.push('kbd');
+    if (cat === 'puzzle') t.push('puzzle');
+    if (cat === 'arcade') t.push('arcade');
+    if (['classic', 'cards', 'dice'].includes(cat)) t.push('board');
+    if (WORDY.includes(g.id)) t.push('word');
+    if (STRATEGY.includes(g.id)) t.push('strategy');
+    return tagCache[g.id] = t;
+  };
+  const tagLabel = id => (TAGS.find(t => t[0] === id) || [0, id])[1];
+  const favs = () => store.get('fav', []) || [];
+  A.isFav = id => favs().includes(id);
+  A.toggleFav = id => { const f = favs(), i = f.indexOf(id); if (i >= 0) f.splice(i, 1); else f.unshift(id); store.set('fav', f); return i < 0; };
+  const hayOf = g => (g.title + ' ' + (g.tagline || '') + ' ' + catLabel(A.catOf(g)) + ' ' + A.tagsOf(g).map(tagLabel).join(' ')).toLowerCase();
+  const searchOk = (g, q) => { const w = String(q || '').toLowerCase().split(/\s+/).filter(Boolean); if (!w.length) return true; const hay = g._hay || (g._hay = hayOf(g)); return w.every(x => hay.includes(x)); };
+  const SORTS = [['suggested', 'Suggested'], ['az', 'A to Z'], ['new', 'Newest'], ['players', 'Players needed']];
+  A.SORTS = SORTS;
+  const loadIdx = {}; let loadN = 0;
+  const order = g => { if (!(g.id in loadIdx)) loadIdx[g.id] = loadN++; return loadIdx[g.id]; };
+  // Suggested = favorites, then recently played, then the normal order.
+  A.sortGames = (list, how) => {
+    const rec = store.get('recent', []) || [], fv = favs(), rank = g => (fv.includes(g.id) ? 0 : 1000) + (rec.includes(g.id) ? rec.indexOf(g.id) : 100);
+    const idx = new Map(list.map((g, i) => [g, i])), pn = g => g.link ? 1 : (g.kind === 'solo' ? 1 : (g.players || { min: 1 }).min);
+    const nw = g => { const i = NEWEST.indexOf(g.id); return i >= 0 ? i : 1000 + (999 - order(g)); };
+    const cmp = {
+      suggested: (a, b) => rank(a) - rank(b),
+      az: (a, b) => a.title.localeCompare(b.title),
+      new: (a, b) => nw(a) - nw(b),
+      players: (a, b) => pn(a) - pn(b) || ((a.players || {}).max || 1) - ((b.players || {}).max || 1)
+    }[how] || (() => 0);
+    return list.slice().sort((a, b) => cmp(a, b) || idx.get(a) - idx.get(b));
+  };
+  const GROUPS = [['solo', 'two', 'party3', 'kbd'], ['puzzle', 'arcade', 'board', 'word', 'strategy']];
+  // st = { cat, q, sort, f[] }. Within a group the chips are OR, between groups AND. 'fav' narrows to favorites.
+  const passes = (g, st) => {
+    if (st.cat !== 'all' && A.catOf(g) !== st.cat) return false;
+    const f = st.f || [], tg = A.tagsOf(g);
+    if (f.includes('fav') && !A.isFav(g.id)) return false;
+    for (const grp of GROUPS) { const on = grp.filter(x => f.includes(x)); if (on.length && !on.some(x => tg.includes(x))) return false; }
+    return searchOk(g, st.q);
+  };
+  A.hubActive = st => !!((st.f && st.f.length) || String(st.q || '').trim() || st.cat !== 'all' || (st.sort && st.sort !== 'suggested'));
+
+  // The party game picker keeps the simple version: search + category tabs.
   U.gameFilter = (games, st, onChange) => {
     const present = new Set(games.map(A.catOf));
     if (st.cat !== 'all' && !present.has(st.cat)) st.cat = 'all';
@@ -106,13 +164,49 @@
     const ic = h('span', { class: 'gf-ic' }); ic.innerHTML = SEARCH;
     return {
       el: h('div', { class: 'gf' }, h('div', { class: 'gf-box' }, ic, input), chips),
-      match: g => {
-        if (st.cat !== 'all' && A.catOf(g) !== st.cat) return false;
-        const words = String(st.q || '').toLowerCase().split(/\s+/).filter(Boolean);
-        if (!words.length) return true;
-        const hay = (g.title + ' ' + g.tagline + ' ' + catLabel(A.catOf(g))).toLowerCase();
-        return words.every(w => hay.includes(w));
-      }
+      match: g => (st.cat === 'all' || A.catOf(g) === st.cat) && searchOk(g, st.q)
+    };
+  };
+
+  // The hub bar: search, sort and a Filters button that opens wrapped chips (no sideways scrolling).
+  U.hubFilter = (games, st, onChange) => {
+    const present = new Set(games.map(A.catOf));
+    if (st.cat !== 'all' && !present.has(st.cat)) st.cat = 'all';
+    st.f = Array.isArray(st.f) ? st.f : []; st.sort = SORTS.some(x => x[0] === st.sort) ? st.sort : 'suggested';
+    const input = h('input', { class: 'gf-search', type: 'search', placeholder: 'Search', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Search games, tags or descriptions', value: st.q || '' });
+    input.addEventListener('input', () => { st.q = input.value; onChange(); });
+    const sort = h('select', { class: 'gf-sort', 'aria-label': 'Sort games' }, SORTS.map(([v, l]) => h('option', { value: v }, l)));
+    sort.value = st.sort; sort.addEventListener('change', () => { st.sort = sort.value; A.sfx('tap'); onChange(); });
+    const badge = h('i', { class: 'gf-n' });
+    let open = st.f.length > 0;
+    const fbtn = h('button', { class: 'gf-fbtn', 'aria-expanded': String(open), onclick: () => { open = !open; A.sfx('tap'); paint(); } }, h('span', {}, 'Filters'), badge);
+    const panel = h('div', { class: 'gf-panel' });
+    const chips = h('div', { class: 'gf-chips' });
+    const paintTabs = () => [...chips.children].forEach(b => b.classList.toggle('on', b.dataset.c === st.cat));
+    const extra = [...present].filter(c => !CATS.some(k => k[0] === c)).map(c => [c, catLabel(c)]);
+    CATS.concat(extra).forEach(([id, label]) => {
+      if (id !== 'all' && !present.has(id)) return;
+      chips.append(h('button', { class: 'gchip', 'data-c': id, onclick: () => { st.cat = id; paintTabs(); A.sfx('tap'); onChange(); } }, label));
+    });
+    const mkChip = (id, label) => h('button', { class: 'fchip', 'data-f': id, 'aria-pressed': 'false', onclick: () => {
+      const i = st.f.indexOf(id); if (i >= 0) st.f.splice(i, 1); else st.f.push(id);
+      A.sfx('tap'); paint(); onChange();
+    } }, label);
+    GROUPS.forEach((grp, gi) => panel.append(h('div', { class: 'fgrp' }, grp.map(id => mkChip(id, tagLabel(id))), gi === 1 ? mkChip('fav', 'Favorites') : null)));
+    const clear = h('button', { class: 'fclear', onclick: () => { st.f.length = 0; paint(); onChange(); } }, 'Clear filters');
+    panel.append(clear);
+    function paint(){
+      paintTabs();
+      panel.querySelectorAll('.fchip').forEach(b => { const on = st.f.includes(b.dataset.f); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+      panel.classList.toggle('open', open); fbtn.setAttribute('aria-expanded', String(open));
+      fbtn.classList.toggle('has', st.f.length > 0); badge.textContent = st.f.length ? String(st.f.length) : '';
+      clear.hidden = !st.f.length;
+    }
+    paint();
+    const ic = h('span', { class: 'gf-ic' }); ic.innerHTML = SEARCH;
+    return {
+      el: h('div', { class: 'gf' }, h('div', { class: 'gf-row' }, h('div', { class: 'gf-box' }, ic, input), sort, fbtn), chips),
+      panel, match: g => passes(g, st), repaint: paint
     };
   };
 

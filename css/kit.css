@@ -28,3 +28,25 @@
 .look-paper .ls-tab.on::after{background:#1a1a1a}
 .look-paper .btn.primary{background:#1a1a1a;color:#faf8f3;box-shadow:none}
 .look-paper .td-stars i.on{background:#1a1a1a}
+
+/* shared motion (ink-and-paper, crisp 120-300 ms). Reduced: class kit-rm on the game wrapper, or the OS setting. */
+@keyframes ka-pop{0%{transform:scale(.7)}60%{transform:scale(1.14)}100%{transform:scale(1)}}
+@keyframes ka-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-4px)}}
+@keyframes ka-nudge{0%,100%{transform:translate(0,0)}30%{transform:translate(-3px,2px)}65%{transform:translate(3px,-1px)}}
+@keyframes ka-slidein{from{transform:translateX(34px);opacity:0}to{transform:none;opacity:1}}
+@keyframes ka-slideout{from{transform:none;opacity:1}to{transform:translateX(-34px);opacity:0}}
+@keyframes ka-pulse{0%,100%{transform:scale(1)}45%{transform:scale(1.09)}}
+@keyframes ka-drop{0%{transform:translateY(-34px);opacity:0}65%{transform:translateY(4px);opacity:1}100%{transform:none}}
+@keyframes ka-flip{0%{transform:rotateY(90deg)}100%{transform:rotateY(0)}}
+@keyframes ka-stamp{0%{transform:scale(2.2);opacity:0}55%{transform:scale(.92);opacity:1}100%{transform:scale(1)}}
+.ka-pop{animation:ka-pop .24s cubic-bezier(.2,.8,.3,1.2)}
+.ka-shake{animation:ka-shake .28s ease-in-out}
+.ka-nudge{animation:ka-nudge .16s ease-in-out}
+.ka-slidein{animation:ka-slidein .24s cubic-bezier(.2,.8,.3,1)}
+.ka-slideout{animation:ka-slideout .18s ease-in forwards}
+.ka-pulse{animation:ka-pulse .3s ease-in-out}
+.ka-drop{animation:ka-drop .3s cubic-bezier(.3,.7,.4,1)}
+.ka-flip{animation:ka-flip .22s ease-out}
+.ka-stamp{animation:ka-stamp .26s cubic-bezier(.2,.8,.3,1)}
+.kit-rm *,.kit-rm{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
+@media (prefers-reduced-motion:reduce){.kit *{animation-duration:.01ms!important;transition-duration:.01ms!important}}

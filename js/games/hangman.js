@@ -156,7 +156,10 @@
 .g-hangman .hg-top{flex:none;display:flex;align-items:center;justify-content:center;gap:16px;width:100%;max-width:480px;min-height:0}
 .g-hangman .hg-fig{flex:none;height:clamp(130px,27vh,210px);aspect-ratio:160/190}
 .g-hangman .hg-fig *{fill:none;stroke:var(--ink);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
-.g-hangman .hg-fig .bad *{stroke:var(--red)}
+.g-hangman .hg-fig.bad *{stroke:var(--red)}
+.g-hangman .hg-fig .gal *{stroke-dasharray:1;stroke-dashoffset:1}
+.g-hangman .hg-fig .gal.on *{stroke-dashoffset:0;transition:stroke-dashoffset .26s ease-out;transition-delay:var(--d,0s)}
+.g-hangman .hg-k.hit,.g-hangman .hg-k.miss{transition:background .18s,color .18s}
 .g-hangman .hg-fig .pt *{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .3s ease-out}
 .g-hangman .hg-fig .pt.on *{stroke-dashoffset:0}
 .g-hangman .hg-info{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);min-width:90px}
@@ -196,12 +199,12 @@
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-hangman'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
-    const k = K.frame(wrap);
+    const k = K.frame(wrap), an = K.anim(ctx, wrap);
     const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const NS = 'http://www.w3.org/2000/svg';
     const top = mk('div', 'hg-top'), figWrap = mk('div'), info = mk('div', 'hg-info'), word = mk('div', 'hg-word'), msg = mk('div', 'hg-msg'), strip = mk('div', 'hg-strip'), kb = mk('div', 'hg-kb'), over = mk('div', 'hg-over');
     const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 160 190'); svg.setAttribute('class', 'hg-fig'); svg.setAttribute('role', 'img');
-    svg.innerHTML = '<g><path d="M10 180H110M35 180V12H105M35 42L65 12M105 12V36"/></g>' + FIG.map(f => '<g class="pt">' + f.replace(/(<\w+ )/, '$1pathLength="1" ') + '</g>').join('');
+    svg.innerHTML = '<g class="gal">' + ['M10 180H110', 'M35 180V12H105', 'M35 42L65 12', 'M105 12V36'].map((d, i) => '<path pathLength="1" style="--d:' + (i * .22) + 's" d="' + d + '"/>').join('') + '</g>' + FIG.map(f => '<g class="pt">' + f.replace(/(<\w+ )/, '$1pathLength="1" ') + '</g>').join('');
     figWrap.append(svg); top.append(figWrap, info);
     const keyBtns = {};
     ROWS.forEach(r => r.split('').forEach(c => { const b = mk('button', 'hg-k', c); b.type = 'button'; b.onclick = () => guess(c); kb.append(b); keyBtns[c] = b; }));
@@ -216,7 +219,14 @@
       if (!myTurn() || s.guessed.includes(c)) return;
       ctx.sfx('tap'); ctx.send({ k: 'guess', ch: c });
     }
+    let galKey = -1;
     function paintFig(){
+      const gal = svg.children[0];
+      if (galKey !== s.turnNo) {
+        galKey = s.turnNo; gal.classList.remove('on'); void gal.getBoundingClientRect();
+        gal.querySelectorAll('path').forEach((pp, i) => pp.style.setProperty('--d', an.rm ? '0s' : (i * .22) + 's'));
+        gal.classList.add('on');
+      }
       [...svg.children].slice(1).forEach((g, i) => g.classList.toggle('on', i < (s.miss >= (s.maxMiss || MAX_MISS) ? 6 : Math.floor(s.miss * 6 / (s.maxMiss || MAX_MISS)))));
       svg.classList.toggle('bad', s.verdict === 'hanged');
       svg.setAttribute('aria-label', s.miss + ' of ' + (s.maxMiss || MAX_MISS) + ' wrong');
@@ -277,7 +287,7 @@
       const id = [s.turnNo, s.phase, passed, s.choices ? s.choices.join() : '', s.rerolls].join('|');
       if (id === key) return;
       key = id; over.textContent = '';
-      over.hidden = true;
+      over.hidden = true; an.play(over, 'slidein');
       if (s.phase === 'pick') {
         over.hidden = false;
         if (local() && !passed) {
@@ -320,7 +330,7 @@
       paintFig(); paintInfo(); paintWord(); paintKeys(); paintStrip(); paintMsg(); paintOver(); stats();
       k.buttons([]);
       if (prev && s.seq !== prev.seq) {
-        if (s.last && (!prev.last || s.guessed !== prev.guessed)) ctx.sfx(s.last.hit ? 'good' : 'bad');
+        if (s.last && (!prev.last || s.guessed !== prev.guessed)) { ctx.sfx(s.last.hit ? 'good' : 'bad'); if (!s.last.hit) an.play(figWrap, 'nudge'); else an.play(keyBtns[s.last.ch], 'pulse'); }
         if (s.phase === 'reveal' && prev.phase !== 'reveal') setTimeout(() => ctx.sfx(s.verdict === 'solved' ? 'win' : 'lose'), 250);
         if (s.phase === 'guess' && prev.phase === 'pick') ctx.sfx('deal');
       }
@@ -353,6 +363,7 @@
     how: 'Guess letters to fill in the hidden word; six wrong letters finish the drawing. Alone, the game picks the words. With friends, each player takes a turn picking a secret word and the others guess in turn: a right letter keeps your turn and scores 10 for each time it appears.',
     colors: ['#8a5a36', '#3a2310'],
     options: [
+      ...(A.kit ? [A.kit.animOption] : []),
       { id: 'theme', label: 'Theme', type: 'select', choices: [{ v: 'all', label: 'Every theme' }].concat(THEMES.map((t, i) => ({ v: i, label: t[0] }))), default: 'all' },
       { id: 'rounds', label: 'Rounds', hint: 'Everyone picks once per round', type: 'select', choices: [{ v: 1, label: '1' }, { v: 2, label: '2' }, { v: 3, label: '3' }, { v: 5, label: '5' }], default: 2 },
       { id: 'misses', label: 'Wrong letters allowed', hint: 'Fewer is harder', type: 'select', choices: [{ v: 4, label: '4' }, { v: 6, label: '6' }, { v: 8, label: '8' }], default: 6 },

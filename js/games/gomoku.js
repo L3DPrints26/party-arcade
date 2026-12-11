@@ -230,6 +230,7 @@ const TOOLCSS = '.pa-tools{position:absolute;right:8px;bottom:8px;z-index:5;disp
 if (typeof Arcade !== 'undefined' && Arcade.css) Arcade.css(TOOLCSS);
 // defs: [{ id, label, def, choices?: [[value, label]] }]. Returns { v: current values, state(s) }.
 function cornerTools(root, ctx, defs, changed) {
+  if (typeof Arcade !== 'undefined' && Arcade.gametools) return Arcade.gametools(root, ctx, defs, changed);
   const v = {}, box = document.createElement('div');
   box.className = 'pa-tools';
   const btn = (parent, text, label) => { const b = document.createElement('button'); b.type = 'button'; if (text) b.textContent = text; if (label) b.setAttribute('aria-label', label); parent.appendChild(b); return b; };

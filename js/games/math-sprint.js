@@ -131,7 +131,7 @@
 .g-math-sprint .ms-ans{min-width:150px;height:54px;display:flex;align-items:center;justify-content:center;border-bottom:3px solid var(--ink);font:700 36px Georgia,serif;font-variant-numeric:tabular-nums}
 .g-math-sprint .ms-ans.empty{color:#b5afa1}
 .g-math-sprint .ms-q.ok{background:#e1ecdd;border-color:var(--green)}
-.g-math-sprint .ms-q.no{background:#f3dcd6;border-color:var(--red);animation:ms-shake .3s}
+.g-math-sprint .ms-q.no{background:#f3dcd6;border-color:var(--red);}
 @keyframes ms-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .g-math-sprint .ms-lock{position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--red);transform-origin:left}
 .g-math-sprint .ms-cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(250,248,243,.95);text-align:center}
@@ -147,12 +147,12 @@
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-math-sprint'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
-    const k = K.frame(wrap);
+    const k = K.frame(wrap), an = K.anim(ctx, wrap);
     const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const lanesEl = mk('div', 'ms-lanes'), qBox = mk('div', 'ms-q'), lab = mk('small'), prob = mk('div', 'ms-prob'), ans = mk('div', 'ms-ans empty'), lock = mk('div', 'ms-lock'), cover = mk('div', 'ms-cover'), pad = mk('div', 'ms-pad');
     qBox.append(lab, prob, ans, lock, cover);
     k.stage.append(lanesEl, qBox, pad);
-    let s = null, typed = '', lanes = [], phase = '', evSeen = [], reported = false, flashT = 0, lastLvl = -1;
+    let shown = null, s = null, typed = '', lanes = [], phase = '', evSeen = [], reported = false, flashT = 0, lastLvl = -1;
     const nameOf = p => p === ctx.me ? 'You' : ctx.name(p).replace(/^Bot /, '');
     const keys = [];
     ['7', '8', '9', '4', '5', '6', '1', '2', '3', 'Clear', '0', 'Go'].forEach(label => {
@@ -178,13 +178,14 @@
       pad.style.display = ctx.me < 0 ? 'none' : '';
     }
     function paint(){
-      lanes.forEach((l, p) => { l.bar.style.width = Math.min(100, 100 * s.score[p] / s.goal) + '%'; l.sc.textContent = s.score[p]; });
+      lanes.forEach((l, p) => { l.bar.style.width = Math.min(100, 100 * s.score[p] / s.goal) + '%'; if (l.sc._kaV !== s.score[p] && l.sc._kaV != null) an.play(l.sc, 'pop'); an.count(l.sc, s.score[p], v => String(Math.round(v)), 240); });
       const me = ctx.me;
-      prob.textContent = me >= 0 && s.phase !== 'count' ? s.cur[me] : '';
+      const q = me >= 0 && s.phase !== 'count' ? s.cur[me] : '';
+      if (q !== prob.textContent) { prob.textContent = q; if (q && shown !== null) { an.play(prob, 'slidein', 300); } } shown = q;
       lab.textContent = s.phase === 'race' ? 'First to ' + s.goal + '  /  level ' + (s.lvl + 1) : 'First to ' + s.goal;
       keys.forEach(b => b.disabled = !live() && s.phase === 'race' && b.textContent !== 'Clear');
       const lk = me >= 0 ? s.lk[me] : 0;
-      lock.style.display = lk > 0 ? '' : 'none'; lock.style.transform = 'scaleX(' + (lk / (s.lockS || 1.4)).toFixed(2) + ')';
+      lock.style.display = lk > 0 ? '' : 'none'; lock.style.transition = an.rm ? 'none' : 'transform .12s linear'; lock.style.transform = 'scaleX(' + (lk / (s.lockS || 1.4)).toFixed(2) + ')';
       cover.hidden = s.phase === 'race';
       if (s.phase !== 'race') {
         cover.textContent = '';
@@ -202,6 +203,7 @@
         evSeen[p] = s.ev[p];
         qBox.classList.remove('ok', 'no'); void qBox.offsetWidth;
         qBox.classList.add(s.evk[p]);
+        if (s.evk[p] === 'ok') an.play(qBox, 'pulse'); else an.play(qBox, 'shake');
         clearTimeout(flashT); flashT = setTimeout(() => qBox.classList.remove('ok', 'no'), 380);
         if (s.evk[p] === 'ok') { ctx.sfx(s.streak[p] && s.streak[p] % 5 === 0 ? 'win' : 'good'); typed = ''; paintAns(); } else { ctx.sfx('bad'); typed = ''; paintAns(); }
       }
@@ -248,6 +250,7 @@
     how: 'Everyone answers the same kind of question at their own pace: adding, subtracting, multiplying and dividing, harder with every few answers. A wrong answer freezes you for a moment. First to the goal wins.',
     colors: ['#3b6ea8', '#12294a'],
     options: [
+      ...(A.kit ? [A.kit.animOption] : []),
       { id: 'goal', label: 'Questions to win', type: 'select', choices: [{ v: 10, label: '10' }, { v: 15, label: '15' }, { v: 20, label: '20' }, { v: 30, label: '30' }], default: 15 },
       { id: 'ops', label: 'Kinds of questions', hint: 'Mix everything, or practice one kind', type: 'select', choices: [{ v: 'all', label: 'All four' }, { v: 'addsub', label: 'Add and subtract' }, { v: 'muldiv', label: 'Times and divide' }], default: 'all' },
       { id: 'limit', label: 'Time limit', hint: 'Most answers wins if nobody reaches the goal', type: 'select', choices: [{ v: 90, label: '90 sec' }, { v: 150, label: '150 sec' }, { v: 240, label: '4 min' }], default: 150 },

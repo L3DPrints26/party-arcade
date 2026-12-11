@@ -201,6 +201,7 @@ function mount(el, ctx) {
   const mk = (cls, tag) => { const e = document.createElement(tag || 'div'); e.className = cls; return e; };
   const root = mk('g-mastermind'), mapPane = mk('pane'), playPane = mk('pane');
   el.append(root); root.append(mapPane, playPane);
+  const an = K.anim(ctx, root); let shownKey = null, shownN = 0;
   const kit = K.frame(playPane), board = mk('cb-board'), pal = mk('cb-pal');
   kit.stage.append(board); kit.root.insertBefore(pal, kit.root.querySelector('.kit-controls'));
   let st = null, cur = [], selSlot = -1, popAt = -1, help = null, report = null, timer = 0, alive = true, inLevels = true, ack = {}, lastKey = '', pr = 34, helps = 0, undos = 0, began = 0, doneLvl = 0;
@@ -273,7 +274,18 @@ function mount(el, ctx) {
     const top = mk('cb-row top'), n0 = mk('cb-n', 'span'); n0.textContent = ''; top.append(n0);
     for (let i = 0; i < len; i++) { const sh = revealed() && st.secret; const b = sh ? peg(st.secret[i]) : peg(null); if (!sh) { b.classList.remove('empty'); b.textContent = '?'; b.style.borderStyle = 'solid'; } top.append(b); }
     board.append(top);
-    st.rows.forEach((r, i) => { const row = mk('cb-row'), n = mk('cb-n', 'span'); n.textContent = i + 1; row.append(n); r.g.forEach(c => row.append(peg(c))); row.append(fbEl(r, len)); board.append(row); });
+    const rk = st.lvl + ':' + st.round, grow = shownKey === rk && st.rows.length > shownN ? shownN : st.rows.length;
+    st.rows.forEach((r, i) => {
+      const row = mk('cb-row'), n = mk('cb-n', 'span'); n.textContent = i + 1; row.append(n); r.g.forEach(c => row.append(peg(c))); const fb = fbEl(r, len); row.append(fb); board.append(row);
+      if (i >= grow && !an.rm) {
+        const d = (e, name, ms, ex) => { e.style.animationDelay = ms + 'ms'; e.style.animationFillMode = 'backwards'; an.play(e, name, 600 + ms); };
+        [...row.querySelectorAll('.cb-peg')].forEach((e, k) => d(e, 'drop', k * 60));
+        const base = len * 60 + 120; [...fb.children].forEach((e, k) => { if (e.className) d(e, 'pop', base + k * 70); });
+        if (r.b < len) { row.style.animationDelay = base + len * 70 + 60 + 'ms'; an.play(row, 'shake', 900); }
+        setTimeout(() => ctx.sfx && alive && ctx.sfx('pop'), base);
+      }
+    });
+    shownKey = rk; shownN = st.rows.length;
     const live = !setting ? st.rows.length < max && (solo() ? st.status === 'play' : st.phase === 'guess') : true;
     if (live) {
       const row = mk('cb-row act'), n = mk('cb-n', 'span'); n.textContent = setting ? 'Set' : st.rows.length + 1; row.append(n);
@@ -355,8 +367,8 @@ const SPEC = {
     { id: 'shapes', label: 'Shapes on pegs', hint: 'A shape on every color so they are easy to tell apart', type: 'toggle', default: true },
     { id: 'hints', label: 'Hint button', hint: 'Against the computer: fills a guess that fits the clues. Costs stars', type: 'toggle', default: true },
     { id: 'undo', label: 'Undo button', hint: 'Against the computer: take back your last guess', type: 'toggle', default: true },
-    { id: 'par', label: 'Show par guesses', hint: 'Against the computer: the guess count needed for three stars', type: 'toggle', default: true }
-  ],
+    { id: 'par', label: 'Show par guesses', hint: 'Against the computer: the guess count needed for three stars', type: 'toggle', default: true },
+  ].concat(Arcade.kit ? [Arcade.kit.animOption] : []),
   cover() {
     const rows = [[0, 1, 2, 1], [3, 0, 1, 2], [1, 2, 0, 3]], fb = [[2, 1], [1, 2], [4, 0]];
     let t = '';

@@ -25,13 +25,13 @@
   function fail(title, text){ toHub(); A.alert(title, text); }
 
   /* ================= HOST ================= */
-  P.host = function(gameId){
+  P.host = function(gameId, opts){
     if (S) {
-      if (S.role === 'host') { if (gameId) setGame(gameId); showLobby(); } else A.toast('Only the host picks the game');
+      if (S.role === 'host') { if (gameId) setGame(gameId, opts); showLobby(); } else A.toast('Only the host picks the game');
       return;
     }
     S = { role: 'host', cid: newId(), members: [], game: gameId && A.byId[gameId] ? gameId : null, tries: 0, view: 'lobby', opts: {}, pf: { cat: 'all', q: '' } };
-    if (S.game) S.opts = A.getOpts(A.byId[S.game]);
+    if (S.game) S.opts = Object.assign(A.getOpts(A.byId[S.game]), opts || {});
     S.members.push({ cid: S.cid, name: A.profile.name, color: A.PALETTE[0], ready: true, host: true });
     A.setLayer(h('div', { class: 'screen center' }, h('div', { class: 'spinner' }), 'Opening your party'));
     openHostPeer();
@@ -126,7 +126,7 @@
     S.members.forEach(m => tx(m.conn, msg));
     renderLobby();
   }
-  function setGame(id){ const g = A.byId[id]; if (!g) return; S.game = id; S.opts = A.getOpts(g); lobbyChanged(); }
+  function setGame(id, opts){ const g = A.byId[id]; if (!g) return; S.game = id; S.opts = Object.assign(A.getOpts(g), opts || {}); lobbyChanged(); }
   function sendStart(m){
     const r = S.run, i = r.players.findIndex(p => p.id === m.cid);
     if (i < 0 || !m.conn) return;
@@ -337,11 +337,13 @@
       host && m.bot ? h('button', { class: 'icon-btn', 'aria-label': 'Remove bot', style: 'width:36px;height:36px', onclick: () => { S.members = S.members.filter(x => x.cid !== m.cid); lobbyChanged(); } }, A.ico('x')) : null,
       m.bot ? botDiff(m, host) : null));
     let mid, foot, optsPanel = null;
-    const upNext = g ? h('div', { class: 'panel gcard', style: '--gc:' + g.colors[1] }, A.coverEl(g), h('div', {}, h('small', {}, 'Up next'), h('h3', {}, g.title), h('p', {}, g.tagline))) : null;
-    const defs = g ? A.optDefs(g) : [];
-    if (defs.length) {
-      optsPanel = h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Game options', host ? null : h('span', { class: 'chip' }, 'Host sets these')),
-        A.ui.optionsForm(g, host ? S.opts : (L.opts || {}), host ? o => { A.saveOpts(g, o); lobbyChanged(); } : null, !host));
+    const defs = g ? A.optDefs(g) : [], lo = host ? S.opts : (L.opts || {});
+    const chipTxt = defs.map(o => { const v = lo[o.id]; if (o.type === 'select') return ((o.choices || []).find(c => c.v === v) || {}).label; if (o.type === 'number') return (o.label || o.id) + ' ' + v; return !!v !== !!o.default ? (v ? o.label : 'No ' + String(o.label || o.id).toLowerCase()) : null; }).filter(Boolean);
+    const upNext = g ? h('div', { class: 'panel gcard', style: '--gc:' + g.colors[1] }, A.coverEl(g), h('div', {}, h('small', {}, 'Up next'), h('h3', {}, g.title), h('p', {}, g.tagline),
+      !host && chipTxt.length ? h('div', { class: 'optchips' }, chipTxt.map(t => h('span', { class: 'chip' }, t))) : null)) : null;
+    if (defs.length && host) {
+      optsPanel = h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Game options', h('span', { class: 'chip' }, 'Saved for next time')),
+        A.ui.optionsForm(g, S.opts, o => { A.saveOpts(g, o); lobbyChanged(); }));
     }
     if (host) {
       mid = h('div', { class: 'panel' }, h('div', { class: 'sec-h' }, 'Pick a game', h('span', { class: 'count' }, String(partyGames().length))), partyGames().length ? picker(L.game) : h('p', { class: 'msg', style: 'color:var(--muted)' }, 'No party games available.'));

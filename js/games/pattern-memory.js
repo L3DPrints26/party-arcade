@@ -116,13 +116,18 @@
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const L = layout(s.mode);
     for (let k = 0; k < L.length; k++) {
-      const r = L[k], item = itemAt(s, k), lit = v.lit === item && v.litT > 0, shake = v.wrong === item && v.shakeT > 0 ? Math.sin(v.shakeT * 70) * 4 : 0;
-      let fill = '#fff';
-      if (s.mode === 'colors' || s.mode === 'reverse') fill = lit || v.phase === 'input' ? COLORS[item] : tint(COLORS[item]);
-      else fill = lit ? INK : '#fff';
-      if (s.mode === 'colors' && v.phase !== 'input') fill = '#efeade';       // pads are blank while the pattern plays
-      g.fillStyle = fill; g.strokeStyle = INK; g.lineWidth = lit ? 4 : 2.5;
+      const r0 = L[k], item = itemAt(s, k), lv = (v.lv && v.lv[item]) || 0, lit = lv > .5, shake = v.wrong === item && v.shakeT > 0 ? Math.sin(v.shakeT * 70) * 5 * Math.min(1, v.shakeT / .3) : 0;
+      const gw = lv * 3, r = { x: r0.x - gw, y: r0.y - gw, w: r0.w + gw * 2, h: r0.h + gw * 2 };    // a lit pad swells a little
+      const fillFor = on => {
+        let f = '#fff';
+        if (s.mode === 'colors' || s.mode === 'reverse') f = on || v.phase === 'input' ? COLORS[item] : tint(COLORS[item]);
+        else f = on ? INK : '#fff';
+        if (s.mode === 'colors' && v.phase !== 'input') f = '#efeade';       // pads are blank while the pattern plays
+        return f;
+      };
+      g.fillStyle = fillFor(false); g.strokeStyle = INK; g.lineWidth = 2.5;
       g.beginPath(); g.rect(r.x + shake, r.y, r.w, r.h); g.fill(); g.stroke();
+      if (lv > .01) { g.globalAlpha = lv; g.fillStyle = fillFor(true); g.lineWidth = 2.5 + 1.5 * lv; g.fill(); g.stroke(); g.globalAlpha = 1; }
       if (v.labels && (s.mode === 'colors' || s.mode === 'reverse') && (lit || v.phase === 'input')) { g.fillStyle = INK; g.font = '700 26px system-ui, sans-serif'; g.fillText(NAMES[item][0], r.x + r.w / 2 + shake, r.y + r.h / 2); }
       if (s.mode === 'positions') { g.fillStyle = lit ? PAPER : '#e4dfd2'; g.font = '600 15px system-ui, sans-serif'; g.fillText(String(item + 1), r.x + r.w / 2 + shake, r.y + r.h / 2); }
       if (s.mode === 'sounds') { g.fillStyle = lit ? PAPER : '#c9c2b2'; for (let q = 0; q < item + 1; q++) { g.beginPath(); g.arc(r.x + r.w / 2, r.y + r.h - 24 - q * 16, 4.5, 0, 7); g.fill(); } }
@@ -137,10 +142,14 @@
     for (let i = 0; i < n; i++) { g.fillStyle = i < s.pos ? INK : '#e4dfd2'; g.fillRect(x0 + i * w + 1, 128, Math.max(2, w - 3), 6); }
     // colors mode: the pattern shows as a swatch above the pads, because the pads are blank
     if (s.mode === 'colors' && v.phase === 'watch') {
-      g.fillStyle = v.lit >= 0 && v.litT > 0 ? COLORS[v.lit] : '#efeade'; g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.rect(VW / 2 - 42, 540, 84, 66); g.fill(); g.stroke();
+      const sl = (v.lv && v.ll != null && v.lv[v.ll]) || 0;
+      g.fillStyle = '#efeade'; g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.rect(VW / 2 - 42, 540, 84, 66); g.fill(); g.stroke();
+      if (sl > .01) { g.globalAlpha = sl; g.fillStyle = COLORS[v.ll]; g.fill(); g.stroke(); g.globalAlpha = 1; }
     }
     if (s.mode === 'sounds' && v.phase === 'watch') {
-      g.strokeStyle = INK; g.lineWidth = 3; g.fillStyle = v.lit >= 0 && v.litT > 0 ? INK : PAPER; g.beginPath(); g.arc(VW / 2, 572, 22, 0, 7); g.fill(); g.stroke();
+      const sl = (v.lv && v.ll != null && v.lv[v.ll]) || 0;
+      g.strokeStyle = INK; g.lineWidth = 3; g.fillStyle = PAPER; g.beginPath(); g.arc(VW / 2, 572, 22, 0, 7); g.fill(); g.stroke();
+      if (sl > .01) { g.globalAlpha = sl; g.fillStyle = INK; g.fill(); g.globalAlpha = 1; }
     }
     if (v.msg) { g.fillStyle = PAPER; g.fillRect(0, VH / 2 - 54, VW, 108); g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.moveTo(0, VH / 2 - 54); g.lineTo(VW, VH / 2 - 54); g.moveTo(0, VH / 2 + 54); g.lineTo(VW, VH / 2 + 54); g.stroke(); g.fillStyle = INK; g.font = '700 24px Georgia, serif'; g.fillText(v.msg[0], VW / 2, VH / 2 - 14); g.fillStyle = '#6f6b63'; g.font = '15px system-ui, sans-serif'; g.fillText(v.msg[1] || '', VW / 2, VH / 2 + 22); }
   }
@@ -164,9 +173,15 @@
     const v = { labels: !!o.labels, phase: 'watch', lit: -1, litT: 0, title: '', sub: '', msg: null, wrong: -1, shakeT: 0 };
     if (typeof window !== 'undefined') { window.__pl = window.__pl || {}; window.__pl['pattern-memory'] = () => s; }   // read-only hook for the visual checks
     let pl = null, clock = 0, cfg = { mode: MODES.some(m => m.id === o.mode) ? o.mode : ctx.save.get('mode', 'colors'), players: Math.max(1, Math.min(4, parseInt(o.players, 10) || 1)) }, setup = null, fired = 0, hist = [], endT = 0;
+    const an = kit.anim(ctx, k.root); let shownLen = null;
     const how = A.ui.howTo(el, { title: 'Pattern Memory', key: 'pattern-memory', steps: ['Watch the pattern, then tap it back in the same order.', 'It grows by one every round. In Reverse mode, tap it backwards.', 'With two or more players the pattern is shared. Whoever slips is out.'] });
     const best = (m, p) => ctx.save.get(bestKey(m, p), 0) || 0;
-    const hud = () => { if (!s) { k.stats([]); return; } k.stats(s.players === 1 ? [['Round', s.len], ['Best', Math.max(best(s.mode, 1), s.scores[0])]] : s.alive.map((a, i) => ['P' + (i + 1), a ? s.scores[i] : 'out'])); };
+    const hud = () => {
+      if (!s) { k.stats([]); return; }
+      k.stats(s.players === 1 ? [['Round', s.len], ['Best', Math.max(best(s.mode, 1), s.scores[0])]] : s.alive.map((a, i) => ['P' + (i + 1), a ? s.scores[i] : 'out']));
+      const nb = s.players === 1 && k.root.querySelector('.kit-stat b');          // the round counter counts up
+      if (nb) { const from = shownLen == null || an.rm ? s.len : shownLen; shownLen = s.len; if (from < s.len) { nb.textContent = from; an.tween(260, t => { nb.textContent = Math.round(from + (s.len - from) * t); }, 'out'); an.play(nb, 'pop'); } }
+    };
 
     function showSetup(){
       if (rep) rep.close(); rep = null; if (setup) setup.remove();
@@ -210,7 +225,7 @@
       if (!r) return;
       v.lit = item; v.litT = .2; tone(freqOf(s, item), .28);
       if (r === 'wrong') {
-        ctx.sfx('bad'); v.wrong = item; v.shakeT = .4; v.phase = 'out';
+        ctx.sfx('bad'); v.wrong = item; v.shakeT = an.rm ? 0 : .4; v.phase = 'out';
         v.title = s.players > 1 ? 'Player ' + (s.cur + 1) + ' is out' : 'Round ' + s.len + ' missed'; v.sub = s.reason;
         endT = s.over ? 1.1 : 1.3; v.next = s.over ? 'finish' : 'turn';
       } else if (r === 'done') {
@@ -257,6 +272,9 @@
         acc -= DT;
         if (!s || setup) continue;
         if (v.litT > 0) v.litT -= DT; if (v.shakeT > 0) v.shakeT -= DT;
+        if (!v.lv) v.lv = {};
+        if (v.lit >= 0) v.ll = v.lit;
+        for (let q = 0; q < s.items; q++) { const on = v.lit === q && v.litT > 0 ? 1 : 0, cur = v.lv[q] || 0; v.lv[q] = an.rm ? on : cur + (on - cur) * (1 - Math.exp(-DT * (on ? 36 : 11))); }
         if (v.phase === 'watch' && !v.hold) {
           clock += DT;
           while (fired < pl.items.length && clock >= pl.items[fired].from) { const it = pl.items[fired++]; v.lit = it.item; v.litT = it.to - it.from; if (!(s.mode === 'sounds' && A.isMuted && A.isMuted())) tone(freqOf(s, it.item), Math.min(.4, it.to - it.from + .06)); }
@@ -295,8 +313,8 @@
       { id: 'players', label: 'Players', hint: 'More than one means pass and play: whoever slips is out', type: 'select', choices: [{ v: 1, label: '1' }, { v: 2, label: '2' }, { v: 3, label: '3' }, { v: 4, label: '4' }], default: 1 },
       { id: 'speed', label: 'Pattern speed', hint: 'How fast the pattern plays', type: 'select', choices: [{ v: 'slow', label: 'Slow' }, { v: 'normal', label: 'Normal' }, { v: 'fast', label: 'Fast' }], default: 'normal' },
       { id: 'labels', label: 'Color letters', hint: 'Write R, B, Y, G on the colored pads (color-blind help)', type: 'toggle', default: false },
-      { id: 'sound', label: 'Sound', hint: 'Pad tones (the Sounds mode needs them)', type: 'toggle', default: true }
-    ],
+      { id: 'sound', label: 'Sound', hint: 'Pad tones (the Sounds mode needs them)', type: 'toggle', default: true },
+    ].concat(Arcade.kit ? [Arcade.kit.animOption] : []),
     cover, mount,
     sim: { MODES, create, press, advance, expected, plan, stepTime, flashTime, layout, hit, itemAt, padOf, prepare, bestKey, DT }
   });

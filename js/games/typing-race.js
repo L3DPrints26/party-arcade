@@ -427,43 +427,78 @@ Two small boats raced across the pond with paper sails.
 .g-typing-race .tr-lane.me .nm{color:var(--ink);font-weight:700}
 .g-typing-race .tr-lane .tk{position:relative;height:100%;border:1.5px solid var(--ink);background:var(--tile)}
 .g-typing-race .tr-lane .tk i{position:absolute;left:0;top:0;bottom:0;width:0}
-.g-typing-race .tr-lane .tk b{position:absolute;right:0;top:0;bottom:0;width:6px;background:var(--ink)}
+.g-typing-race .tr-lane .tk b{position:absolute;right:0;top:0;bottom:0;width:10px;display:block}
+.g-typing-race .tr-lane .tk b svg{display:block;width:100%;height:100%}
+.g-typing-race .tr-car{position:absolute;top:50%;left:0;width:22px;height:13px;margin-top:-8px;border:1.5px solid #1a1a1a;border-radius:3px 6px 3px 3px;z-index:2}
+.g-typing-race .tr-car::before,.g-typing-race .tr-car::after{content:"";position:absolute;bottom:-5px;width:6px;height:6px;border-radius:50%;background:#1a1a1a}
+.g-typing-race .tr-car::before{left:2px}.g-typing-race .tr-car::after{right:2px}
+.g-typing-race .tr-car s{position:absolute;right:100%;height:2px;background:#1a1a1a;opacity:0;transition:opacity .12s;margin-right:3px}
+.g-typing-race .tr-car s:nth-child(1){top:2px;width:10px}.g-typing-race .tr-car s:nth-child(2){top:8px;width:7px}
+.g-typing-race .tr-dust{position:absolute;bottom:3px;width:6px;height:6px;border-radius:50%;background:#bdb6a5;animation:tr-puff .42s ease-out forwards;pointer-events:none}
+@keyframes tr-puff{from{transform:translate(0,0) scale(.5);opacity:.8}to{transform:translate(-12px,-5px) scale(1.7);opacity:0}}
+.g-typing-race .tr-hud{flex:none;width:100%;max-width:560px;margin:0 auto;display:flex;gap:8px;align-items:center;font-size:12px}
+.g-typing-race .tr-bd{border:1.5px solid #1a1a1a;background:var(--tile);padding:2px 8px;border-radius:4px;position:relative;white-space:nowrap}
+.g-typing-race .tr-bd b{font:700 14px Georgia,serif;font-variant-numeric:tabular-nums;margin-left:4px}
+.g-typing-race .tr-bd.st{background:var(--yellow)}
+.g-typing-race .tr-bd.st[hidden]{display:none}
+.g-typing-race .tr-bd.gg{margin-left:auto;min-width:96px}
+.g-typing-race .tr-bd.gg i{position:absolute;left:0;bottom:0;height:3px;background:#1a1a1a;width:0;transition:width .3s cubic-bezier(.2,.8,.3,1)}
+.g-typing-race .tr-fly{position:absolute;z-index:5;pointer-events:none;border:1.5px solid #1a1a1a;background:#fff;border-radius:4px;padding:0 6px;font:500 15px/20px ui-monospace,Consolas,monospace;white-space:pre;transform-origin:0 0}
+.g-typing-race .tr-caret{position:absolute;left:0;top:0;background:var(--yellow);border-radius:2px;z-index:0;pointer-events:none;transition:transform .12s cubic-bezier(.2,.8,.3,1),width .12s,background .1s}
+.g-typing-race .ka-hit{animation:tr-hit .24s cubic-bezier(.2,.8,.3,1)}
+.g-typing-race .ka-miss{animation:tr-miss .22s ease-in-out}
+@keyframes tr-hit{0%{transform:translateY(-3px) scale(1.35);color:#4d8a5c}100%{transform:none;color:#1a1a1a}}
+@keyframes tr-miss{0%{transform:translateX(-2px);color:#c4503e}40%{transform:translateX(2px);color:#c4503e}100%{transform:none}}
+.g-typing-race .tr-pod{position:absolute;inset:0;z-index:3;background:#faf8f3;padding:8px 12px;overflow:auto;display:flex;flex-direction:column;gap:4px;justify-content:center}
+.g-typing-race .tr-prow{display:grid;grid-template-columns:34px 14px 1fr auto;gap:8px;align-items:center;font-size:13px;border:1.5px solid #1a1a1a;background:#fff;padding:2px 8px;animation:ka-slidein .26s cubic-bezier(.2,.8,.3,1) both}
+.g-typing-race .tr-prow:first-child{background:var(--yellow)}
+.g-typing-race .tr-prow i{width:12px;height:12px;border:1.5px solid #1a1a1a;display:block}
+.g-typing-race .tr-prow b{font:700 14px Georgia,serif}
+.g-typing-race .tr-prow em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}
 .g-typing-race .tr-lane .wp{text-align:right;font:700 13px Georgia,serif;font-variant-numeric:tabular-nums}
 .g-typing-race .tr-lane.fin .wp{color:var(--green)}
 .g-typing-race .tr-box{position:relative;flex:1;min-height:150px;width:100%;max-width:560px;margin:0 auto;border:1.5px solid var(--ink);border-radius:6px;background:var(--tile);overflow:hidden;cursor:text}
 .g-typing-race .tr-box.off{border-style:dashed}
 .g-typing-race .tr-text{position:absolute;inset:0;padding:14px 16px;overflow:hidden;font:500 20px/1.65 ui-monospace,Consolas,"Courier New",monospace;color:#9a958a;word-break:normal}
 .g-typing-race .tr-w{display:inline-block;white-space:pre}
-.g-typing-race .tr-c.ok{color:var(--ink)}
-.g-typing-race .tr-c.cur{background:var(--yellow);color:var(--ink);border-radius:2px}
-.g-typing-race .tr-box.slip .tr-c.cur{background:var(--red);color:#fff}
+.g-typing-race .tr-c{display:inline-block;position:relative;z-index:1}
+.g-typing-race .tr-c.ok{color:#1a1a1a}
+.g-typing-race .tr-box.slip .tr-caret{background:var(--red)}
+.g-typing-race .tr-box.slip .tr-c.cur{color:#fff}
 .g-typing-race .tr-in{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;border:0;padding:0;font-size:16px}
 .g-typing-race .tr-cover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(250,248,243,.94);text-align:center;pointer-events:none}
 .g-typing-race .tr-cover b{font:700 76px/1 Georgia,serif}
 .g-typing-race .tr-cover span{color:var(--mute);font-size:14px}
-.g-typing-race .tr-cover.go b{font-size:44px}`);
+.g-typing-race .tr-cover.go b{font-size:44px}
+.g-typing-race .tr-cover b{display:block}`);
 
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-typing-race'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
-    const k = K.frame(wrap);
+    const k = K.frame(wrap), an = K.anim(ctx, wrap);
     const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-    const lanesEl = mk('div', 'tr-lanes'), box = mk('div', 'tr-box off'), textEl = mk('div', 'tr-text'), cover = mk('div', 'tr-cover'), input = mk('input', 'tr-in');
+    const lanesEl = mk('div', 'tr-lanes'), box = mk('div', 'tr-box off'), textEl = mk('div', 'tr-text'), cover = mk('div', 'tr-cover'), input = mk('input', 'tr-in'), caret = mk('div', 'tr-caret'), pod = mk('div', 'tr-pod');
     input.type = 'text'; input.autocomplete = 'off'; input.autocapitalize = 'off'; input.spellcheck = false; input.setAttribute('autocorrect', 'off'); input.setAttribute('aria-label', 'Type here');
-    box.append(textEl, cover, input);
-    k.stage.append(lanesEl, box);
-    let s = null, me = { pos: 0, err: 0 }, spans = [], lanes = [], shown = [], reported = false, phase = '', lastSent = 0, pending = 0, slipT = 0, lastBad = 0, raf = 0, tNow = 0, clockAt = 0;
+    const hud = mk('div', 'tr-hud'), wB = mk('div', 'tr-bd', 'Words'), wN = mk('b', '', '0'), wT = mk('span', '', '/0'), stB = mk('div', 'tr-bd st', 'Streak'), stN = mk('b', '', '0'),
+      gB = mk('div', 'tr-bd gg', 'WPM'), gN = mk('b', '', '0'), gI = mk('i');
+    wB.append(wN, wT); stB.append(stN); stB.hidden = true; gB.append(gN, gI); hud.append(wB, stB, gB);
+    pod.hidden = true;
+    box.append(textEl, cover, pod, input);
+    k.stage.append(hud, lanesEl, box);
+    let s = null, me = { pos: 0, err: 0 }, spans = [], lanes = [], shown = [], reported = false, phase = '', lastSent = 0, pending = 0, slipT = 0, lastBad = 0, raf = 0, tNow = 0, clockAt = 0, streak = 0, words = 0, coverKey = '', podBuilt = false, scrollStop = null, lastT = 0;
     const nameOf = p => p === ctx.me ? 'You' : ctx.name(p).replace(/^Bot /, '');
     const norm = c => c === '’' ? '\'' : s && s.cs ? c : c.toLowerCase();
 
     function build(){
       lanesEl.textContent = ''; lanes = [];
       for (let p = 0; p < s.n; p++) {
-        const r = mk('div', 'tr-lane' + (p === ctx.me ? ' me' : '')), nm = mk('div', 'nm', nameOf(p)), tk = mk('div', 'tk'), bar = mk('i'), end = mk('b'), wp = mk('div', 'wp', '');
-        bar.style.background = SEAT[p % 8]; tk.append(bar, end); r.append(nm, tk, wp); lanesEl.append(r);
-        lanes.push({ r, bar, wp, v: 0 });
+        const r = mk('div', 'tr-lane' + (p === ctx.me ? ' me' : '')), nm = mk('div', 'nm', nameOf(p)), tk = mk('div', 'tk'), bar = mk('i'), end = mk('b'), wp = mk('div', 'wp', ''), car = mk('div', 'tr-car'), puffT = 0;
+        bar.style.background = SEAT[p % 8]; bar.style.opacity = '.35'; car.style.background = SEAT[p % 8]; car.append(mk('s'), mk('s'));
+        end.innerHTML = '<svg viewBox="0 0 10 26" preserveAspectRatio="none"><rect width="10" height="26" fill="#fff"/>' + [0, 1, 2, 3, 4].map(i => '<rect x="' + (i % 2 ? 5 : 0) + '" y="' + i * 5.2 + '" width="5" height="5.2" fill="#1a1a1a"/>').join('') + '</svg>';
+        tk.append(bar, car, end); r.append(nm, tk, wp); lanesEl.append(r);
+        lanes.push({ r, bar, car, tk, end, wp, v: 0, fin: false, puffT });
       }
-      spans = []; textEl.textContent = '';
+      spans = []; textEl.textContent = ''; textEl.append(caret); words = 0; wN.textContent = '0'; wN._kaV = 0; wT.textContent = '/' + s.txt.split(' ').length;
       let word = null;
       for (let i = 0; i < s.txt.length; i++) {
         if (!word) { word = mk('span', 'tr-w'); textEl.append(word); }
@@ -473,9 +508,29 @@ Two small boats raced across the pond with paper sails.
       paintText();
     }
     function paintText(){
-      spans.forEach((c, i) => { c.className = 'tr-c' + (i < me.pos ? ' ok' : i === me.pos ? ' cur' : ''); });
+      spans.forEach((c, i) => { c.classList.toggle('ok', i < me.pos); c.classList.toggle('cur', i === me.pos); });
       const c = spans[Math.min(me.pos, spans.length - 1)];
-      if (c) { const w = c.parentNode, top = w.offsetTop - 30; if (Math.abs(textEl.scrollTop - top) > 4) textEl.scrollTop = Math.max(0, top); }
+      if (!c) return;
+      caret.style.width = c.offsetWidth + 'px'; caret.style.height = c.offsetHeight + 'px';
+      caret.style.transform = 'translate(' + c.offsetLeft + 'px,' + c.offsetTop + 'px)';
+      const w = c.parentNode, top = Math.max(0, w.offsetTop - 30);
+      if (Math.abs(textEl.scrollTop - top) > 4) {
+        if (scrollStop) scrollStop();
+        const from = textEl.scrollTop;
+        scrollStop = an.tween(180, t => { textEl.scrollTop = from + (top - from) * t; }, 'out');
+      }
+    }
+    function fly(word){
+      const wr = wrap.getBoundingClientRect(), a = word.getBoundingClientRect(), b = wN.getBoundingClientRect();
+      const done = () => { words++; an.count(wN, words, null, 200); an.play(wB, 'pop', 260); };
+      if (an.rm) { done(); return; }
+      const f = mk('div', 'tr-fly', word.textContent.trim()); f.style.left = (a.left - wr.left) + 'px'; f.style.top = (a.top - wr.top) + 'px'; wrap.append(f);
+      const dx = b.left - a.left + 6, dy = b.top - a.top;
+      an.tween(280, t => { f.style.transform = 'translate(' + dx * t + 'px,' + dy * t + 'px) scale(' + (1 - .55 * t) + ')'; f.style.opacity = String(1 - .6 * t * t); }, 'inout', () => { f.remove(); done(); });
+    }
+    function setStreak(n){
+      streak = n;
+      stB.hidden = n < 5; if (n >= 5) { stN.textContent = String(n); if (n % 10 === 0) { an.play(stB, 'pulse', 320); ctx.sfx('good'); } else if (n === 5) an.play(stB, 'pop', 260); }
     }
     const racing = () => !!s && s.phase === 'race' && ctx.me >= 0 && !s.fin[ctx.me] && me.pos < s.len;
     function flush(force){
@@ -488,8 +543,11 @@ Two small boats raced across the pond with paper sails.
       if (!racing()) return;
       for (const ch of chars) {
         if (me.pos >= s.len) break;
-        if (norm(ch) === norm(s.txt[me.pos])) { me.pos++; }
-        else if (ch !== '\n') { me.err++; slipT = performance.now(); box.classList.add('slip'); if (performance.now() - lastBad > 160) { lastBad = performance.now(); ctx.sfx('bad'); } setTimeout(() => box.classList.remove('slip'), 160); }
+        if (norm(ch) === norm(s.txt[me.pos])) {
+          const c = spans[me.pos]; me.pos++; an.play(c, 'hit', 260); setStreak(streak + 1);
+          if (s.txt[me.pos - 1] === ' ' || me.pos >= s.len) fly(c.parentNode);
+        }
+        else if (ch !== '\n') { me.err++; if (streak >= 5) an.play(stB, 'shake', 300); setStreak(0); an.play(spans[me.pos], 'miss', 240); an.play(k.stage, 'nudge', 180); slipT = performance.now(); box.classList.add('slip'); if (performance.now() - lastBad > 160) { lastBad = performance.now(); ctx.sfx('bad'); } setTimeout(() => box.classList.remove('slip'), 160); }
       }
       paintText();
       if (me.pos >= s.len) { flush(true); ctx.sfx('win'); input.blur(); } else flush(false);
@@ -505,39 +563,67 @@ Two small boats raced across the pond with paper sails.
       const pos = p === ctx.me ? me.pos : s.pos[p];
       return s.t > 1.5 && pos > 4 ? Math.round(pos / 5 / (s.t / 60)) : 0;
     }
-    function paintLanes(){
+    function paintLanes(dt, now){
       lanes.forEach((l, p) => {
-        const pos = p === ctx.me ? me.pos : s.pos[p], target = Math.min(1, pos / s.len);
-        l.v += (target - l.v) * (p === ctx.me ? .6 : .25);
-        if (Math.abs(target - l.v) < .001) l.v = target;
-        l.bar.style.width = (l.v * 100).toFixed(2) + '%';
+        const pos = p === ctx.me ? me.pos : s.pos[p], target = Math.min(1, pos / s.len), prev = l.v;
+        if (an.rm || !dt) l.v = target; else l.v += (target - l.v) * (1 - Math.exp(-dt * (p === ctx.me ? 22 : 7)));
+        if (Math.abs(target - l.v) < .0005) l.v = target;
+        const px = l.v * 32, pct = l.v * 100, sp = dt ? (l.v - prev) / dt : 0;
+        l.car.style.left = 'calc(' + pct.toFixed(2) + '% - ' + px.toFixed(1) + 'px)';
+        l.bar.style.width = 'calc(' + pct.toFixed(2) + '% - ' + px.toFixed(1) + 'px + ' + (l.v > 0 ? 22 : 0) + 'px)';
+        if (!an.rm) {
+          const on = sp > .035 ? '1' : '0';
+          if (l.car.firstChild.style.opacity !== on) { l.car.firstChild.style.opacity = on; l.car.lastChild.style.opacity = on; }
+          if (sp > .02 && now - l.puffT > 120) {
+            l.puffT = now; const d = mk('div', 'tr-dust'); d.style.left = 'calc(' + pct.toFixed(2) + '% - ' + px.toFixed(1) + 'px + 2px)'; l.tk.append(d); setTimeout(() => d.remove(), 450);
+          }
+        }
         const fin = s.fin[p];
+        if (fin && !l.fin) { an.play(l.end, 'pop', 300); an.play(l.wp, 'stamp', 300); if (p !== ctx.me) ctx.sfx('pop'); }
+        l.fin = !!fin;
         l.r.classList.toggle('fin', !!fin);
         const txt = fin ? ORD[s.order.indexOf(p)] + ' ' + s.wpm[p] : s.phase === 'race' ? String(liveWpm(p)) : '';
         if (l.wp.textContent !== txt) l.wp.textContent = txt;
       });
     }
     function paintCover(){
-      const show = s.phase === 'count' || (s.phase === 'race' && s.t < .6) || (s.phase === 'race' && ctx.me >= 0 && s.fin[ctx.me]) || s.phase === 'done';
+      const show = s.phase === 'count' || (s.phase === 'race' && s.t < .6) || (s.phase === 'race' && ctx.me >= 0 && s.fin[ctx.me]);
+      if (s.phase === 'done') { cover.hidden = true; podium(); return; }
       cover.hidden = !show;
-      if (!show) return;
-      cover.className = 'tr-cover';
-      cover.textContent = '';
-      if (s.phase === 'count') { cover.append(mk('b', '', String(Math.max(1, Math.ceil(s.cd - .5)))), mk('span', '', 'Tap the text to open the keyboard')); }
-      else if (s.phase === 'race' && s.t < .6) { cover.classList.add('go'); cover.append(mk('b', '', 'Type')); }
-      else {
-        const r = rank(s).indexOf(ctx.me);
-        cover.classList.add('go'); cover.append(mk('b', '', ctx.me >= 0 && s.fin[ctx.me] ? ORD[s.order.indexOf(ctx.me)] : 'Time'), mk('span', '', s.phase === 'done' ? 'Race over' : 'Waiting for the others'));
-      }
+      if (!show) { coverKey = ''; return; }
+      const mine = ctx.me >= 0 && s.fin[ctx.me];
+      const key = s.phase === 'count' ? 'c' + Math.max(1, Math.ceil(s.cd - .5)) : mine ? 'f' + s.order.indexOf(ctx.me) : 'go';
+      if (key === coverKey) return;
+      coverKey = key; cover.className = 'tr-cover'; cover.textContent = '';
+      let big;
+      if (s.phase === 'count') { big = mk('b', '', key.slice(1)); cover.append(big, mk('span', '', 'Tap the text to open the keyboard')); }
+      else if (!mine) { cover.classList.add('go'); big = mk('b', '', 'GO'); big.style.fontSize = '64px'; cover.append(big); }
+      else { cover.classList.add('go'); big = mk('b', '', ORD[s.order.indexOf(ctx.me)]); cover.append(big, mk('span', '', 'Waiting for the others')); }
+      an.play(big, 'stamp', 300);
+      if (s.phase === 'count' || !mine) ctx.sfx(key === 'go' ? 'whoosh' : 'tick');
+    }
+    function podium(){
+      if (podBuilt) return;
+      podBuilt = true; pod.hidden = false; pod.textContent = ''; input.blur();
+      rank(s).forEach((p, i) => {
+        const row = mk('div', 'tr-prow'), sw = mk('i'), val = mk('em', '', s.fin[p] ? '0 WPM' : Math.round(100 * s.pos[p] / s.len) + '%');
+        sw.style.background = SEAT[p % 8]; row.style.animationDelay = (i * 90) + 'ms';
+        row.append(mk('b', '', s.fin[p] ? ORD[s.order.indexOf(p)] : '-'), sw, mk('span', '', nameOf(p) + (p === ctx.me ? ' (you)' : '')), val);
+        if (p === ctx.me) row.style.outline = '2px solid #1a1a1a';
+        pod.append(row);
+        if (s.fin[p]) { val._kaV = 0; setTimeout(() => { an.count(val, s.wpm[p], v => Math.round(v) + ' WPM', 380); }, i * 90 + 180); }
+      });
     }
     function stats(){
       const w = ctx.me >= 0 ? liveWpm(ctx.me) : 0, total = me.pos + me.err;
+      an.count(gN, s.phase === 'count' ? 0 : w, null, 300); gI.style.width = Math.min(100, w / 120 * 100) + '%';
       k.stats([['WPM', s.phase === 'count' ? 0 : w], ['Accuracy', total ? Math.round(100 * me.pos / total) + '%' : '100%'], ['Done', Math.round(100 * Math.min(1, me.pos / s.len)) + '%']]);
     }
-    function frame(){
+    function frame(now){
       raf = requestAnimationFrame(frame);
       if (!s) return;
-      paintLanes();
+      const dt = lastT ? Math.min(.1, (now - lastT) / 1000) : 0; lastT = now;
+      paintLanes(dt, now);
     }
     function finishReport(){
       if (reported) return;
@@ -558,18 +644,16 @@ Two small boats raced across the pond with paper sails.
       s = next;
       if (first || spans.length !== s.len) { me = { pos: 0, err: 0 }; build(); }
       if (s.phase !== phase) {
-        if (s.phase === 'race') { ctx.sfx('whoosh'); me = { pos: 0, err: 0 }; paintText(); input.disabled = false; setTimeout(() => input.focus(), 0); }
-        else if (s.phase === 'count') ctx.sfx('tick');
+        if (s.phase === 'race') { me = { pos: 0, err: 0 }; streak = 0; stB.hidden = true; paintText(); input.disabled = false; setTimeout(() => input.focus(), 0); }
         phase = s.phase;
       }
-      if (s.phase === 'count') { const sec = Math.ceil(s.cd - .5); if (sec !== shown[0]) { shown[0] = sec; if (sec > 0) ctx.sfx('tick'); } }
       if (ctx.me >= 0 && s.fin[ctx.me] && me.pos < s.len) { me.pos = s.len; paintText(); }
       paintCover(); stats();
       k.note(s.phase === 'race' && ctx.me >= 0 && !s.fin[ctx.me] ? 'Wrong keys do not count. Type the highlighted letter.' : s.phase === 'count' ? 'Get ready' : '');
       if (s.phase === 'done') finishReport();
     });
     frame();
-    return { destroy(){ cancelAnimationFrame(raf); clearTimeout(pending); k.destroy(); wrap.remove(); } };
+    return { destroy(){ cancelAnimationFrame(raf); if (scrollStop) scrollStop(); clearTimeout(pending); k.destroy(); wrap.remove(); } };
   }
 
   A.register({
@@ -578,6 +662,7 @@ Two small boats raced across the pond with paper sails.
     how: 'Everyone gets the same text. Type it letter by letter; a wrong key does not move you on. Capital letters do not matter unless you turn that option on. First to the end wins, and your words per minute and accuracy are shown afterward.',
     colors: ['#2f8c88', '#0f3a38'],
     options: [
+      ...(A.kit && A.kit.animOption ? [A.kit.animOption] : []),
       { id: 'kind', label: 'Text', type: 'select', choices: [{ v: 'sentences', label: 'Sentences' }, { v: 'words', label: 'Word lists' }, { v: 'mixed', label: 'Mixed' }], default: 'sentences' },
       { id: 'punct', label: 'Punctuation', hint: 'Off gives plain words and apostrophes only, no commas or periods', type: 'toggle', default: true },
       { id: 'caps', label: 'Capital letters count', hint: 'On means a lowercase letter will not match a capital', type: 'toggle', default: false },

@@ -131,7 +131,9 @@
 .g-word-grid .wg-w.rk{background:var(--ink);color:#fff;animation:wg-flip .3s ease-out}
 .g-word-grid .wg-w.r0::before,.g-word-grid .wg-w.r1::before,.g-word-grid .wg-w.rn::before,.g-word-grid .wg-w.rk::before{display:none}
 .g-word-grid .wg-w.old{animation:none}
-@keyframes wg-flip{0%{transform:scaleY(.1)}100%{transform:scaleY(1)}}
+@keyframes wg-flip{0%{transform:perspective(500px) rotateX(90deg)}100%{transform:perspective(500px) rotateX(0)}}
+.g-word-grid .wg-w.r0,.g-word-grid .wg-w.r1,.g-word-grid .wg-w.rn,.g-word-grid .wg-w.rk{backface-visibility:hidden}
+.g-word-grid .wg-w.fresh{animation:wg-flip .34s cubic-bezier(.2,.7,.3,1)}
 .g-word-grid .wg-clue{flex:none;width:100%;max-width:480px;display:flex;flex-direction:column;gap:6px;align-items:center;min-height:84px;justify-content:center;text-align:center}
 .g-word-grid .wg-now{font-size:14px;color:var(--mute)}
 .g-word-grid .wg-now b{color:var(--ink);font:700 22px Georgia,serif;text-transform:uppercase;letter-spacing:.04em}
@@ -146,11 +148,11 @@
   function mount(el, ctx){
     const K = A.kit, wrap = document.createElement('div');
     wrap.className = 'g-word-grid'; wrap.style.cssText = 'position:absolute;inset:0'; el.append(wrap);
-    const k = K.frame(wrap);
+    const k = K.frame(wrap), an = K.anim(ctx, wrap);
     const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const teams = mk('div', 'wg-teams'), board = mk('div', 'wg-board'), clueBox = mk('div', 'wg-clue'), over = mk('div', 'wg-over');
     k.stage.append(teams, board, clueBox, over);
-    let s = null, peek = false, ckey = '', err = '', passed = false, reported = false, prevRev = '', lastTurnTeam = -1;
+    let s = null, peek = false, ckey = '', err = '', passed = false, reported = false, prevRev = '', lastTurnTeam = -1, prevLeft = [], lastClueId = '';
     const local = () => !!s && s.local;
     const nameOf = p => p === ctx.me ? 'You' : ctx.name(p);
     const isSpyMe = () => !!s && ctx.me >= 0 && s.spy.includes(ctx.me);
@@ -164,7 +166,11 @@
       for (let t = 0; t < 2; t++) {
         const d = mk('div', 'wg-team' + (s.phase !== 'over' && t === s.turnTeam ? ' on' : ''));
         const h = mk('h4'); const nm = mk('span'); const sw = mk('i'); sw.style.background = TEAM_COLOR[t]; nm.append(sw, document.createTextNode(TEAM[t])); nm.style.margin = '0';
-        h.append(nm, mk('b', '', String(s.left[t]))); d.append(h);
+        const cnt = mk('b', '', String(prevLeft[t] != null ? prevLeft[t] : s.left[t])); cnt._kaV = prevLeft[t] != null ? prevLeft[t] : s.left[t];
+        h.append(nm, cnt); d.append(h);
+        if (prevLeft[t] != null && prevLeft[t] !== s.left[t]) an.play(cnt, 'pop');
+        an.count(cnt, s.left[t], null, 300); prevLeft[t] = s.left[t];
+        if (t === s.turnTeam && s.phase !== 'over' && lastTurnTeam !== t && lastTurnTeam !== -1) an.play(d, 'pulse');
         for (let p = 0; p < s.n; p++) if (p % 2 === t) d.append(mk('span', (p === ctx.me ? 'me' : '') + (s.spy[t] === p ? ' sp' : ''), nameOf(p)));
         teams.append(d);
       }
@@ -176,7 +182,7 @@
         const w = WORDS[s.words[i]], open = s.rev[i] === '1', c = s.key[i];
         const b = mk('button', 'wg-w', w); b.type = 'button';
         b.style.fontSize = Math.max(9, Math.min(14, Math.floor(58 / (w.length * .56)))) + 'px';
-        if (open) b.className += ' r' + (c === 'r' ? '0' : c === 'b' ? '1' : c) + (prevRev[i] === '1' || !prevRev ? ' old' : '');
+        if (open) b.className += ' r' + (c === 'r' ? '0' : c === 'b' ? '1' : c) + (prevRev[i] === '1' || !prevRev ? ' old' : ' fresh');
         else if (show && c !== '?') b.className += ' k' + (c === 'r' ? '0' : c === 'b' ? '1' : c);
         b.disabled = open || !can;
         b.onclick = () => { if (!can) return; ctx.sfx('tap'); ctx.send({ k: 'pick', i }); };
@@ -187,6 +193,7 @@
       const id = [s.phase, s.turnTeam, s.clue && s.clue.w, s.guesses, s.made, err, peek, passed].join('|');
       if (id === ckey) return;
       ckey = id; clueBox.textContent = '';
+      const slide = id.split('|').slice(0, 4).join('|') !== lastClueId; lastClueId = id.split('|').slice(0, 4).join('|'); if (slide) setTimeout(() => an.play(clueBox, 'slidein', 300), 0);
       if (s.phase === 'over') return;
       const team = TEAM[s.turnTeam], col = TEAM_COLOR[s.turnTeam];
       if (s.phase === 'clue') {
@@ -236,7 +243,7 @@
     function paintOver(){
       over.hidden = s.phase !== 'over';
       if (over.hidden) return;
-      over.textContent = '';
+      over.textContent = ''; an.play(over, 'slidein');
       const col = TEAM_COLOR[s.winner];
       const h = mk('h3', '', TEAM[s.winner] + ' team wins'); h.style.color = col;
       over.append(h, mk('p', '', s.why === 'assassin' ? 'The ' + TEAM[1 - s.winner] + ' team turned over the black word.' : 'They found every one of their words.'));
@@ -275,7 +282,7 @@
         } else if (s.phase === 'guess' && prev.phase === 'clue') ctx.sfx('deal');
         else if (s.phase === 'clue' && prev.phase === 'guess') ctx.sfx('whoosh');
       }
-      prevRev = s.rev;
+      prevRev = s.rev; lastTurnTeam = s.turnTeam;
       if (s.phase === 'over' && !reported) finish();
     });
     return { destroy(){ k.destroy(); wrap.remove(); } };
@@ -287,6 +294,7 @@
     how: 'Two teams share a grid of 25 words. Each team has a spymaster who sees which words are theirs and gives a one word clue plus a number. Teammates tap words that fit. Turn over all your words first, and never the black one.',
     colors: ['#76589e', '#2a1a45'],
     options: [
+      ...(A.kit ? [A.kit.animOption] : []),
       { id: 'first', label: 'Who goes first', hint: 'The team that goes first has one more word to find', type: 'select', choices: [{ v: 'random', label: 'Random' }, { v: 'red', label: 'Red' }, { v: 'blue', label: 'Blue' }], default: 'random' },
       { id: 'count', label: 'Words per team', hint: 'Fewer words makes a shorter game (starting team count)', type: 'select', choices: [{ v: 7, label: '7' }, { v: 8, label: '8' }, { v: 9, label: '9' }], default: 9 },
       { id: 'extra', label: 'Bonus guess', hint: 'Guessers get one more guess than the clue number', type: 'toggle', default: true },
